@@ -478,6 +478,11 @@ function initV5() {
     /* 打开设置时若来自 AI 入口（工作台「未连接」提示 / 智能分析页），滚动到 AI 接入区 */
     const setTrig = t && t.closest ? t.closest('[data-action="settings"], [data-action="ai-goset"]') : null;
     if (setTrig) V5.aiFocus = true;
+    /* 网页结构规则库：新结构确认弹窗 / 规则库入口与规则管理 */
+    const stBtn = t && t.closest ? t.closest('[data-v5struct]') : null;
+    if (stBtn) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5StructAct(stBtn.dataset.v5struct, stBtn); return; }
+    const rulesBtn = t && t.closest ? t.closest('#btnStructRules') : null;
+    if (rulesBtn) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5StructOpenRules(); return; }
     /* 导入资料 · 网页链接：抓取正文 / 检查并导入 / 示例与重新检测（先行拦截旧实现） */
     const impAct = t && t.closest ? t.closest('[data-v5imp]') : null;
     if (impAct) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5ImpAct(impAct.dataset.v5imp, impAct); return; }
@@ -566,7 +571,7 @@ function initV5() {
    链接 → 出站确认（总开关关闭时）→ 抓取分析（原型为示例解析）→
    生成条目草案 → 16 项合规检查 → 重构预览 → 确认入库
    ═══════════════════════════════════════════════════════════════ */
-const V5_ALL_MODALS = ['import', 'context', 'settings', 'tags', 'compliance', 'backup', 'wl', 'confirm', 'egress', 'linkgate', 'linkrun'];
+const V5_ALL_MODALS = ['import', 'context', 'settings', 'tags', 'compliance', 'backup', 'wl', 'confirm', 'egress', 'linkgate', 'linkrun', 'struct'];
 /* ── 导入 / 合规弹窗关闭防护：仅右上角 × 与底部取消可关闭 ───────── */
 const V5_GUARD_MODALS = {
   import: '请点击右上角 × 或底部「取消」关闭窗口',
@@ -602,7 +607,10 @@ function v5ModalGuardWarn() {
 const V5_baseCloseModal = closeModal;
 closeModal = function () {
   v5ModalGuardClear();
-  return V5_baseCloseModal.apply(this, arguments);
+  const was = state.modal;
+  const r = V5_baseCloseModal.apply(this, arguments);
+  if (typeof v5StructModalClosed === 'function') v5StructModalClosed(was);
+  return r;
 };
 const V5_SITES = [
   { id: 'wechat', re: /(^|\.)mp\.weixin\.qq\.com$/i, kind: '图文文章', site: '微信公众号', tag: '公众号', fallback: '把知识管成第二大脑：一套能长期坚持的本地知识库方法' },

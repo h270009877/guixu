@@ -1899,6 +1899,103 @@ body{color:var(--ink);font-size:13.5px}
 .workspace > .detail-pane .detail-tabs{position:sticky;top:53px;z-index:5;background:#fff;transition:box-shadow .16s ease}
 .workspace > .detail-pane .detail-tabs.is-stuck{box-shadow:0 10px 16px -12px rgba(22,28,52,.30)}
 
+/* ═══════════════════════════════════════════════════════════════
+   网页结构分析 / 结构规则库（导入资料 · 网页链接）
+   新结构确认弹窗 / 底部「结构规则库」入口 / 规则库独立浮层
+   ═══════════════════════════════════════════════════════════════ */
+/* 底部状态栏入口 */
+.v5imp-rules-btn{gap:6px; position:relative}
+.v5imp-rules-btn .ic{width:14px; height:14px; color:#9A6429}
+.v5imp-rules-btn i{font-style:normal; min-width:17px; height:17px; padding:0 5px; border-radius:999px; background:#F7F0E2; color:#7A4A22; font-size:10px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; line-height:1}
+
+/* 进度卡 / 结果卡里的「页面结构」条 */
+.v5imp-strip{display:flex; align-items:flex-start; gap:9px; margin-top:9px; padding:9px 11px; border:1px solid #ECE7DD; border-radius:12px; background:#fff}
+.v5imp-strip-ic{flex:none; width:26px; height:26px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; background:#F7F0E2; color:#9A6429}
+.v5imp-strip-ic .ic{width:14px; height:14px}
+.v5imp-strip-tx{flex:1; min-width:0}
+.v5imp-strip-tx b{display:block; font-size:12px; font-weight:700; color:#121316; line-height:1.45}
+.v5imp-strip-tx span{display:block; font-size:11px; color:#7C818C; margin-top:1px; line-height:1.55}
+.v5imp-strip-tag{flex:none; height:20px; line-height:20px; padding:0 8px; border-radius:999px; font-size:10.5px; font-weight:700; white-space:nowrap; font-style:normal}
+.v5imp-strip-tag.is-hit{background:#FBF3E4; color:#7A4A22; border:1px solid #EFDDBF}
+.v5imp-strip-tag.is-new{background:var(--v5-gold-grad); color:#fff; box-shadow:0 3px 8px rgba(122,74,34,.20)}
+.v5imp-strip-tag.is-skip{background:#F1F2F6; color:#6B7079}
+
+/* 结果卡：页面结构分析区块 */
+.v5imp-struct{margin-top:10px; border:1px solid #EFE9DC; border-radius:13px; background:#fff; padding:9px 11px 10px}
+.v5imp-struct-h{display:flex; align-items:center; gap:7px; flex-wrap:wrap}
+.v5imp-struct-h b{font-size:11.5px; font-weight:700; color:#121316; display:inline-flex; align-items:center; gap:5px}
+.v5imp-struct-h b .ic{width:13px; height:13px; color:#9A6429}
+.v5imp-struct-h code{flex:1; min-width:60px; font-size:10.5px; color:#9CA0AA; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5imp-regs{display:flex; flex-wrap:wrap; gap:4px 5px; margin-top:7px}
+.v5imp-reg{display:inline-flex; align-items:center; gap:4px; height:21px; padding:0 7px 0 4px; border-radius:999px; font-size:10.5px; font-weight:600; white-space:nowrap; border:1px solid transparent; line-height:1}
+.v5imp-reg i{font-style:normal; font-size:9.5px; font-weight:700; padding:2px 5px; border-radius:999px; line-height:1; display:inline-block}
+.v5imp-reg.is-use{background:#FBF4E6; border-color:#EFD9B4; color:#6B4420}
+.v5imp-reg.is-use i{background:var(--v5-gold-grad); color:#fff}
+.v5imp-reg.is-drop{background:#F5F6F8; border-color:#E7E9EF; color:#8E939C; text-decoration:line-through; text-decoration-color:#C6C9D1}
+.v5imp-reg.is-drop i{background:#E3E5EB; color:#6B7079; text-decoration:none}
+.v5imp-struct-f{margin-top:7px; font-size:10.5px; color:#8E939C; line-height:1.6}
+.v5imp-struct-f b{color:#5B6069; font-weight:650}
+
+/* 新页面结构确认弹窗 */
+.v5st-callout{display:flex; gap:8px; align-items:flex-start; margin-top:10px; padding:10px 12px; border-radius:13px; border:1px solid #EFE3CC; background:linear-gradient(135deg,#FBF7EE,#FBF9F5); font-size:11.5px; color:#6B5A3E; line-height:1.7}
+.v5st-callout .ic{flex:none; width:14px; height:14px; color:#9A6429; margin-top:3px}
+.v5st-callout b{color:#5A3417; font-weight:700}
+.v5st-head{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:12px 0 6px; flex-wrap:wrap}
+.v5st-head b{font-size:12px; font-weight:700; color:#121316}
+.v5st-counts{display:flex; gap:6px; font-size:10.5px}
+.v5st-counts span{display:inline-flex; align-items:center; gap:4px; height:20px; padding:0 8px; border-radius:999px; font-weight:650}
+.v5st-counts span b{font-weight:800}
+.v5st-counts .is-use{background:#FBF4E6; color:#7A4A22}
+.v5st-counts .is-drop{background:#F1F2F6; color:#6B7079}
+.v5st-regs{display:flex; flex-direction:column; gap:5px}
+.v5st-reg{display:flex; align-items:center; gap:9px; padding:7px 9px; border:1px solid #ECEEF4; border-radius:12px; background:#fff; transition:border-color .12s, background .12s}
+.v5st-reg.is-use{border-color:#EFDDBF; background:#FDFBF7}
+.v5reg-tog{flex:none; width:46px; height:24px; border-radius:999px; border:1px solid #E1E4EC; background:#F1F2F6; color:#6B7079; font-size:10.5px; font-weight:700; font-family:inherit; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; transition:background .12s, color .12s, border-color .12s}
+.v5reg-tog.is-use{border-color:transparent; background:var(--v5-gold-grad); color:#fff; box-shadow:0 3px 8px rgba(122,74,34,.18)}
+.v5st-reg-tx{flex:1; min-width:0}
+.v5st-reg-tx b{display:block; font-size:12px; font-weight:650; color:#121316; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5st-reg.is-drop .v5st-reg-tx b{color:#6B7079}
+.v5st-reg-tx span{display:block; font-size:10.5px; color:#8E939C; margin-top:1px; line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5st-reg code{flex:none; max-width:200px; font-size:10px; color:#7C818C; background:#F6F7FA; border:1px solid #ECEEF4; border-radius:6px; padding:2px 6px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5st-name{display:flex; align-items:center; gap:10px; margin-top:12px}
+.v5st-name label{flex:none; font-size:11.5px; color:#5B6069; font-weight:650}
+.v5st-name .input{flex:1; height:34px; font-size:12.5px}
+.v5st-name .v5st-key{flex:none; font-size:10.5px; color:#8E939C; white-space:nowrap}
+.v5st-name .v5st-key code{font-size:10px; color:#7A4A22; background:#F7F0E2; border-radius:5px; padding:1px 5px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.v5st-tip{margin-top:9px; font-size:10.5px; color:#8E939C; line-height:1.65; word-break:break-word}
+.v5st-tip code{font-size:10px; color:#7C818C; background:#F6F7FA; border:1px solid #ECEEF4; border-radius:5px; padding:1px 5px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+/* 结构规则库浮层（叠在导入弹窗之上） */
+.v5rules-mask{position:fixed; inset:0; z-index:70; display:flex; align-items:flex-start; justify-content:center; padding:8vh 24px 24px; background:rgba(18,22,38,.34); backdrop-filter:blur(3px); animation:fadeIn .16s ease}
+.v5rules-mask[hidden]{display:none !important}
+.v5rules-card{width:min(760px,100%); max-height:84vh; display:flex; flex-direction:column; overflow:hidden; background:#fff; border-radius:24px; box-shadow:var(--shadow-2); animation:pop .2s cubic-bezier(.2,.9,.3,1.1)}
+.v5rules-body{padding:4px 22px 10px; overflow-y:auto}
+.v5rules-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+.v5rules-stat{border:1px solid #ECEEF4; border-radius:12px; background:#F8F9FC; padding:8px 11px}
+.v5rules-stat b{display:block; font-size:18px; font-weight:800; color:#121316; letter-spacing:-.02em; line-height:1.25}
+.v5rules-stat b em{font-style:normal; font-size:10.5px; font-weight:600; color:#8E939C; margin-left:3px; letter-spacing:0}
+.v5rules-stat span{display:block; font-size:10.5px; color:#8E939C; margin-top:1px}
+.v5rules-list{display:flex; flex-direction:column; gap:8px; margin-top:11px}
+.v5rule{border:1px solid #ECEEF4; border-radius:14px; background:#fff; padding:10px 12px}
+.v5rule.is-builtin{border-color:#EFE3CC; background:linear-gradient(135deg,#FDFBF6,#fff 62%)}
+.v5rule-top{display:flex; align-items:flex-start; gap:9px}
+.v5rule-ic{flex:none; width:28px; height:28px; border-radius:9px; background:#F7F0E2; color:#9A6429; display:inline-flex; align-items:center; justify-content:center}
+.v5rule-ic .ic{width:14px; height:14px}
+.v5rule-tx{flex:1; min-width:0}
+.v5rule-tx b{display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#121316; flex-wrap:wrap; line-height:1.4}
+.v5rule-tag{font-style:normal; font-size:9.5px; font-weight:700; padding:1px 6px; border-radius:999px; background:#F1F2F6; color:#6B7079}
+.v5rule-tag.is-user{background:var(--v5-gold-grad); color:#fff}
+.v5rule-tx span{display:block; font-size:10.5px; color:#8E939C; margin-top:2px; line-height:1.5; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5rule-meta{flex:none; text-align:right; padding-top:1px}
+.v5rule-meta b{display:block; font-size:11px; font-weight:700; color:#5A3417; white-space:nowrap}
+.v5rule-meta span{display:block; font-size:10px; color:#9CA0AA; margin-top:1px; white-space:nowrap}
+.v5rule-del{flex:none; width:26px; height:26px; border:0; border-radius:8px; background:transparent; color:#B4B8C1; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; padding:0; transition:background .12s, color .12s}
+.v5rule-del:hover{background:#FBEAEA; color:#C0453E}
+.v5rule-del .ic{width:13px; height:13px}
+.v5rule-regs{display:flex; flex-wrap:wrap; gap:4px 5px; margin-top:8px; padding-top:8px; border-top:1px dashed #EEF0F5}
+.v5rule-foot{display:flex; align-items:center; gap:8px; margin-top:7px; font-size:10.5px; color:#9CA0AA}
+.v5rules-empty{padding:26px 10px; text-align:center; font-size:12px; color:#8E939C; border:1px dashed #E3E6EE; border-radius:14px; margin-top:11px; background:#FAFBFD; line-height:1.7}
+
 </style>
 </head>
 <body>
@@ -7966,6 +8063,11 @@ function initV5() {
     /* 打开设置时若来自 AI 入口（工作台「未连接」提示 / 智能分析页），滚动到 AI 接入区 */
     const setTrig = t && t.closest ? t.closest('[data-action="settings"], [data-action="ai-goset"]') : null;
     if (setTrig) V5.aiFocus = true;
+    /* 网页结构规则库：新结构确认弹窗 / 规则库入口与规则管理 */
+    const stBtn = t && t.closest ? t.closest('[data-v5struct]') : null;
+    if (stBtn) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5StructAct(stBtn.dataset.v5struct, stBtn); return; }
+    const rulesBtn = t && t.closest ? t.closest('#btnStructRules') : null;
+    if (rulesBtn) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5StructOpenRules(); return; }
     /* 导入资料 · 网页链接：抓取正文 / 检查并导入 / 示例与重新检测（先行拦截旧实现） */
     const impAct = t && t.closest ? t.closest('[data-v5imp]') : null;
     if (impAct) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5ImpAct(impAct.dataset.v5imp, impAct); return; }
@@ -8054,7 +8156,7 @@ function initV5() {
    链接 → 出站确认（总开关关闭时）→ 抓取分析（原型为示例解析）→
    生成条目草案 → 16 项合规检查 → 重构预览 → 确认入库
    ═══════════════════════════════════════════════════════════════ */
-const V5_ALL_MODALS = ['import', 'context', 'settings', 'tags', 'compliance', 'backup', 'wl', 'confirm', 'egress', 'linkgate', 'linkrun'];
+const V5_ALL_MODALS = ['import', 'context', 'settings', 'tags', 'compliance', 'backup', 'wl', 'confirm', 'egress', 'linkgate', 'linkrun', 'struct'];
 /* ── 导入 / 合规弹窗关闭防护：仅右上角 × 与底部取消可关闭 ───────── */
 const V5_GUARD_MODALS = {
   import: '请点击右上角 × 或底部「取消」关闭窗口',
@@ -8090,7 +8192,10 @@ function v5ModalGuardWarn() {
 const V5_baseCloseModal = closeModal;
 closeModal = function () {
   v5ModalGuardClear();
-  return V5_baseCloseModal.apply(this, arguments);
+  const was = state.modal;
+  const r = V5_baseCloseModal.apply(this, arguments);
+  if (typeof v5StructModalClosed === 'function') v5StructModalClosed(was);
+  return r;
 };
 const V5_SITES = [
   { id: 'wechat', re: /(^|\.)mp\.weixin\.qq\.com$/i, kind: '图文文章', site: '微信公众号', tag: '公众号', fallback: '把知识管成第二大脑：一套能长期坚持的本地知识库方法' },
@@ -10242,7 +10347,8 @@ function v5ImpEnsureDom() {
       ['i-img', '<rect x="3.6" y="5" width="16.8" height="14" rx="2.4"/><circle cx="8.4" cy="9.6" r="1.5"/><path d="M4.4 16.8l4.6-4.2 3.2 2.8 2.8-2.4 4.4 3.8"/>'],
       ['i-video', '<rect x="3.2" y="5.4" width="17.6" height="13.2" rx="3"/><path d="M10.2 9.4l4.8 2.6-4.8 2.6z"/>'],
       ['i-table', '<rect x="3.6" y="4.6" width="16.8" height="14.8" rx="2.4"/><path d="M3.6 9.4h16.8M3.6 14.4h16.8M9.4 4.6v14.8"/>'],
-      ['i-slides', '<rect x="3.6" y="4.8" width="16.8" height="11.4" rx="2.2"/><path d="M12 16.2v3.2M8.4 19.4h7.2M7.6 9h8.8M7.6 12h5.4"/>']
+      ['i-slides', '<rect x="3.6" y="4.8" width="16.8" height="11.4" rx="2.2"/><path d="M12 16.2v3.2M8.4 19.4h7.2M7.6 9h8.8M7.6 12h5.4"/>'],
+      ['i-layers', '<path d="M12 3.6l8.4 4.4L12 12.4 3.6 8z"/><path d="M4.6 12.2L12 16l7.4-3.8M4.6 16L12 19.8l7.4-3.8"/>']
     ];
     syms.forEach(function (p) {
       if (document.getElementById(p[0])) return;
@@ -10272,6 +10378,16 @@ function v5ImpEnsureDom() {
     }).join('');
     callout.parentNode.insertBefore(row, callout.nextSibling);
   }
+  /* 底部状态栏「结构规则库」入口（在 取消 / 检查并导入 之前） */
+  const acts = document.querySelector('#modal-import .modal-foot .acts');
+  if (acts && !$('#btnStructRules')) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn btn-ghost v5imp-rules-btn'; b.id = 'btnStructRules';
+    b.title = '结构规则库：记录网页结构与区域取舍，再次探测到相同结构时自动排除导航、栏目、广告、互动回复等无关区域';
+    b.innerHTML = '<svg class="ic"><use href="#i-layers"/></svg>结构规则库<i id="v5RulesCount">0</i>';
+    acts.insertBefore(b, acts.firstChild);
+  }
+  v5RulesSyncBtn();
 }
 
 function v5ImpCn(n) { return V5_IMP_CN[n] || String(n); }
@@ -10299,10 +10415,11 @@ function v5ImpReset() {
   V5.imp.token = (V5.imp.token || 0) + 1;
   V5.imp.urlKey = ''; V5.imp.info = null; V5.imp.status = 'idle';
   V5.imp.model = null; V5.imp.docs = []; V5.imp.run = null; V5.imp.opts = {};
+  V5.pendingStruct = null; V5.structDraft = null;
 }
 
 /* ── 检测页面内容（8 类）：规则 + URL 哈希确定性生成 ───────────── */
-function v5ImpAnalyze(info) {
+function v5ImpAnalyze(info, opts) {
   const meta = v5LinkMeta(info);
   const h = demoHash(info.url || '');
   const rnd = function (off, mod) { return parseInt(h.slice(off, off + 2) || '0', 16) % mod; };
@@ -10368,6 +10485,7 @@ function v5ImpAnalyze(info) {
   if (counts.code) code = { blocks: counts.code, lines: 18 + rnd(14, 46) };
   return {
     info: info, meta: meta, hash: h, slug: slug, ext: ext, hit: hit, direct: direct,
+    struct: v5StructForModel(info, opts),
     counts: counts, atts: atts, video: video, code: code,
     kb: (42 + (parseInt(h.slice(0, 3), 16) % 90) + (parseInt(h.slice(3, 5), 16) % 10) / 10).toFixed(1),
     ms: 280 + (parseInt(h.slice(5, 9), 16) % 460)
@@ -10764,6 +10882,7 @@ function v5ImpDoneHtml(model, docs) {
     +   '</div>'
     +   '<button type="button" class="v5imp-redo" data-v5imp="refetch" title="重新检测并排版"><svg class="ic"><use href="#i-refresh"/></svg>重新检测</button>'
     + '</div>'
+    + v5StructDoneHtml(model.struct)
     + '<div class="v5imp-types">' + chips + '</div>'
     + '<div class="v5imp-docs-h"><b>自动排版结果</b><span>正文转 Markdown · 图片与附件存 附件/ · 视频转字幕 · 代码保留语言；下一步「检查并导入」统一送 16 项合规检查</span></div>'
     + '<div class="v5imp-docs">' + rows + '</div>'
@@ -10792,6 +10911,7 @@ function v5ImpRenderBox() {
     box.hidden = false;
     box.innerHTML = '<div class="v5imp-prog">'
       + '<div class="v5imp-phead"><div><b>正在检测页面内容并自动排版</b><span>' + esc(run.info.host) + ' · 单页抓取 · 不递归 · 不登录</span></div><span class="v5imp-pmeta">检测 8 类内容</span></div>'
+      + v5StructStripHtml(run.model && run.model.struct)
       + '<div class="lk-prog"><i id="v5ImpBar" style="width:4%"></i></div>'
       + '<ol class="lk-steps" id="v5ImpSteps">' + run.steps.map(function (s, i) {
           return '<li class="lk-step"><span class="lk-no">' + (i + 1) + '</span><div class="lk-stx"><b>' + esc(s.t) + '</b><span>' + esc(s.d) + '</span></div><em class="lk-st">等待</em></li>';
@@ -10855,21 +10975,35 @@ function v5ImpRefresh() {
 /* ── 抓取 / 检测 / 自动排版主流程 ─────────────────────────────── */
 function v5ImpRun(info, opts) {
   v5ImpEnsureDom();
+  opts = opts || {};
+  /* 未命中结构规则 → 先弹出「检测到新页面结构」，确认是否录入规则库后再抓取 */
+  if (!opts.structRule && !opts.structSkip) {
+    const an = v5StructAnalyze(info);
+    if (!an.rule) {
+      v5ImpReset();
+      V5.pendingStruct = { info: info, opts: opts, an: an };
+      renderImpPreview();
+      v5StructShowNew(an);
+      return;
+    }
+  }
   const token = (V5.imp.token || 0) + 1;
-  const model = v5ImpAnalyze(info);
-  V5.imp = { urlKey: info.url, info: info, status: 'fetching', token: token, model: model, docs: [], run: null, opts: opts || {} };
+  const model = v5ImpAnalyze(info, opts);
+  const st = model.struct;
+  V5.imp = { urlKey: info.url, info: info, status: 'fetching', token: token, model: model, docs: [], run: null, opts: opts };
   const run = {
-    token: token, info: info, model: model, opts: opts || {}, i: 0, total: 4,
+    token: token, info: info, model: model, opts: opts, i: 0, total: 4,
     words: ['检查中', '检测中', '抽取中', '排版中'], alive: true, timers: [],
     steps: [
       { t: '链接与出站策略检查', d: '协议 ' + (info.url.indexOf('https:') === 0 ? 'https' : 'http') + ' · robots 允许 · 非内网 · 单页抓取' },
-      { t: '检测页面内容（8 类）', d: '扫描 图 / 文 / 视频 / 代码 / PDF / Word / Excel / PPT' },
+      { t: '页面结构分析与内容检测（8 类）', d: '结构「' + st.name + '」采用 ' + st.used.length + ' 个有效区域 / 排除 ' + st.excluded.length + ' 个无关区域 · 扫描 图 / 文 / 视频 / 代码 / PDF / Word / Excel / PPT' },
       { t: '抽取并本地化', d: '正文转 Markdown · 配图与附件存 附件/ · 视频转字幕 · 代码保留语言' },
       { t: '自动排版知识库文件', d: '生成 frontmatter / 二级标题分块 / 标签与摘要，准备送入 16 项合规检查' }
     ]
   };
   V5.imp.run = run;
   renderImpPreview();
+  pushAppLog('imp_struct_analyze', '页面结构分析：' + st.name + '（' + st.key + '）· 采用 ' + st.used.length + ' 个有效区域 / 排除 ' + st.excluded.length + ' 个无关区域（' + st.excluded.map(function (r) { return r.n; }).join('、') + '）· ' + (st.savedNow ? '新结构已录入规则库' : st.hit ? '命中结构规则「' + st.name + '」' : '新结构 · 本次未录入'), { feature: 'import', page: 'modal-import', silent: true, details: { url_host: info.host, struct_key: st.key, rule_id: st.ruleId || '', hit: !!st.hit, saved_now: !!st.savedNow, kept: st.used.length, excluded: st.excluded.length } });
   pushAppLog('web_fetch_start', '抓取网页内容：' + info.host + '（单页 · 静态优先 · 不递归）', { feature: 'import', page: 'modal-import', silent: true, details: { url_host: info.host, url: info.url, mode: 'single', purpose: 'auto_typeset_import' } });
   const durations = [340, 520, 540, 480];
   const tick = function (step) {
@@ -10890,6 +11024,7 @@ function v5ImpRun(info, opts) {
       V5.imp.model = model;
       V5.imp.docs = v5ImpBuildDocs(info, model);
       V5.imp.run = null;
+      if (model.struct && model.struct.hit) v5StructCountHit(model.struct);
       const c = model.counts;
       pushAppLog('imp_url_detect', '检测页面内容（8 类）：图 ' + c.image + ' / 文 ' + c.text + ' / 视频 ' + c.video + ' / 代码 ' + c.code + ' / PDF ' + c.pdf + ' / Word ' + c.word + ' / Excel ' + c.excel + ' / PPT ' + c.ppt, { feature: 'import', page: 'modal-import', silent: true, details: { url_host: info.host, counts: c } });
       pushAppLog('imp_url_typeset', '自动排版为 ' + V5.imp.docs.length + ' 个知识库文件：' + V5.imp.docs.map(function (d) { return '「' + d.title + '」(' + d.type + ')'; }).join('、'), { feature: 'import', page: 'modal-import', silent: true, details: { url_host: info.host, files: V5.imp.docs.map(function (d) { return { title: d.title, type: d.type, chars: plainChars(d.body) }; }) } });
@@ -10996,13 +11131,452 @@ renderImpPreview = function () {
   const box = $('#v5ImpBox'); if (box) { box.hidden = true; box.innerHTML = ''; }
 };
 
+/* ═══════════════════════════════════════════════════════════════
+   网页结构分析与结构规则库
+   - 输入网址后先做「页面结构分析」：区分有用区域 / 无关区域
+     （顶部菜单、顶部栏目区、左侧导航、广告位、底部互动回复区、页脚…）
+   - 命中已录入规则 → 直接按规则排除无关区域，只抽取有用内容
+   - 探测到新页面结构 → 弹出「检测到新页面结构」，可逐项调整采用 / 排除
+     并录入规则库；之后相同结构自动套用
+   ═══════════════════════════════════════════════════════════════ */
+const V5_STRUCT_DEFS = {
+  'generic:article': {
+    name: '通用资讯文章页 · 标准图文', scope: '文章 / 资讯 / 博客页结构',
+    sig: 'header.site-nav + .top-bar + .sidebar-nav + .ad-slot + article.post-content + #comments',
+    regions: [
+      { n: '正文内容区', sel: 'article .post-content', use: 1, note: '标题、正文段落与列表，主要知识来源' },
+      { n: '正文配图', sel: 'article figure img', use: 1, note: '随文图片，保存到 附件/' },
+      { n: '作者与发布时间', sel: 'article .post-meta', use: 1, note: '写入条目的来源与时间信息' },
+      { n: '顶部菜单栏', sel: 'header.site-nav', use: 0, note: '站点导航，与正文无关' },
+      { n: '顶部栏目区', sel: '.top-bar, .breadcrumb, .channel-nav', use: 0, note: '频道切换与面包屑' },
+      { n: '左侧导航区', sel: '.sidebar-nav, aside.left-nav', use: 0, note: '栏目树、热门标签与排行' },
+      { n: '广告区', sel: '.ad-slot, ins.adsbygoogle, .banner-ad', use: 0, note: '横幅与信息流广告' },
+      { n: '底部互动回复区', sel: '#comments, .reply-list', use: 0, note: '评论、回复与点赞楼层' },
+      { n: '页脚版权区', sel: 'footer.site-footer', use: 0, note: '版权声明与友情链接' }
+    ]
+  },
+  'generic:page': {
+    name: '通用网页 · 正文提取', scope: '其他站点页面结构',
+    sig: 'header + nav.top-nav + aside.sidebar + .ad-slot + main.content + .comments',
+    regions: [
+      { n: '主内容区', sel: 'main, article, .content, .main', use: 1, note: '页面主体文字与结构' },
+      { n: '页面配图', sel: 'main img, article img', use: 1, note: '正文配图，保存到 附件/' },
+      { n: '顶部菜单栏', sel: 'header, nav.top-nav', use: 0, note: '站点导航与登录入口' },
+      { n: '顶部栏目区', sel: '.top-bar, .channel-nav', use: 0, note: '频道与栏目切换' },
+      { n: '侧边栏', sel: 'aside, .sidebar', use: 0, note: '热门推荐、标签云与排行' },
+      { n: '广告区', sel: '.ad, .ad-slot, [class*="ad-"]', use: 0, note: '广告位与推广卡片' },
+      { n: '底部互动回复区', sel: '.comments, #comments, .reply', use: 0, note: '评论与互动回复' },
+      { n: '页脚版权区', sel: 'footer', use: 0, note: '版权、备案与友链' }
+    ]
+  },
+  'generic:file': {
+    name: '文档直链页 · 单文件', scope: 'PDF / Word / Excel / PPT 直链下载页',
+    sig: '.file-viewer + .file-meta + header.site-nav + .ad-slot + footer',
+    regions: [
+      { n: '文档文件本体', sel: 'application/pdf · .xlsx-preview · .pptx-viewer · .docx-viewer', use: 1, note: '下载原件并抽取为 Markdown' },
+      { n: '文档标题与元信息', sel: '.file-meta, .doc-title', use: 1, note: '标题、页数、修改时间' },
+      { n: '顶部菜单栏', sel: 'header.site-nav', use: 0, note: '站点导航' },
+      { n: '广告区', sel: '.ad-slot, .banner-ad', use: 0, note: '下载页广告位' },
+      { n: '页脚版权区', sel: 'footer.site-footer', use: 0, note: '版权与相关推荐' }
+    ]
+  },
+  'wechat:article': {
+    name: '公众号文章页 · 标准图文', scope: 'mp.weixin.qq.com 图文消息',
+    sig: '.wx-top-nav + #js_content + .profile_container + #comments + .qr_code_pc',
+    regions: [
+      { n: '正文内容区', sel: '#js_content', use: 1, note: '文章正文、段落与内嵌链接' },
+      { n: '正文配图', sel: '#js_content img', use: 1, note: '随文图片，保存到 附件/' },
+      { n: '内嵌音视频', sel: 'mpvideo, .video_iframe', use: 1, note: '视频下载为附件并汇总关键帧' },
+      { n: '顶部菜单栏', sel: '.wx-top-nav, #js_top_ad_area', use: 0, note: '顶部导航与广告位' },
+      { n: '公众号名片 / 栏目区', sel: '.profile_container, .js_tags', use: 0, note: '作者信息、关注引导与合集栏' },
+      { n: '广告区', sel: '#js_pc_qr_code, .ad_area', use: 0, note: '文中广告与推广卡片' },
+      { n: '侧栏推荐', sel: '.rich_media_extra, .related_article', use: 0, note: '推荐阅读与往期文章' },
+      { n: '底部互动回复区', sel: '#comments, .comment_area', use: 0, note: '留言与回复楼层' },
+      { n: '扫码关注浮层', sel: '.qr_code_pc, .qr_code_pc_outer', use: 0, note: '扫码关注与分享浮层' }
+    ]
+  },
+  'xhs:note': {
+    name: '小红书笔记页 · 图文 / 视频笔记', scope: 'xiaohongshu.com 笔记详情页',
+    sig: '.xhs-nav + #detail-title + .note-content + .interact-bar + #comment-list + .recommend-side',
+    regions: [
+      { n: '笔记标题与正文', sel: '#detail-title, .note-content, #detail-desc', use: 1, note: '标题、正文与话题标签' },
+      { n: '笔记配图 / 视频', sel: '.swiper-slide img, .note-video video', use: 1, note: '图片存 附件/，视频下载为附件' },
+      { n: '作者信息', sel: '.author-container', use: 1, note: '作者、发布时间与 IP 属地' },
+      { n: '顶部菜单栏', sel: '.xhs-nav, .header-nav', use: 0, note: '站点 Logo 与导航' },
+      { n: '顶部栏目区', sel: '.channel-tabs, .top-channel', use: 0, note: '发现 / 关注 / 附近频道切换' },
+      { n: '广告区', sel: '.ad-card, .feeds-ad', use: 0, note: '信息流广告与品牌合作卡片' },
+      { n: '底部互动回复区', sel: '#comment-list, .comments-container', use: 0, note: '评论与回复楼层' },
+      { n: '推荐侧栏', sel: '.recommend-side, .note-related', use: 0, note: '相关推荐与热门搜索' },
+      { n: '底部操作栏', sel: '.interact-bar, .bottom-bar', use: 0, note: '点赞、收藏、分享按钮' }
+    ]
+  },
+  'video:video': {
+    name: '视频播放页 · 播放器 + 简介', scope: 'B 站 / YouTube 等视频播放页',
+    sig: '.video-player + .video-title + .video-desc + .danmaku-box + .related-list + #comments',
+    regions: [
+      { n: '视频本体与播放器', sel: '#bilibili-player, .video-player, video', use: 1, note: '视频下载为附件并抽取关键帧' },
+      { n: '标题与简介', sel: '.video-title, .video-desc, #v_desc', use: 1, note: '标题、简介与标签' },
+      { n: '字幕与时间轴', sel: '.subtitle-list, .video-timeline', use: 1, note: '字幕摘录与内容汇总' },
+      { n: '顶部菜单栏', sel: 'header.site-nav, .mini-header', use: 0, note: '站点导航与搜索' },
+      { n: '顶部栏目区', sel: '.channel-nav, .top-bar', use: 0, note: '频道切换与排行榜入口' },
+      { n: '右侧推荐列表', sel: '.related-list, .recommend-list', use: 0, note: '相关推荐与自动连播' },
+      { n: '弹幕发送与弹幕区', sel: '.danmaku-box, .dm-send', use: 0, note: '弹幕与发送栏' },
+      { n: '广告区', sel: '.ad-slot, .banner-ad', use: 0, note: '播放器周边广告' },
+      { n: '底部互动回复区', sel: '#comments, .reply-list', use: 0, note: '评论与回复楼层' }
+    ]
+  },
+  'code:repo': {
+    name: '代码仓库页 · README + 目录', scope: 'GitHub / Gitee 等仓库主页',
+    sig: 'header.AppHeader + .reponav + #readme + .js-discussion + footer',
+    regions: [
+      { n: 'README 正文', sel: '#readme .markdown-body', use: 1, note: 'README、快速上手与示例' },
+      { n: '目录结构与文件列表', sel: '.repository-content .tree, .file-tree', use: 1, note: '目录与文件清单' },
+      { n: '语言与标签', sel: '.repo-stats, .topic-tag', use: 1, note: '语言构成与仓库标签' },
+      { n: '顶部菜单栏', sel: 'header.AppHeader', use: 0, note: '全站导航与搜索' },
+      { n: '仓库导航标签', sel: '.reponav, .UnderlineNav', use: 0, note: 'Code / Issues / PR 切换栏' },
+      { n: '广告区', sel: '.ad-slot, .sponsor-card', use: 0, note: '赞助与推广卡片' },
+      { n: '底部互动回复区', sel: '#comments, .js-discussion', use: 0, note: 'Issue 讨论与回复楼层' },
+      { n: '页脚版权区', sel: 'footer.site-footer', use: 0, note: '版权与站点链接' }
+    ]
+  },
+  'zhihu:article': {
+    name: '知乎专栏页 · 长文', scope: 'zhuanlan.zhihu.com / zhihu.com 专栏文章',
+    sig: '.AppHeader + .Post-RichText + .Post-Side + .Recommendations + .Comments-container',
+    regions: [
+      { n: '正文内容区', sel: '.Post-RichText', use: 1, note: '专栏正文、段落与引用' },
+      { n: '正文配图', sel: '.Post-RichText figure img', use: 1, note: '随文图片，保存到 附件/' },
+      { n: '标题与作者', sel: '.Post-Title, .AuthorInfo', use: 1, note: '标题、作者与发布时间' },
+      { n: '顶部菜单栏', sel: '.AppHeader', use: 0, note: '全站导航与搜索' },
+      { n: '顶部栏目区', sel: '.TopstoryTabs, .channel-nav', use: 0, note: '关注 / 推荐频道切换' },
+      { n: '侧栏推荐', sel: '.Post-Side, .Recommendations', use: 0, note: '广告位、推荐阅读与热门' },
+      { n: '底部互动回复区', sel: '.Comments-container, .CommentListV2', use: 0, note: '评论与回复楼层' },
+      { n: '底部操作栏', sel: '.ContentItem-actions', use: 0, note: '赞同、收藏、分享按钮' }
+    ]
+  },
+  'docs:article': {
+    name: '在线文档页 · 文档正文', scope: '腾讯文档 / 飞书 / 语雀 / Notion 等在线文档',
+    sig: '.docs-nav + .doc-content + .outline-side + .ad-slot + .doc-comments',
+    regions: [
+      { n: '文档正文', sel: '.doc-content, .markdown-body, .lake-content', use: 1, note: '文档正文、表格与代码块' },
+      { n: '文档配图', sel: '.doc-content img', use: 1, note: '文档图片，保存到 附件/' },
+      { n: '文档标题与目录', sel: '.doc-title, .outline-side', use: 1, note: '标题与目录结构' },
+      { n: '顶部菜单栏', sel: '.docs-nav, .header-nav', use: 0, note: '站点导航与空间切换' },
+      { n: '顶部栏目区', sel: '.top-bar, .breadcrumb', use: 0, note: '空间路径与面包屑' },
+      { n: '左侧导航区', sel: '.catalog-side, .left-sidebar', use: 0, note: '文档树与空间目录' },
+      { n: '广告区', sel: '.ad-slot, .banner-ad', use: 0, note: '广告与升级提示' },
+      { n: '底部互动回复区', sel: '.doc-comments, .comment-area', use: 0, note: '评论与回复楼层' },
+      { n: '页脚版权区', sel: 'footer.site-footer', use: 0, note: '版权与帮助链接' }
+    ]
+  }
+};
+const V5_STRUCT_BUILTIN = ['wechat:article', 'generic:file'];
+
+/* ── 规则库存储（会话内） ─────────────────────────────────────── */
+function v5RulesEnsure() {
+  if (!V5.rules) V5.rules = { list: [], seq: 0, inited: false, stats: { hits: 0, excluded: 0 } };
+  const R = V5.rules;
+  if (!R.stats) R.stats = { hits: 0, excluded: 0 };
+  if (!R.inited) {
+    R.inited = true;
+    V5_STRUCT_BUILTIN.forEach(function (k) {
+      const d = V5_STRUCT_DEFS[k]; if (!d) return;
+      R.list.push({
+        id: 'sr_' + String(++R.seq).padStart(3, '0'), key: k, name: d.name, sig: d.sig, scope: d.scope,
+        regions: d.regions.map(function (r) { return { n: r.n, sel: r.sel, use: !!r.use, note: r.note || '' }; }),
+        builtin: true, hits: 0, created: '内置'
+      });
+    });
+  }
+  return R;
+}
+function v5RulesSyncBtn() {
+  const R = v5RulesEnsure();
+  const n = $('#v5RulesCount'); if (n) n.textContent = R.list.length;
+}
+function v5StructKey(info) {
+  const p = String(info.path || '/');
+  const segs = p.split('/').filter(Boolean);
+  let last = segs.length ? segs[segs.length - 1] : '';
+  try { last = decodeURIComponent(last); } catch (e) { /* 保留原样 */ }
+  const ext = (last.match(/\.([a-z0-9]{2,5})$/i) || ['', ''])[1].toLowerCase();
+  if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].indexOf(ext) >= 0) return 'generic:file';
+  const hit = V5_SITES.find(function (x) { return x.re.test(info.fullHost); }) || null;
+  if (hit) {
+    if (hit.id === 'video') return 'video:video';
+    if (hit.id === 'xhs') return 'xhs:note';
+    if (hit.id === 'wechat') return 'wechat:article';
+    if (hit.id === 'zhihu') return 'zhihu:article';
+    if (hit.id === 'code') return 'code:repo';
+    if (hit.id === 'docs') return 'docs:article';
+  }
+  if (/(^|\/)(article|articles|post|posts|blog|news|p|detail|story|read)(\/|$)/i.test(p)) return 'generic:article';
+  return 'generic:page';
+}
+function v5StructCloneRegs(regs) {
+  return (regs || []).map(function (r) { return { n: r.n, sel: r.sel, use: !!r.use, note: r.note || '' }; });
+}
+function v5StructAnalyze(info) {
+  const R = v5RulesEnsure();
+  const key = v5StructKey(info);
+  const def = V5_STRUCT_DEFS[key] || V5_STRUCT_DEFS['generic:page'];
+  const rule = R.list.find(function (r) { return r.key === key; }) || null;
+  return { key: key, def: def, rule: rule, regions: v5StructCloneRegs(rule ? rule.regions : def.regions) };
+}
+function v5StructForModel(info, opts) {
+  const an = v5StructAnalyze(info);
+  let rule = an.rule, savedNow = false;
+  if (opts && opts.structRule) { rule = opts.structRule; savedNow = true; }
+  if (rule) {
+    const regs = v5StructCloneRegs(rule.regions);
+    return { key: an.key, name: rule.name, sig: rule.sig, scope: rule.scope, ruleId: rule.id, hit: true, savedNow: savedNow, skipped: false, regions: regs, used: regs.filter(function (r) { return r.use; }), excluded: regs.filter(function (r) { return !r.use; }) };
+  }
+  const regs = v5StructCloneRegs(an.regions);
+  return { key: an.key, name: an.def.name, sig: an.def.sig, scope: an.def.scope, ruleId: '', hit: false, savedNow: false, skipped: !!(opts && opts.structSkip), regions: regs, used: regs.filter(function (r) { return r.use; }), excluded: regs.filter(function (r) { return !r.use; }) };
+}
+function v5StructCountHit(st) {
+  const R = v5RulesEnsure();
+  const r = R.list.find(function (x) { return x.id === st.ruleId; });
+  if (!r) return;
+  r.hits = (r.hits || 0) + 1;
+  R.stats.hits = (R.stats.hits || 0) + 1;
+  R.stats.excluded = (R.stats.excluded || 0) + st.excluded.length;
+  const mask = $('#v5RulesMask'); if (mask && !mask.hidden) v5RulesPaint();
+}
+function v5StructTag(st) {
+  if (st.hit && st.savedNow) return { cls: 'is-new', txt: '新结构已录入' };
+  if (st.hit) return { cls: 'is-hit', txt: '规则命中' };
+  return { cls: 'is-skip', txt: '新结构 · 本次未录入' };
+}
+
+/* ── 抓取进度 / 结果卡片里的结构分析条 ───────────────────────── */
+function v5StructStripHtml(st) {
+  if (!st) return '';
+  const tg = v5StructTag(st);
+  return '<div class="v5imp-strip">'
+    + '<span class="v5imp-strip-ic"><svg class="ic"><use href="#i-layers"/></svg></span>'
+    + '<div class="v5imp-strip-tx"><b>页面结构：' + esc(st.name) + '</b>'
+    + '<span>采用 ' + st.used.length + ' 个有效区域（' + esc(st.used.map(function (r) { return r.n; }).join('、')) + '）· 排除 ' + st.excluded.length + ' 个无关区域（' + esc(st.excluded.map(function (r) { return r.n; }).join('、')) + '）</span></div>'
+    + '<em class="v5imp-strip-tag ' + tg.cls + '">' + esc(tg.txt) + '</em>'
+    + '</div>';
+}
+function v5StructDoneHtml(st) {
+  if (!st) return '';
+  const tg = v5StructTag(st);
+  const chips = st.regions.map(function (r) {
+    return '<span class="v5imp-reg ' + (r.use ? 'is-use' : 'is-drop') + '" title="' + esc(r.sel + ' · ' + (r.note || '')) + '"><i>' + (r.use ? '采用' : '排除') + '</i>' + esc(r.n) + '</span>';
+  }).join('');
+  return '<div class="v5imp-struct">'
+    + '<div class="v5imp-struct-h"><b><svg class="ic"><use href="#i-layers"/></svg>页面结构分析 · ' + esc(st.name) + '</b><code>' + esc(st.key) + '</code><em class="v5imp-strip-tag ' + tg.cls + '">' + esc(tg.txt) + '</em></div>'
+    + '<div class="v5imp-regs">' + chips + '</div>'
+    + '<div class="v5imp-struct-f"><b>采用 ' + st.used.length + ' 个有效区域</b>（' + esc(st.used.map(function (r) { return r.n; }).join('、')) + '）；<b>排除 ' + st.excluded.length + ' 个无关区域</b>（' + esc(st.excluded.map(function (r) { return r.n; }).join('、')) + '），不写入条目。</div>'
+    + '</div>';
+}
+
+/* ── 弹窗 DOM：新结构确认 + 结构规则库（独立浮层，盖在导入弹窗上） ── */
+function v5StructEnsureModals() {
+  v5RulesEnsure();
+  const bd = $('#backdrop');
+  if (bd && !$('#modal-struct')) {
+    const m = document.createElement('div');
+    m.className = 'modal'; m.id = 'modal-struct'; m.hidden = true;
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    m.innerHTML = '<div class="modal-head"><div><div class="modal-title" id="stTitle">检测到新页面结构</div><div class="modal-sub" id="stSub">尚未录入结构规则库</div></div><button class="icon-btn" data-close title="关闭"><svg class="ic"><use href="#i-close"/></svg></button></div>'
+      + '<div class="modal-body"><div id="stTarget"></div><div id="stBody"></div></div>'
+      + '<div class="modal-foot"><span class="hint">「仅本次跳过」不写入规则库；右上角 × 取消则不抓取</span><div class="acts">'
+      + '<button type="button" class="btn btn-ghost" data-close>取消</button>'
+      + '<button type="button" class="btn btn-ghost" data-v5struct="skip">仅本次跳过</button>'
+      + '<button type="button" class="btn btn-primary" data-v5struct="save"><svg class="ic"><use href="#i-check"/></svg>录入规则库并抓取</button>'
+      + '</div></div>';
+    bd.appendChild(m);
+  }
+  if (!document.getElementById('v5RulesMask')) {
+    const mask = document.createElement('div');
+    mask.className = 'v5rules-mask'; mask.id = 'v5RulesMask'; mask.hidden = true;
+    mask.innerHTML = '<div class="v5rules-card" role="dialog" aria-modal="true" aria-label="结构规则库">'
+      + '<div class="modal-head"><div><div class="modal-title">结构规则库</div><div class="modal-sub">记录已确认的网页结构与区域取舍：再次探测到相同结构时，自动排除导航、栏目、广告、互动回复等无关区域，只保留有用内容。</div></div><button type="button" class="icon-btn" data-v5struct="rules-close" title="关闭"><svg class="ic"><use href="#i-close"/></svg></button></div>'
+      + '<div class="v5rules-body" id="v5RulesBody"></div>'
+      + '<div class="modal-foot"><span class="hint">规则只作用于网页抓取时的结构识别与去噪；原型演示保存在当前会话，刷新后恢复内置规则</span><div class="acts">'
+      + '<button type="button" class="btn btn-ghost" data-v5struct="rule-reset"><svg class="ic"><use href="#i-refresh"/></svg>恢复内置规则</button>'
+      + '<button type="button" class="btn btn-primary" data-v5struct="rules-close">关闭</button>'
+      + '</div></div>'
+      + '</div>';
+    document.body.appendChild(mask);
+    mask.addEventListener('mousedown', function (e) { if (e.target === mask) v5StructCloseRules(); });
+  }
+}
+function v5StructShowNew(an) {
+  v5StructEnsureModals();
+  const ps = V5.pendingStruct; if (!ps) return;
+  V5.structDraft = { key: an.key, name: an.def.name, regions: v5StructCloneRegs(an.regions) };
+  const sub = $('#stSub'); if (sub) sub.textContent = ps.info.host + ' · 结构 ' + an.key + ' · 尚未录入规则库';
+  const tg = $('#stTarget');
+  if (tg) tg.innerHTML = '<div class="lk-target"><span class="lk-ic"><svg class="ic"><use href="#i-link"/></svg></span><div class="lk-tx"><b>' + esc(ps.info.host) + '</b><span>' + esc(ps.info.url) + '</span></div></div>';
+  v5StructPaintNew();
+  v5ShowModal('struct');
+  pushAppLog('imp_struct_new', '检测到新页面结构：' + an.def.name + '（' + an.key + '）· 待确认是否录入规则库', { feature: 'import', page: 'modal-import', silent: true, details: { url_host: ps.info.host, struct_key: an.key, regions: an.regions.length } });
+}
+function v5StructPaintNew() {
+  const d = V5.structDraft; if (!d) return;
+  const body = $('#stBody'); if (!body) return;
+  const def = V5_STRUCT_DEFS[d.key] || V5_STRUCT_DEFS['generic:page'];
+  const u = d.regions.filter(function (r) { return r.use; }).length, k = d.regions.length - u;
+  const rows = d.regions.map(function (r, i) {
+    return '<div class="v5st-reg' + (r.use ? ' is-use' : ' is-drop') + '" data-i="' + i + '">'
+      + '<button type="button" class="v5reg-tog' + (r.use ? ' is-use' : '') + '" data-v5struct="toggle" data-i="' + i + '" title="切换采用 / 排除">' + (r.use ? '采用' : '排除') + '</button>'
+      + '<div class="v5st-reg-tx"><b>' + esc(r.n) + '</b><span>' + esc(r.note || '') + '</span></div>'
+      + '<code title="' + esc(r.sel) + '">' + esc(r.sel) + '</code></div>';
+  }).join('');
+  body.innerHTML = '<div class="v5st-callout"><svg class="ic"><use href="#i-shield"/></svg><span>已对这个页面做<b>结构分析</b>：识别出 <b>' + d.regions.length + '</b> 个区域，其中 <b id="stCountUse">' + u + '</b> 个含有效内容、<b id="stCountDrop">' + k + '</b> 个为无关区域（导航 / 栏目 / 广告 / 互动回复等）。录入规则后，再次探测到相同结构会自动排除无关区域、只保留有用内容。</span></div>'
+    + '<div class="v5st-head"><b>结构分析结果 · 可逐项调整采用 / 排除</b><div class="v5st-counts"><span class="is-use">采用 <b id="stCountUse2">' + u + '</b></span><span class="is-drop">排除 <b id="stCountDrop2">' + k + '</b></span></div></div>'
+    + '<div class="v5st-regs">' + rows + '</div>'
+    + '<div class="v5st-name"><label for="v5StructName">规则名称</label><input class="input" id="v5StructName" maxlength="30" value="' + esc(d.name) + '"><span class="v5st-key">结构键 <code>' + esc(d.key) + '</code></span></div>'
+    + '<div class="v5st-tip">结构指纹：<code>' + esc(def.sig) + '</code><br>录入后保存为「' + esc(d.key) + '」结构规则；后续页面只要命中同一结构（' + esc(def.scope) + '），就直接按本规则排除无关区域。规则只影响抓取时的取舍与去噪，不会上传库内内容。</div>';
+}
+function v5StructToggleDom(i) {
+  const d = V5.structDraft; if (!d || !d.regions[i]) return;
+  const on = d.regions[i].use;
+  const row = $('#stBody .v5st-reg[data-i="' + i + '"]'); if (!row) return;
+  row.classList.toggle('is-use', on);
+  row.classList.toggle('is-drop', !on);
+  const btn = row.querySelector('.v5reg-tog');
+  if (btn) { btn.classList.toggle('is-use', on); btn.textContent = on ? '采用' : '排除'; }
+  const u = d.regions.filter(function (r) { return r.use; }).length, k = d.regions.length - u;
+  ['#stCountUse', '#stCountUse2'].forEach(function (s) { const el = $(s); if (el) el.textContent = u; });
+  ['#stCountDrop', '#stCountDrop2'].forEach(function (s) { const el = $(s); if (el) el.textContent = k; });
+}
+function v5StructSaveRule(key, name, regions) {
+  const R = v5RulesEnsure();
+  const def = V5_STRUCT_DEFS[key] || V5_STRUCT_DEFS['generic:page'];
+  const now = fmtNow();
+  const rule = {
+    id: 'sr_' + String(++R.seq).padStart(3, '0'), key: key, name: name || def.name, sig: def.sig, scope: def.scope,
+    regions: v5StructCloneRegs(regions || def.regions), builtin: false, hits: 0, created: now.slice(5, 16)
+  };
+  R.list.push(rule);
+  const u = rule.regions.filter(function (r) { return r.use; }).length, k = rule.regions.length - u;
+  pushAppLog('imp_struct_rule_add', '录入结构规则：' + rule.name + '（' + key + '）· 采用 ' + u + ' 个区域 / 排除 ' + k + ' 个无关区域', { feature: 'import', page: 'modal-import', silent: true, details: { struct_key: key, rule_id: rule.id, kept: u, excluded: k } });
+  toast('已录入结构规则「' + rule.name + '」：下次相同结构自动排除 ' + k + ' 个无关区域');
+  v5RulesSyncBtn();
+  const mask = $('#v5RulesMask'); if (mask && !mask.hidden) v5RulesPaint();
+  return rule;
+}
+/* 新结构弹窗收尾：关闭弹窗 → 重新打开导入弹窗 → 继续抓取 */
+function v5StructRunPending(extra) {
+  const ps = V5.pendingStruct; if (!ps) return;
+  const info = ps.info, prev = ps.opts || {};
+  V5.pendingStruct = null; V5.structDraft = null;
+  const m = $('#modal-struct'); if (m) m.hidden = true;
+  const next = {};
+  Object.keys(prev).forEach(function (k) { next[k] = prev[k]; });
+  if (extra && extra.rule) next.structRule = extra.rule;
+  else if (extra && extra.skip) next.structSkip = true;
+  openModal('import');
+  try { setImpTab('url'); } catch (e) { /* ignore */ }
+  v5ImpRun(info, next);
+}
+function v5StructModalClosed(modal) {
+  if (modal !== 'struct') return;
+  V5.pendingStruct = null; V5.structDraft = null;
+  const m = $('#modal-struct'); if (m) m.hidden = true;
+}
+
+/* ── 结构规则库浮层 ───────────────────────────────────────────── */
+function v5StructOpenRules() {
+  v5StructEnsureModals();
+  const mask = $('#v5RulesMask'); if (!mask) return;
+  v5RulesPaint();
+  mask.hidden = false;
+  const R = v5RulesEnsure();
+  pushAppLog('imp_struct_rules_open', '打开结构规则库：当前 ' + R.list.length + ' 条规则 · 累计命中 ' + (R.stats.hits || 0) + ' 次', { feature: 'import', page: 'modal-import', silent: true, details: { rules: R.list.length, hits: R.stats.hits || 0 } });
+}
+function v5StructCloseRules() {
+  const mask = $('#v5RulesMask'); if (mask) mask.hidden = true;
+}
+function v5RulesPaint() {
+  const R = v5RulesEnsure();
+  const body = $('#v5RulesBody'); if (!body) return;
+  const stats = '<div class="v5rules-stats">'
+    + '<div class="v5rules-stat"><b>' + R.list.length + '<em>条</em></b><span>已记录结构规则</span></div>'
+    + '<div class="v5rules-stat"><b>' + (R.stats.hits || 0) + '<em>次</em></b><span>累计命中（自动按规则排除）</span></div>'
+    + '<div class="v5rules-stat"><b>' + (R.stats.excluded || 0) + '<em>个</em></b><span>累计排除无关区域</span></div>'
+    + '</div>';
+  const list = R.list.length ? R.list.map(function (r) {
+    const used = r.regions.filter(function (x) { return x.use; }), drop = r.regions.filter(function (x) { return !x.use; });
+    const chips = r.regions.map(function (x) {
+      return '<span class="v5imp-reg ' + (x.use ? 'is-use' : 'is-drop') + '" title="' + esc(x.sel + ' · ' + (x.note || '')) + '"><i>' + (x.use ? '采用' : '排除') + '</i>' + esc(x.n) + '</span>';
+    }).join('');
+    return '<div class="v5rule' + (r.builtin ? ' is-builtin' : ' is-user') + '">'
+      + '<div class="v5rule-top"><span class="v5rule-ic"><svg class="ic"><use href="#i-layers"/></svg></span>'
+      + '<div class="v5rule-tx"><b>' + esc(r.name) + '<em class="v5rule-tag' + (r.builtin ? '' : ' is-user') + '">' + (r.builtin ? '内置' : '新录入') + '</em></b>'
+      + '<span title="' + esc(r.sig) + '">' + esc(r.key) + ' · ' + esc(r.scope) + ' · ' + esc(r.sig) + '</span></div>'
+      + '<div class="v5rule-meta"><b>' + (r.hits || 0) + ' 次命中</b><span>采用 ' + used.length + ' · 排除 ' + drop.length + '</span></div>'
+      + '<button type="button" class="v5rule-del" data-v5struct="rule-del" data-id="' + esc(r.id) + '" title="删除规则"><svg class="ic"><use href="#i-trash"/></svg></button>'
+      + '</div>'
+      + '<div class="v5rule-regs">' + chips + '</div>'
+      + '<div class="v5rule-foot"><span>' + (r.builtin ? '内置规则 · 初始化自带' : '录入于 ' + esc(r.created || '')) + '</span></div>'
+      + '</div>';
+  }).join('') : '';
+  body.innerHTML = stats + (R.list.length ? '<div class="v5rules-list">' + list + '</div>' : '<div class="v5rules-empty">规则库为空：录入任意新页面结构后会出现在这里，也可以点「恢复内置规则」找回内置规则。</div>');
+}
+function v5StructAct(act, el) {
+  if (act === 'rules-close') { v5StructCloseRules(); return; }
+  if (act === 'rule-del') {
+    const R = v5RulesEnsure();
+    const rule = R.list.find(function (x) { return x.id === (el && el.dataset.id); });
+    if (!rule) return;
+    R.list = R.list.filter(function (x) { return x !== rule; });
+    pushAppLog('imp_struct_rule_del', '删除结构规则：' + rule.name + '（' + rule.key + '）', { feature: 'import', page: 'modal-import', silent: true, details: { struct_key: rule.key, rule_id: rule.id } });
+    toast('已删除结构规则「' + rule.name + '」');
+    v5RulesPaint(); v5RulesSyncBtn();
+    return;
+  }
+  if (act === 'rule-reset') {
+    const R = v5RulesEnsure();
+    let added = 0;
+    V5_STRUCT_BUILTIN.forEach(function (k) {
+      if (R.list.some(function (r) { return r.key === k; })) return;
+      const d = V5_STRUCT_DEFS[k]; if (!d) return;
+      R.list.unshift({ id: 'sr_' + String(++R.seq).padStart(3, '0'), key: k, name: d.name, sig: d.sig, scope: d.scope, regions: v5StructCloneRegs(d.regions), builtin: true, hits: 0, created: '内置' });
+      added++;
+    });
+    toast(added ? '已恢复 ' + added + ' 条内置结构规则' : '内置结构规则均在规则库中');
+    v5RulesPaint(); v5RulesSyncBtn();
+    return;
+  }
+  if (act === 'toggle') {
+    const d = V5.structDraft; const i = el ? parseInt(el.dataset.i, 10) : -1;
+    if (!d || !d.regions[i]) return;
+    d.regions[i].use = !d.regions[i].use;
+    v5StructToggleDom(i);
+    return;
+  }
+  if (act === 'skip') { v5StructRunPending({ skip: true }); return; }
+  if (act === 'save') {
+    const d = V5.structDraft; if (!d || !V5.pendingStruct) return;
+    const def = V5_STRUCT_DEFS[d.key] || V5_STRUCT_DEFS['generic:page'];
+    const nm = String((($('#v5StructName') || {}).value) || '').replace(/[<>]/g, '').trim().slice(0, 30) || def.name;
+    const rule = v5StructSaveRule(d.key, nm, d.regions);
+    v5StructRunPending({ rule: rule });
+  }
+}
+/* 结构规则库浮层：Esc 只关浮层，不触发下层的导入弹窗 */
+document.addEventListener('keydown', function (e) {
+  const mask = document.getElementById('v5RulesMask');
+  if (mask && !mask.hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5StructCloseRules(); }
+}, true);
+
 /* ── 日志动作标签 ─────────────────────────────────────────────── */
 if (typeof ACTIONS !== 'undefined') {
   Object.assign(ACTIONS, {
     web_fetch_start: { label: '开始抓取网页', cls: 'read' },
     web_fetch_done: { label: '抓取网页完成', cls: 'read' },
     imp_url_detect: { label: '检测页面内容', cls: 'read' },
-    imp_url_typeset: { label: '自动排版入库文件', cls: 'create' }
+    imp_url_typeset: { label: '自动排版入库文件', cls: 'create' },
+    imp_struct_analyze: { label: '页面结构分析', cls: 'read' },
+    imp_struct_new: { label: '检测到新页面结构', cls: 'read' },
+    imp_struct_rule_add: { label: '录入结构规则', cls: 'create' },
+    imp_struct_rule_del: { label: '删除结构规则', cls: 'delete' },
+    imp_struct_rules_open: { label: '查看结构规则库', cls: 'read' }
   });
 }
 
