@@ -589,3 +589,57 @@ body{color:var(--ink);font-size:13.5px}
 .v5ai-foot{display:flex; align-items:center; gap:10px; margin-top:12px; padding-top:10px; border-top:1px dashed #ECEEF4}
 .v5ai-foot .hint{flex:1; font-size:11px; color:#9CA0AA; line-height:1.5}
 .v5ai-foot .btn{height:32px; padding:0 16px; font-size:12px; flex:none}
+
+/* ═══════════════════════════════════════════════════════════════
+   金色图标体系
+   ① 所有「浅灰底深灰图标」容器 → 金底（金棕渐变）白图标
+   ② 大模型未接入：侧栏图标灰白、提示点去色；测试连接成功后
+      (.app.ai-linked)：顶栏「智能分析」、工作台「开始分析」、侧栏图标 → 金色渐变
+   ═══════════════════════════════════════════════════════════════ */
+:root{
+  --v5-gold-grad:linear-gradient(135deg,#DDB358 0%,#C08C46 46%,#9A6429 78%,#7A4A22 100%);
+  --v5-gold-grad-deep:linear-gradient(135deg,#D2A24A 0%,#AE7A3B 46%,#875423 78%,#6B3F1C 100%);
+  --v5-gold-sh:0 6px 16px rgba(150,100,45,.26);
+}
+
+/* ① 金底白图标：空状态 / 条目类型 / 导入图标 / 备份图标 / 图谱空态 / 外链目标 / 服务商徽标 */
+.empty .em-ic,
+.ai-empty .em-ic,
+.dz-ic,
+.bk-ic,
+.graph-empty .ge-ic,
+.type-ic,
+.lk-ic{
+  background:var(--v5-gold-grad) !important;
+  color:#fff !important;
+  border-color:transparent !important;
+  box-shadow:var(--v5-gold-sh);
+}
+.type-ic .ic, .lk-ic .ic, .em-ic .ic, .dz-ic .ic, .bk-ic .ic, .ge-ic .ic{color:#fff !important}
+.v5ai-p b{background:var(--v5-gold-grad); color:#fff}
+.v5ai-p.on b{background:var(--v5-gold-grad-deep); color:#fff}
+.v5ai-ava{background:var(--v5-gold-grad)}
+
+/* ② 未接入大模型：侧栏提示点去色（灰白，不彩色） */
+.v5n-dot{background:#C3C7D0; box-shadow:0 0 0 2px #fff}
+
+/* ② 测试连接成功后（AI 已连接）：侧栏图标按钮 → 金色渐变 + 白图标 */
+.app.ai-linked .v5n-item{background:var(--v5-gold-grad); color:#fff; box-shadow:var(--v5-gold-sh)}
+.app.ai-linked .v5n-item:hover{background:var(--v5-gold-grad-deep); color:#fff; transform:translateY(-1px)}
+.app.ai-linked .v5n-item.on{background:var(--v5-gold-grad-deep); color:#fff; border-color:#E6C88C; box-shadow:0 8px 20px rgba(122,74,34,.30)}
+.app.ai-linked .v5n-item.on::before{background:#fff; border-color:#fff}
+.app.ai-linked .v5n-dot{background:#fff; box-shadow:0 0 0 2px rgba(122,74,34,.38)}
+
+/* ② 测试连接成功后：顶栏「智能分析 / 抓取入库」按钮 → 金色渐变 */
+.app.ai-linked .titlebar .gsearch .ai-btn{background:var(--v5-gold-grad) !important; color:#fff !important; box-shadow:var(--v5-gold-sh)}
+.app.ai-linked .titlebar .gsearch .ai-btn .ai-btn-tx{color:#fff}
+.app.ai-linked .titlebar .gsearch .ai-btn:not(.off):hover{background:var(--v5-gold-grad-deep) !important; transform:translateY(-1px)}
+.app.ai-linked .titlebar .gsearch .ai-btn.off,
+.app.ai-linked .titlebar .gsearch.link-sens .ai-btn{background:#E2E4EA !important; color:#8E939C !important; box-shadow:none; transform:none}
+.app.ai-linked .titlebar .gsearch .ai-btn.off .ai-btn-tx,
+.app.ai-linked .titlebar .gsearch.link-sens .ai-btn .ai-btn-tx{color:#8E939C}
+
+/* ② 测试连接成功后：工作台智能分析卡「开始分析」→ 金色渐变 */
+.app.ai-linked .hm-ai-go.btn-black{background:var(--v5-gold-grad) !important; color:#fff; box-shadow:var(--v5-gold-sh)}
+.app.ai-linked .hm-ai-go.btn-black:hover{background:var(--v5-gold-grad-deep) !important}
+.app.ai-linked .hm-ai-go.btn-black .ic{color:#fff}

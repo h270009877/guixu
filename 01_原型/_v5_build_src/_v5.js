@@ -26,6 +26,12 @@ function v5Stats() {
   return { total: act.length, sensN, withSumN: withSum.length, draft, stale, pendingN, confN: act.filter(i => i.sum && i.sum.status === 'confirmed').length, wlActive, wlOther, cov };
 }
 
+/* ── AI 已连接 → 金色高阶态（顶栏「智能分析」/ 工作台「开始分析」/ 侧栏图标） ── */
+function v5SyncAiLinked() {
+  const app = document.querySelector('.app');
+  if (app) app.classList.toggle('ai-linked', typeof AI !== 'undefined' && !!AI.connected);
+}
+
 /* ── 顶栏大标题 ── */
 function syncTop() {
   const t = $('#v5Title'), s = $('#v5Sub'); if (!t || !s) return;
@@ -165,6 +171,7 @@ function setView(view) {
 /* ── 总渲染入口 ── */
 function renderAll() {
   v5EnsureChrome();
+  v5SyncAiLinked();
   /* v4 的导入/合规入库等代码会直接改 state.view 再调 renderAll：在此统一同步视图 class，避免残留 home-mode */
   const __ws = $('#workspace');
   if (__ws) {
@@ -969,8 +976,9 @@ function v5AiSyncStatus() {
   }
   const hint = $('#aiTestHint'); if (hint) hint.textContent = v5AiTestHintText();
   const box = $('#aiTestBox'); if (box) box.innerHTML = aiTestBoxHtml();
+  v5SyncAiLinked();
 }
-function v5AiRender() { try { renderSettingsExtra(); } catch (e) {} }
+function v5AiRender() { try { renderSettingsExtra(); } catch (e) {} v5SyncAiLinked(); }
 
 /* ── 覆盖 v4：测试结果盒 / 测试连接 / 保存 / 设置内容 ── */
 aiTestBoxHtml = function () {
@@ -1187,6 +1195,7 @@ renderAiSettings = function () { return v5AiSettingsHtml(); };
 renderSettingsExtra = function () {
   const mount = $('#setExtraMount'); if (!mount) return;
   mount.innerHTML = v5AiSettingsHtml() + renderSummarySettings() + renderLibSettings();
+  v5SyncAiLinked();
   if (V5.aiFocus) {
     V5.aiFocus = false;
     setTimeout(function () {
