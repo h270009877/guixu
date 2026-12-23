@@ -593,8 +593,9 @@ body{color:var(--ink);font-size:13.5px}
 /* ═══════════════════════════════════════════════════════════════
    金色图标体系
    ① 所有「浅灰底深灰图标」容器 → 金底（金棕渐变）白图标
-   ② 大模型未接入：侧栏图标灰白、提示点去色；测试连接成功后
-      (.app.ai-linked)：顶栏「智能分析」、工作台「开始分析」、侧栏图标 → 金色渐变
+   ② 大模型未接入：侧栏提示点去色；测试连接成功后
+      (.app.ai-linked)：顶栏「智能分析」、工作台「开始分析」 → 金色渐变
+      （左侧图标栏不跟随连接态，始终保持 v5 原样式：透明底灰图标 / 选中白底）
    ═══════════════════════════════════════════════════════════════ */
 :root{
   --v5-gold-grad:linear-gradient(135deg,#DDB358 0%,#C08C46 46%,#9A6429 78%,#7A4A22 100%);
@@ -623,12 +624,8 @@ body{color:var(--ink);font-size:13.5px}
 /* ② 未接入大模型：侧栏提示点去色（灰白，不彩色） */
 .v5n-dot{background:#C3C7D0; box-shadow:0 0 0 2px #fff}
 
-/* ② 测试连接成功后（AI 已连接）：侧栏图标按钮 → 金色渐变 + 白图标 */
-.app.ai-linked .v5n-item{background:var(--v5-gold-grad); color:#fff; box-shadow:var(--v5-gold-sh)}
-.app.ai-linked .v5n-item:hover{background:var(--v5-gold-grad-deep); color:#fff; transform:translateY(-1px)}
-.app.ai-linked .v5n-item.on{background:var(--v5-gold-grad-deep); color:#fff; border-color:#E6C88C; box-shadow:0 8px 20px rgba(122,74,34,.30)}
-.app.ai-linked .v5n-item.on::before{background:#fff; border-color:#fff}
-.app.ai-linked .v5n-dot{background:#fff; box-shadow:0 0 0 2px rgba(122,74,34,.38)}
+/* ② 左侧图标栏：不随 AI 连接态变金色，始终保持 v5 原样式（透明底灰图标 / 选中白底+右侧白角）；仅提示点恢复金色 */
+.app.ai-linked .v5n-dot{background:var(--gold); box-shadow:0 0 0 2px #fff}
 
 /* ② 测试连接成功后：顶栏「智能分析 / 抓取入库」按钮 → 金色渐变 */
 .app.ai-linked .titlebar .gsearch .ai-btn{background:var(--v5-gold-grad) !important; color:#fff !important; box-shadow:var(--v5-gold-sh)}
