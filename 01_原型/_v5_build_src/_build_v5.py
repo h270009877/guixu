@@ -13,6 +13,13 @@ src = rd(os.path.join(PROTO, '归墟·本地知识库_界面原型_v4.0.html'))
 css = rd(os.path.join(HERE, '_v5.css'))
 js = rd(os.path.join(HERE, '_v5.js'))
 
+# 2.5) LOGO：把 _v5_logo.png 以 data URI 内联（单文件原型保持零外部依赖）
+import base64
+_logo = os.path.join(HERE, '_v5_logo.png')
+if os.path.exists(_logo) and '__V5_LOGO__' in js:
+    _b64 = base64.b64encode(open(_logo, 'rb').read()).decode('ascii')
+    js = js.replace('__V5_LOGO__', 'data:image/png;base64,' + _b64)
+
 s = src
 
 # 1) 标题 / 副标题

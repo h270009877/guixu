@@ -78,7 +78,7 @@ function v5EnsureChrome() {
   if (!$('.v5-nhead') && sb) {
     const head = document.createElement('div'); head.className = 'v5-nhead';
     head.title = '归墟 · 本地知识库';
-    head.innerHTML = '<div class="v5-logo"><svg viewBox="0 0 24 24"><path d="M4 17.5c2.7-6.6 5.4-9.9 8-9.9s5.3 3.3 8 9.9"/><path d="M7.6 17.5c1.7-3.5 3.1-5.3 4.4-5.3s2.7 1.8 4.4 5.3"/></svg></div><div class="v5-nname">归墟</div>';
+    head.innerHTML = '<div class="v5-logo"><img src="__V5_LOGO__" alt="归墟 Logo" draggable="false"></div><div class="v5-nname">归墟</div>';
     sb.insertBefore(head, sb.firstChild);
     const foot = document.createElement('div'); foot.className = 'v5-nfoot';
     foot.innerHTML = '<button class="v5-add" data-action="import" title="导入资料（文档 / 网页 / 粘贴文本）" aria-label="导入资料"><svg class="ic"><use href="#i-plus"/></svg></button><div class="v5-avatar" title="本地账户 · 归">归</div>';
