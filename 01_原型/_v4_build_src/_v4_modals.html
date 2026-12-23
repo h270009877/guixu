@@ -1,0 +1,47 @@
+  <!-- 白名单：加入 / 重新标记 -->
+  <div class="modal sm" id="modal-wl" hidden role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="wlTitle">加入白名单</div>
+        <div class="modal-sub" id="wlSub"></div>
+      </div>
+      <button class="icon-btn" data-close title="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="modal-body" id="wlBody"></div>
+    <div class="modal-foot">
+      <span class="hint">白名单随 <code>正文.md</code> 保存；不升版本、不写快照。</span>
+      <div class="acts"><button class="btn btn-ghost" data-close>取消</button><button class="btn btn-primary" id="wlOk">确定</button></div>
+    </div>
+  </div>
+
+  <!-- 通用确认 -->
+  <div class="modal sm" id="modal-confirm" hidden role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="cfTitle">请确认</div>
+        <div class="modal-sub" id="cfDesc"></div>
+      </div>
+      <button class="icon-btn" data-close title="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="modal-body" id="cfBody"></div>
+    <div class="modal-foot">
+      <span class="hint">此操作会写入操作日志（哈希链）。</span>
+      <div class="acts"><button class="btn btn-ghost" data-close>取消</button><button class="btn btn-primary" id="cfOk">确认</button></div>
+    </div>
+  </div>
+
+  <!-- 出站台账 -->
+  <div class="modal lg" id="modal-egress" hidden role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">出站台账 · 拦截记录</div>
+        <div class="modal-sub">每一次实际出站与每一次拒绝都留痕；只记规模、目的主机与 ID，不记正文与密钥。</div>
+      </div>
+      <button class="icon-btn" data-close title="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="modal-body" id="egBody"></div>
+    <div class="modal-foot">
+      <span class="hint"><code>data/日志/出站记录.jsonl</code> · 追加不删不改</span>
+      <div class="acts"><button class="btn btn-ghost" data-close>关闭</button></div>
+    </div>
+  </div>
