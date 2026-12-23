@@ -450,3 +450,58 @@ body{color:var(--ink);font-size:13.5px}
   .hm-num{font-size:30px}
 }
 
+
+/* ═══ 外链识别：顶栏链接态 + 抓取分析弹窗 ═══ */
+.titlebar .gsearch.link-mode{background:#fff; border-color:#EADFC8; box-shadow:0 8px 22px rgba(22,28,52,.08)}
+.titlebar .gsearch.link-mode > .ic:first-child{color:#9A6429}
+.titlebar .gsearch.link-sens{background:#F1F2F6; border-color:transparent; box-shadow:none}
+.titlebar .gsearch.link-sens > .ic:first-child{color:#8E939C}
+.titlebar .gsearch.link-sens .ai-btn{background:#E2E4EA !important; color:#8E939C !important; box-shadow:none}
+.titlebar .gsearch.link-sens .ai-btn .ai-btn-tx{color:#8E939C}
+
+/* 弹窗内：目标链接 */
+.lk-target{display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:16px; background:#F8F9FC; min-width:0}
+.lk-ic{flex:none; width:34px; height:34px; border-radius:50%; background:#fff; border:1px solid #E9EBF0; display:inline-flex; align-items:center; justify-content:center; color:#7A4A22}
+.lk-ic .ic{width:16px; height:16px}
+.lk-tx{min-width:0; display:flex; flex-direction:column; gap:2px}
+.lk-tx b{font-size:13px; font-weight:700; color:#121316; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.lk-tx span{font-size:11.5px; color:#8E939C; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+/* 出站确认 */
+.lk-rules{list-style:none; margin:12px 0 0; padding:0; display:flex; flex-direction:column; gap:8px}
+.lk-rules li{display:flex; gap:9px; align-items:flex-start; padding:9px 12px; border-radius:14px; background:#F8F9FC}
+.lk-rules li::before{content:""; flex:none; width:6px; height:6px; border-radius:50%; background:#C08C46; margin-top:7px}
+.lk-rules b{display:block; font-size:12.5px; color:#121316; font-weight:700}
+.lk-rules span{display:block; font-size:11.5px; color:#6B7079; line-height:1.6; margin-top:2px}
+.lk-warn{display:flex; gap:8px; align-items:flex-start; margin-top:12px; padding:10px 12px; border-radius:14px; background:#FBF6EA; color:#7A5A22; font-size:11.5px; line-height:1.65}
+.lk-warn .ic{flex:none; width:15px; height:15px; margin-top:1px; color:#9A6429}
+
+/* 抓取进度 */
+.lk-prog{height:4px; border-radius:999px; background:#EEF0F5; overflow:hidden; margin:14px 2px 10px}
+.lk-prog i{display:block; height:100%; width:4%; border-radius:999px; background:linear-gradient(90deg,#E3BC6A 0%,#C08C46 46%,#9A6429 78%,#7A4A22 100%); transition:width .36s cubic-bezier(.3,.7,.3,1)}
+.lk-steps{list-style:none; margin:0; padding:0; display:flex; flex-direction:column}
+.lk-step{display:flex; align-items:center; gap:10px; padding:9px 2px}
+.lk-step + .lk-step{border-top:1px solid #F0F1F5}
+.lk-no{flex:none; width:22px; height:22px; border-radius:50%; background:#F1F2F6; color:#9CA0AA; font-size:11px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; transition:background .2s,color .2s}
+.lk-step.active .lk-no{background:#141518; color:#fff}
+.lk-step.done .lk-no{background:#F5E9D2; color:#7A4A22}
+.lk-stx{flex:1; min-width:0}
+.lk-stx b{display:block; font-size:12.5px; font-weight:700; color:#A4A8B2; transition:color .2s}
+.lk-step.active .lk-stx b, .lk-step.done .lk-stx b{color:#121316}
+.lk-stx span{display:block; font-size:11px; color:#A4A8B2; margin-top:2px; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.lk-step.done .lk-stx span, .lk-step.active .lk-stx span{color:#8E939C}
+.lk-st{flex:none; display:inline-flex; align-items:center; gap:5px; font-style:normal; font-size:11px; font-weight:600; color:#B4B8C2; white-space:nowrap}
+.lk-step.active .lk-st{color:#7A4A22}
+.lk-step.done .lk-st{color:#3E7A54}
+.lk-st .ic{width:12px; height:12px}
+.lk-spin{width:11px; height:11px; border-radius:50%; border:1.6px solid #E6D6BC; border-top-color:#9A6429; display:inline-block; animation:v5spin .8s linear infinite}
+@keyframes v5spin{to{transform:rotate(360deg)}}
+.lk-note{margin-top:10px; font-size:11px; color:#9CA0AA; line-height:1.6}
+.lk-note b{color:#5B6069; font-weight:600}
+
+/* 顶栏搜索胶囊：窄屏让出更多输入宽度（链接模式下按钮为「抓取入库」，宽度与「智能分析」一致） */
+@media (max-width:1360px){
+  .titlebar .tb-center{width:min(350px,30vw)}
+  .titlebar .gsearch{padding:0 6px 0 13px; gap:7px}
+  .titlebar .gsearch .ai-btn{padding:0 11px !important; gap:5px}
+}
