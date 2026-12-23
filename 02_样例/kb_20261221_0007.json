@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "id": "kb_20261221_0007",
   "type": "md",
+  "security_level": "public",
   "title": "精修验收 SOP：白底图与材质光学",
   "category": "设计规范",
   "tags": [

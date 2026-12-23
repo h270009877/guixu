@@ -1016,3 +1016,56 @@ body{color:var(--ink);font-size:13.5px}
 .v5rule-regs{display:flex; flex-wrap:wrap; gap:4px 5px; margin-top:8px; padding-top:8px; border-top:1px dashed #EEF0F5}
 .v5rule-foot{display:flex; align-items:center; gap:8px; margin-top:7px; font-size:10.5px; color:#9CA0AA}
 .v5rules-empty{padding:26px 10px; text-align:center; font-size:12px; color:#8E939C; border:1px dashed #E3E6EE; border-radius:14px; margin-top:11px; background:#FAFBFD; line-height:1.7}
+
+/* ═══════════════════════════════════════════════════════════════
+   条目保密级别（security_level）：公开 / 内部 / 私密 / 机密
+   详情页模块（白名单标记下方） / 合规检查定密 / 确认弹窗 / AI 密级提示
+   ═══════════════════════════════════════════════════════════════ */
+/* 密级徽标：公开灰白 / 内部浅金 / 私密琥珀 / 机密深金棕 */
+.sec-badge{display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:999px; font-size:10.5px; font-weight:750; font-style:normal; line-height:1; white-space:nowrap; border:1px solid transparent; letter-spacing:.02em}
+.sec-badge.lv-public{background:#F1F2F6; color:#6B7079; border-color:#E4E6EC}
+.sec-badge.lv-internal{background:#FBF4E6; color:#8A5A24; border-color:#EFDDBF}
+.sec-badge.lv-private{background:#F4E4CB; color:#6B3F1A; border-color:#E2C593}
+.sec-badge.lv-confidential{background:linear-gradient(135deg,#7A4A22,#4A2C12); color:#fff; border-color:transparent; box-shadow:0 3px 8px rgba(74,44,18,.22)}
+.sec-badge.sm{height:17px; padding:0 6px; font-size:9.5px}
+
+/* 详情页：白名单标记模块下方的「保密级别」模块 */
+.detail-inner > .sec-row{display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:8px; padding:9px 11px; border:1px solid var(--line); border-radius:12px; background:linear-gradient(135deg,#FDFBF7 0%,#FFFFFF 58%); transition:border-color .14s ease, box-shadow .14s ease}
+.detail-inner > .sec-row:hover{border-color:#E7D9BF; box-shadow:0 4px 14px rgba(122,74,34,.06)}
+.sec-ic{flex:none; width:26px; height:26px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; background:#F7F0E2; color:#9A6429}
+.sec-ic .ic{width:14px; height:14px}
+.sec-tx{flex:1; min-width:200px}
+.sec-t{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; line-height:1.5}
+.sec-t b{font-weight:700; color:var(--ink)}
+.sec-inlib{display:inline-flex; align-items:center; height:19px; padding:0 7px; border-radius:999px; background:#F5F6F8; border:1px solid #E7E9EF; color:#6B7079; font-size:10px; font-weight:650; font-style:normal}
+.sec-desc{display:block; margin-top:1px; font-size:11px; color:var(--ink-3); line-height:1.55}
+.sec-opts{display:inline-flex; align-items:center; gap:4px; flex:none; flex-wrap:wrap}
+.sec-opt{height:27px; padding:0 10px; border:1px solid #E7E9EF; border-radius:9px; background:#fff; color:#5B6069; font-size:11.5px; font-weight:650; font-family:inherit; cursor:pointer; line-height:1; white-space:nowrap; transition:border-color .12s, background .12s, color .12s, box-shadow .12s}
+.sec-opt:hover{border-color:#D6D9E1; background:#FAFBFD}
+.sec-opt:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+.sec-opt.on.lv-public{background:#141518; border-color:#141518; color:#fff; box-shadow:0 3px 8px rgba(20,21,24,.18)}
+.sec-opt.on.lv-internal{background:#F7F0E2; border-color:#DDB358; color:#7A4A22; box-shadow:0 3px 8px rgba(122,74,34,.12)}
+.sec-opt.on.lv-private{background:#EED5AC; border-color:#C79B57; color:#5A3417; box-shadow:0 3px 8px rgba(122,74,34,.16)}
+.sec-opt.on.lv-confidential{background:linear-gradient(135deg,#7A4A22,#4A2C12); border-color:transparent; color:#fff; box-shadow:0 4px 10px rgba(74,44,18,.24)}
+.sec-opts.sm .sec-opt{height:23px; padding:0 8px; font-size:11px; border-radius:8px}
+
+/* 合规检查弹窗：草稿卡片密级条 & SEC-002 行内定密 */
+.cmp-sec{display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 9px; padding:8px 10px; border:1px solid #EFE6D6; border-radius:11px; background:linear-gradient(135deg,#FDFAF4,#FFF 62%)}
+.cmp-sec-ic{flex:none; width:24px; height:24px; border-radius:7px; background:#F7F0E2; color:#9A6429; display:inline-flex; align-items:center; justify-content:center}
+.cmp-sec-ic .ic{width:13px; height:13px}
+.cmp-sec-tx{flex:1; min-width:200px}
+.cmp-sec-tx b{display:flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; color:var(--ink); line-height:1.5}
+.cmp-sec-tx span{display:block; font-size:10.5px; color:var(--ink-3); line-height:1.55; margin-top:1px}
+.rt-sec{display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:7px; padding-top:7px; border-top:1px dashed #EEF0F5}
+.rt-sec-lb{font-size:10.5px; font-weight:650; color:#7A4A22}
+.rt-sec em{font-style:normal; font-size:10px; color:#9A6429; background:#FBF4E6; border:1px solid #EFDDBF; border-radius:6px; padding:2px 6px; line-height:1.4}
+/* 确认弹窗中的敏感库提示 */
+.sec-cf-list{margin:7px 0 0; padding-left:16px; font-size:11.5px; color:#5B6069; line-height:1.8}
+.sec-cf-list li{margin:0 0 3px}
+.sec-cf-list b{color:var(--ink); font-weight:700}
+.sec-cf-items{list-style:none; padding-left:0}
+.sec-cf-items li{display:flex; align-items:center; gap:6px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:#FAFBFD; margin-bottom:4px}
+/* AI 确认卡密级提示 */
+.ac-note.sec-note{margin-top:6px; padding:7px 9px; border:1px solid #EFE6D6; border-radius:9px; background:#FDFBF7; color:#6B5A3E; font-size:11px; line-height:1.65}
+.ac-note.sec-note b{color:#5A3417}
+.ac-row .sec-badge.ac-sec{flex:none; margin-left:2px}
