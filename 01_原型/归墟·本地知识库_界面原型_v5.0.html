@@ -1500,6 +1500,90 @@ body{color:var(--ink);font-size:13.5px}
   .titlebar .gsearch .ai-btn{padding:0 11px !important; gap:5px}
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   设置 · AI 大模型接入（v5 完善：服务商 / 接口与密钥 / 模型 / 参数 / 测试）
+   ═══════════════════════════════════════════════════════════════ */
+.set-sec.v5ai{padding-top:6px}
+#setAiMount{scroll-margin-top:8px}
+.v5ai-top{display:flex; align-items:flex-end; justify-content:space-between; gap:10px}
+.v5ai-top h4{margin:0 0 6px}
+.v5ai-eyebrow{display:block; font-size:9.5px; font-weight:800; letter-spacing:.2em; color:#B08A4E; margin-bottom:1px}
+.v5ai-pill{display:inline-flex; align-items:center; gap:6px; height:22px; padding:0 9px; border-radius:999px; font-size:11px; font-weight:700; background:#F1F2F6; color:#5B6069; white-space:nowrap; margin-bottom:2px}
+.v5ai-pill i{width:6px; height:6px; border-radius:50%; background:#B9BECB; flex:none}
+.v5ai-pill.on{background:#EAF3ED; color:#2F6B47}
+.v5ai-pill.on i{background:#3E7A54; box-shadow:0 0 0 3px rgba(62,122,84,.14)}
+.v5ai-pill.testing{background:#F7F0E2; color:#7A4A22}
+.v5ai-pill.testing i{background:#B98A45; animation:v5aiPulse 1s ease-in-out infinite}
+@keyframes v5aiPulse{0%,100%{opacity:1}50%{opacity:.25}}
+
+.v5ai-card{display:flex; align-items:center; gap:12px; margin-top:6px; padding:11px 12px; border-radius:16px; background:#F7F8FB; border:1px solid #ECEEF4}
+.v5ai-card.is-on{background:linear-gradient(135deg,#FBF7EE 0%,#F7F8FB 66%); border-color:#EFE3CC}
+.v5ai-ava{width:36px; height:36px; border-radius:12px; flex:none; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:800; letter-spacing:-.02em; color:#fff; background:linear-gradient(150deg,#7A4A22,#B98A45 58%,#DDB358); box-shadow:0 6px 14px rgba(122,74,34,.22)}
+.v5ai-cs{flex:1; min-width:0}
+.v5ai-cs-t{font-size:13px; font-weight:700; color:#121316; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5ai-cs-d{font-size:11px; color:#7C818C; margin-top:2px; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5ai-card .btn{flex:none; height:30px; padding:0 12px; font-size:12px}
+
+.v5ai-gate{margin-top:10px; border:1px solid #ECEEF4; border-radius:16px; padding:2px 12px 10px; background:#fff}
+.v5ai-gate .set-row{padding:8px 0 6px}
+.v5ai-gate .ai-check-row{margin-top:2px; font-size:11.5px; line-height:1.55; align-items:flex-start; color:#5B6069}
+.v5ai-gate .ai-check-row input{margin-top:2px; flex:none}
+
+.v5ai-sub{display:flex; align-items:baseline; gap:8px; margin:14px 0 7px}
+.v5ai-sub > span{font-size:11px; font-weight:800; letter-spacing:.08em; color:#3A3D45; flex:none}
+.v5ai-sub > em{font-style:normal; font-size:11px; color:#9CA0AA; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.v5ai-sub .v5ai-sub-r{margin-left:auto; flex:none}
+
+.v5ai-prov{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px}
+.v5ai-p{display:flex; align-items:center; gap:6px; height:34px; padding:0 8px; border-radius:11px; border:1px solid #E9EBF0; background:#fff; font-size:12px; color:#3A3D45; font-weight:600; min-width:0; font-family:inherit; transition:border-color .12s, background .12s, box-shadow .12s}
+.v5ai-p b{width:20px; height:20px; border-radius:7px; flex:none; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; background:#F1F2F6; color:#5B6069}
+.v5ai-p span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.v5ai-p:hover{border-color:#D6D9E1; background:#FAFBFD}
+.v5ai-p.on{border-color:#DDB358; background:#FBF7EE; color:#5A3417; box-shadow:0 4px 10px rgba(122,74,34,.10)}
+.v5ai-p.on b{background:linear-gradient(150deg,#7A4A22,#DDB358); color:#fff}
+
+.v5ai .ai-field{padding:5px 0}
+.v5ai .ai-field .lb{width:72px; font-size:12px; color:#3A3D45; font-weight:600}
+.v5ai .ai-field input[type=text],
+.v5ai .ai-field input[type=password]{height:34px; border-radius:10px; border-color:#E3E5EB; font-size:12.5px; padding:0 10px; transition:border-color .12s, box-shadow .12s}
+.v5ai .ai-field input:focus{border-color:#B98A45; box-shadow:0 0 0 3px rgba(185,138,69,.14)}
+.v5ai-inwrap, .v5ai-keywrap{position:relative; flex:1; min-width:0; display:flex; align-items:center}
+.v5ai-keywrap input{padding-right:48px !important; width:100%}
+.v5ai-eye{position:absolute; right:6px; top:50%; transform:translateY(-50%); height:24px; padding:0 8px; border-radius:999px; border:none; background:#F1F2F6; color:#5B6069; font-size:10.5px; font-weight:700; font-family:inherit}
+.v5ai-eye:hover{background:#E6E8EE; color:#121316}
+.v5ai-link{border:none; background:transparent; color:#8B5A26; font-size:11.5px; font-weight:700; padding:0 2px; cursor:pointer; white-space:nowrap; font-family:inherit}
+.v5ai-link:hover{color:#5A3417; text-decoration:underline}
+.v5ai-link[disabled]{color:#C3C6CE; text-decoration:none; cursor:default}
+.v5ai-link[disabled]:hover{color:#C3C6CE}
+.v5ai-peek{display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding:0 0 3px 82px; font-size:11px; color:#8E939C; line-height:1.7}
+.v5ai-peek code{font-family:var(--font-mono); font-size:10.5px; background:#F4F5F8; border-radius:5px; padding:1px 5px; color:#3A3D45}
+.v5ai-peek b{color:#5B6069; font-weight:700}
+.v5ai-dot{width:6px; height:6px; border-radius:50%; background:#C3C6CE; flex:none}
+.v5ai-dot.ok{background:#3E7A54; box-shadow:0 0 0 2px rgba(62,122,84,.14)}
+
+.v5ai-grid2{display:grid; grid-template-columns:1fr 1fr; gap:8px 16px; padding:2px 0 2px 0}
+.v5ai-f{display:flex; flex-direction:column; gap:4px; min-width:0}
+.v5ai-f > span{font-size:11px; font-weight:600; color:#5B6069; display:flex; gap:5px; align-items:baseline}
+.v5ai-f > span em{font-style:normal; font-weight:400; font-size:10.5px; color:#A2A6AF}
+.v5ai-f input, .v5ai-f select{width:100%; height:34px; border:1px solid #E3E5EB; border-radius:10px; padding:0 10px; font-size:12.5px; background:#fff; color:#121316; font-family:inherit}
+.v5ai-f input:focus, .v5ai-f select:focus{outline:0; border-color:#B98A45; box-shadow:0 0 0 3px rgba(185,138,69,.14)}
+
+.v5ai-test{margin-top:2px; border-radius:14px; border:1px solid #ECEEF4; background:#FAFBFD; padding:10px 12px}
+.v5ai-test ol{gap:4px}
+.v5ai-test li{font-size:11.5px; gap:7px}
+.v5ai-test li .st{width:15px; height:15px}
+.v5ai-test li.ok .st{background:#EAF3ED; border-color:#3E7A54; color:#2F6B47}
+.v5ai-test li.fail .st{border-color:#A94C3B; background:#F8EBE7; color:#A94C3B}
+.v5ai-test .at-note{font-size:11px; color:#9CA0AA; margin-top:8px; line-height:1.6}
+.v5ai-tres{display:flex; align-items:center; gap:6px; padding:7px 10px; border-radius:10px; font-size:11.5px; font-weight:600; margin-bottom:8px; line-height:1.5}
+.v5ai-tres.ok{background:#EAF3ED; color:#2F6B47}
+.v5ai-tres.fail{background:#F8EBE7; color:#A94C3B}
+.v5ai-tres .ic{width:12px; height:12px; flex:none}
+
+.v5ai-foot{display:flex; align-items:center; gap:10px; margin-top:12px; padding-top:10px; border-top:1px dashed #ECEEF4}
+.v5ai-foot .hint{flex:1; font-size:11px; color:#9CA0AA; line-height:1.5}
+.v5ai-foot .btn{height:32px; padding:0 16px; font-size:12px; flex:none}
+
 </style>
 </head>
 <body>
@@ -7134,7 +7218,7 @@ function syncTop() {
   else if (v === 'recent') { title = '最近查看'; sub = '按你最近打开的顺序'; }
   else if (v === 'trash') { title = '回收站'; sub = '保留 30 天，可还原或彻底删除'; }
   else if (v === 'graph') { title = '关键词图谱'; sub = '以关键词为中心，看它关联了哪些条目'; }
-  else if (v === 'ai') { title = '智能分析'; sub = isSensitive() ? '当前为敏感库 · 已禁用外部引擎' : 'DeepSeek · 仅白名单内的资料可出网'; }
+  else if (v === 'ai') { title = '智能分析'; sub = isSensitive() ? '当前为敏感库 · 已禁用外部引擎' : v5AiProvName() + ' · 仅白名单内的资料可出网'; }
   else if (v === 'log') { title = '操作日志'; sub = '文件日志 + 软件日志 · 哈希链校验'; }
   else if (v === 'spec') { title = '数据格式规范'; sub = '条目 / 总结页 / 白名单 字段说明'; }
   t.textContent = title; s.textContent = sub;
@@ -7474,8 +7558,8 @@ function renderHome() {
         </div>
         <button class="btn-black hm-ai-go" data-action="v5-ai-run"><svg class="ic"><use href="#i-sparkle"/></svg>开始分析</button>
         ${aiReady
-      ? `<div class="hm-ai-note">DeepSeek 已连接 · 仅白名单可出网</div>`
-      : `<div class="hm-ai-note link" data-action="settings" title="打开设置 → AI 服务">DeepSeek 未连接 · 点击去设置 / 连接测试</div>`}`}
+      ? `<div class="hm-ai-note">${esc(v5AiProvName())} 已连接 · 仅白名单可出网</div>`
+      : `<div class="hm-ai-note link" data-action="settings" title="打开设置 → AI 大模型接入">${esc(v5AiProvName())} 未连接 · 点击去设置 / 连接测试</div>`}`}
       </div>
 
       <div class="hm-card hm-types">
@@ -7522,10 +7606,15 @@ function initV5() {
   v5EnsureChrome();
   document.addEventListener('click', function (e) {
     const t = e.target;
-    /* 外链弹窗主按钮（出站确认卡） */
+    /* 打开设置时若来自 AI 入口（工作台「未连接」提示 / 智能分析页），滚动到 AI 接入区 */
+    const setTrig = t && t.closest ? t.closest('[data-action="settings"], [data-action="ai-goset"]') : null;
+    if (setTrig) V5.aiFocus = true;
+    /* 外链弹窗主按钮（出站确认卡） + 设置里 AI 接入区的自管控件 */
     const va = t && t.closest ? t.closest('[data-v5act]') : null;
     if (va) {
-      if (va.dataset.v5act === 'link-gate-ok') { e.preventDefault(); e.stopPropagation(); v5LinkGateOk(); }
+      const act = va.dataset.v5act;
+      if (act === 'link-gate-ok') { e.preventDefault(); e.stopPropagation(); v5LinkGateOk(); }
+      else if (act.indexOf('ai-') === 0) { e.preventDefault(); e.stopPropagation(); v5AiAct(act, va); }
       return;
     }
     /* 顶栏「智能分析」按钮：输入框里是链接时改为「抓取入库」 */
@@ -7565,6 +7654,13 @@ function initV5() {
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target && e.target.id === 'homeAiInput') { e.preventDefault(); e.stopPropagation(); v5HomeAiRun(); }
   }, true);
+  /* 设置 · AI 接入：接口地址输入时实时更新「实际请求」预览与所选服务商 */
+  document.addEventListener('input', function (e) {
+    const t = e.target;
+    if (!t || t.id !== 'aiBase') return;
+    v5AiSyncPeek();
+    v5AiSyncProvChips();
+  });
 
   state.view = 'home';
   const ws = $('#workspace');
@@ -7789,7 +7885,7 @@ function v5ShowLinkGate(info) {
     + '<li><div><b>不发送库内内容</b><span>只读取公开页面正文，你的资料不会随请求上传。</span></div></li>'
     + '<li><div><b>入库前先过合规</b><span>抓取后自动去噪并生成条目草案，经 16 项合规检查、重构预览与你的确认后才写入知识库。</span></div></li>'
     + '</ul>'
-    + '<div class="lk-warn"><svg class="ic"><use href="#i-shield"/></svg><span>「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后外部引擎（DeepSeek 智能分析 / 总结页外部引擎 / 网页抓取）可出站；敏感库始终禁止出站。</span></div>';
+    + '<div class="lk-warn"><svg class="ic"><use href="#i-shield"/></svg><span>「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后外部引擎（' + esc(v5AiProvName()) + ' 智能分析 / 总结页外部引擎 / 网页抓取）可出站；敏感库始终禁止出站。</span></div>';
   const sub = $('#lgSub'); if (sub) sub.textContent = '出站网络请求当前为关闭状态 · 需要你确认后才访问外部页面';
   v5ShowModal('linkgate');
 }
@@ -7873,6 +7969,414 @@ function v5LinkFetch(info) {
   v5RunPaint(run);
   tick(0);
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   设置 · AI 大模型接入（v5 完善）
+   服务商预设 / 接口地址与密钥 / 模型（可拉取）/ 调用参数 / 连通性测试 / 保存
+   覆盖 v4 的 renderAiSettings / aiTestBoxHtml / aiSaveConfig / aiRunTest；
+   DOM id 沿用 aiBase/aiKey/aiFast/aiDeep/aiMode/aiPolicy/aiLimit/
+   aiAgree/swAi/aiTestBox/aiTestHint/btnAiTest/btnAiSave，v4 的委托事件照常生效。
+   ═══════════════════════════════════════════════════════════════ */
+const V5_AI_PROVIDERS = [
+  { id: 'deepseek', name: 'DeepSeek', mark: 'D', base: 'https://api.deepseek.com', fast: 'deepseek-chat', deep: 'deepseek-reasoner',
+    models: ['deepseek-chat', 'deepseek-reasoner'], keyAt: 'platform.deepseek.com', note: '官方 API · 默认推荐' },
+  { id: 'qwen', name: '通义千问', mark: '通', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', fast: 'qwen-plus', deep: 'qwen-max',
+    models: ['qwen-plus', 'qwen-max', 'qwen-turbo', 'qwen-long'], keyAt: 'bailian.console.aliyun.com', note: '阿里云百炼 · 兼容模式' },
+  { id: 'kimi', name: 'Kimi', mark: 'K', base: 'https://api.moonshot.cn/v1', fast: 'moonshot-v1-8k', deep: 'kimi-k2-0905-preview',
+    models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'kimi-k2-0905-preview', 'kimi-k2-turbo-preview'], keyAt: 'platform.moonshot.cn', note: '月之暗面 Moonshot' },
+  { id: 'glm', name: '智谱 GLM', mark: 'Z', base: 'https://open.bigmodel.cn/api/paas/v4', fast: 'glm-4-air', deep: 'glm-4-plus',
+    models: ['glm-4-air', 'glm-4-plus', 'glm-4-flash', 'glm-4-long'], keyAt: 'open.bigmodel.cn', note: '智谱开放平台' },
+  { id: 'doubao', name: '豆包', mark: '豆', base: 'https://ark.cn-beijing.volces.com/api/v3', fast: 'doubao-pro-32k', deep: 'doubao-1-5-pro-32k',
+    models: ['doubao-pro-32k', 'doubao-1-5-pro-32k', 'doubao-lite-128k'], keyAt: 'console.volcengine.com/ark', note: '火山方舟 · 可填接入点 ID' },
+  { id: 'openai', name: 'OpenAI', mark: 'O', base: 'https://api.openai.com/v1', fast: 'gpt-4.1-mini', deep: 'o4-mini',
+    models: ['gpt-4.1-mini', 'gpt-4.1', 'o4-mini', 'o3'], keyAt: 'platform.openai.com', note: '官方 API' },
+  { id: 'openrouter', name: 'OpenRouter', mark: 'R', base: 'https://openrouter.ai/api/v1', fast: 'deepseek/deepseek-chat', deep: 'deepseek/deepseek-r1',
+    models: ['deepseek/deepseek-chat', 'deepseek/deepseek-r1', 'qwen/qwen3-235b', 'openai/gpt-4.1-mini'], keyAt: 'openrouter.ai/keys', note: '一个密钥调用多家模型' },
+  { id: 'ollama', name: 'Ollama 本地', mark: '本', base: 'http://127.0.0.1:11434/v1', fast: 'qwen2.5:14b', deep: 'deepseek-r1:14b',
+    models: ['qwen2.5:14b', 'qwen2.5:7b', 'deepseek-r1:14b', 'llama3.1:8b'], keyAt: '', note: '本机模型 · 不出网 · 密钥可留空', local: true },
+  { id: 'custom', name: '自定义', mark: '+', base: '', fast: '', deep: '', models: [], keyAt: '', note: '任意 OpenAI 兼容接口' }
+];
+const V5_AI_TEST_TITLES = ['地址格式检查', '网络与证书（TLS 握手）', '密钥鉴权（GET /models）', '最小推理探针（1 token 往返）'];
+
+function v5AiNormBase(b) { return String(b == null ? '' : b).trim().replace(/\/+$/, ''); }
+function v5AiProvByBase(base) {
+  const b = v5AiNormBase(base);
+  const hit = V5_AI_PROVIDERS.find(p => p.base && p.base === b);
+  return hit || V5_AI_PROVIDERS.find(p => p.id === 'custom');
+}
+function v5AiProvName() {
+  const p = v5AiProvByBase(typeof AI !== 'undefined' && AI.config ? AI.config.base_url : '');
+  return p.id === 'custom' ? '自定义模型' : p.name;
+}
+function v5AiEndpoint(base) {
+  const b = v5AiNormBase(base);
+  if (!b) return '—';
+  return /\/chat\/completions$/.test(b) ? b : b + '/chat/completions';
+}
+function v5AiPeekHtml(base) {
+  return '实际请求 <code>' + esc(v5AiEndpoint(base)) + '</code> · 鉴权 <code>Authorization: Bearer sk-••••</code>';
+}
+function v5AiTestHintText() {
+  if (AI.testing) return '测试中…';
+  const lt = AI.lastTest || {};
+  if (AI.connected) return '已连接 · ' + (lt.ms || 842) + ' ms';
+  if (lt && lt.ok === false) return '未通过 · 见下方结果';
+  return '尚未测试';
+}
+function v5AiSummaryText() {
+  const c = AI.config; const lt = AI.lastTest || {};
+  if (AI.testing) return '正在测试连通性：地址格式 → TLS → 密钥鉴权 → 最小推理探针…';
+  const keyTx = c.hasKey ? '密钥 ' + c.key_hint : '未保存密钥';
+  if (AI.connected) return '已连接 · ' + (lt.ms || 842) + ' ms' + (lt.host ? ' · ' + lt.host : '') + (lt.at ? ' · 最近测试 ' + lt.at : '') + ' · ' + keyTx + (AI.on ? '' : ' · 总开关关闭');
+  if (lt && lt.ok === false) return '测试未通过 · 原因见下方「连通性测试」';
+  return keyTx + ' · 填好接口与密钥后点右侧「测试连接」';
+}
+
+function v5AiSettingsHtml() {
+  const c = AI.config;
+  const prov = v5AiProvByBase(c.base_url);
+  const models = (c.models && c.models.length ? c.models : (prov.models || []));
+  const connected = !!AI.connected;
+  const temp = c.temperature == null ? 0.3 : c.temperature;
+  const maxTok = c.max_tokens == null ? 1024 : c.max_tokens;
+  const timeout = c.timeout_s == null ? 30 : c.timeout_s;
+  const sel = (id, opts, val) => '<select id="' + id + '">' + opts.map(o => '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+  const chips = V5_AI_PROVIDERS.map(p => '<button type="button" class="v5ai-p' + (p.id === prov.id ? ' on' : '') + '" data-v5act="ai-prov" data-id="' + p.id + '" title="' + esc(p.note || p.name) + '"><b>' + esc(p.mark) + '</b><span>' + esc(p.name) + '</span></button>').join('');
+  const keyPh = c.hasKey ? ('已保存 ' + c.key_hint + ' · 留空沿用') : (prov.local ? '本地模型可留空' : '粘贴 API 密钥（sk-…）');
+  const keyHelp = prov.keyAt && !prov.local ? ' · <button type="button" class="v5ai-link" data-v5act="ai-key-help" data-url="' + esc(prov.keyAt) + '">去 ' + esc(prov.keyAt) + ' 获取密钥 ↗</button>' : '';
+  const keyState = c.hasKey
+    ? '已保存密钥 <b>' + esc(c.key_hint) + '</b> · 只写不读（DPAPI）· <code>data/设置/AI服务.json</code>'
+    : '尚未保存密钥 · 只写不读，保存后只显示掩码';
+  return `<div class="set-sec v5ai" id="setAiMount">
+    <div class="v5ai-top">
+      <div><span class="v5ai-eyebrow">AI SERVICE</span><h4>AI 大模型接入</h4></div>
+      <span class="v5ai-pill${connected ? ' on' : ''}${AI.testing ? ' testing' : ''}"><i></i>${AI.testing ? '测试中' : connected ? '已连接' : '未连接'}</span>
+    </div>
+
+    <div class="v5ai-card${connected ? ' is-on' : ''}">
+      <span class="v5ai-ava">${esc(prov.mark)}</span>
+      <div class="v5ai-cs">
+        <div class="v5ai-cs-t">${esc(prov.name)} · ${esc(c.model_fast || '未选模型')}</div>
+        <div class="v5ai-cs-d">${esc(v5AiSummaryText())}</div>
+      </div>
+      <button type="button" class="btn btn-ghost sm" id="btnAiTest">测试连接</button>
+    </div>
+
+    <div class="v5ai-gate">
+      <div class="set-row">
+        <div class="txt"><div class="t">总开关</div><div class="d">默认关闭 · 关闭后保留配置但不发出任何请求 · 智能分析与链接抓取都等总开关打开</div></div>
+        <button type="button" class="switch ${AI.on ? 'on' : ''}" id="swAi" aria-label="AI 服务总开关"></button>
+      </div>
+      <label class="ai-check-row"><input type="checkbox" id="aiAgree" ${AI.agreed ? 'checked' : ''}> 我已知情：开启后，<b>白名单生效</b>的资料会在确认后发送至下方接口；敏感库永不出站。</label>
+    </div>
+
+    <div class="v5ai-sub"><span>服务商</span><em>点一下自动填入接口地址与推荐模型 · ${esc(prov.note || '')}</em></div>
+    <div class="v5ai-prov" id="aiProvGrid">${chips}</div>
+
+    <div class="v5ai-sub"><span>接口与密钥</span><em>OpenAI 兼容协议 · 经唯一出站口 egress.gateway</em></div>
+    <div class="ai-field">
+      <span class="lb">接口地址</span>
+      <span class="v5ai-inwrap"><input type="text" id="aiBase" value="${esc(c.base_url)}" placeholder="https://api.deepseek.com/v1" spellcheck="false" autocomplete="off"></span>
+      <button type="button" class="v5ai-link" data-v5act="ai-base-reset">默认</button>
+    </div>
+    <div class="v5ai-peek" id="aiPeek">${v5AiPeekHtml(c.base_url)}</div>
+    <div class="ai-field">
+      <span class="lb">API 密钥</span>
+      <span class="v5ai-keywrap"><input type="password" id="aiKey" placeholder="${esc(keyPh)}" autocomplete="new-password" spellcheck="false"><button type="button" class="v5ai-eye" id="aiKeyEye" data-v5act="ai-key-eye">显示</button></span>
+      <button type="button" class="v5ai-link" data-v5act="ai-key-clear"${c.hasKey ? '' : ' disabled'}>清除</button>
+    </div>
+    <div class="v5ai-peek"><span class="v5ai-dot${c.hasKey ? ' ok' : ''}"></span>${keyState}${keyHelp}</div>
+
+    <div class="v5ai-sub"><span>模型</span><em>可手填模型 ID，也可从接口拉取列表</em><button type="button" class="v5ai-link v5ai-sub-r" data-v5act="ai-pull-models" id="aiPullModels">从接口拉取模型列表</button></div>
+    <div class="v5ai-grid2">
+      <label class="v5ai-f"><span>快速模型 <em>日常问答</em></span><input type="text" id="aiFast" list="v5AiModelList" value="${esc(c.model_fast)}" placeholder="${esc(prov.fast || 'deepseek-chat')}" spellcheck="false" autocomplete="off"></label>
+      <label class="v5ai-f"><span>深度模型 <em>跨文件判断</em></span><input type="text" id="aiDeep" list="v5AiModelList" value="${esc(c.model_deep)}" placeholder="${esc(prov.deep || 'deepseek-reasoner')}" spellcheck="false" autocomplete="off"></label>
+    </div>
+    <datalist id="v5AiModelList">${models.map(m => '<option value="' + esc(m) + '"></option>').join('')}</datalist>
+
+    <div class="v5ai-sub"><span>调用策略与参数</span><em>不确定就保持默认</em></div>
+    <div class="v5ai-grid2">
+      <label class="v5ai-f"><span>默认模式</span>${sel('aiMode', [['fast', '快速（' + (c.model_fast || '快速模型') + '）'], ['deep', '深度（' + (c.model_deep || '深度模型') + '）']], c.default_mode)}</label>
+      <label class="v5ai-f"><span>确认策略</span>${sel('aiPolicy', [['first', '每库首次确认；大包必确认（推荐）'], ['every', '每次都确认'], ['never', '仅首次，永不询问（不推荐）']], c.confirm_policy)}</label>
+      <label class="v5ai-f"><span>温度 <em>0–2 · 越低越稳定</em></span><input type="number" id="aiTemp" min="0" max="2" step="0.1" value="${temp}"></label>
+      <label class="v5ai-f"><span>最大输出 <em>tokens</em></span><input type="number" id="aiMaxTok" min="128" max="8192" step="128" value="${maxTok}"></label>
+      <label class="v5ai-f"><span>超时 <em>秒 / 次</em></span><input type="number" id="aiTimeout" min="5" max="120" step="5" value="${timeout}"></label>
+      <label class="v5ai-f"><span>每日上限 <em>次 / 天 · 快速</em></span><input type="number" id="aiLimit" min="1" max="500" step="1" value="${c.limit_fast}"></label>
+    </div>
+
+    <div class="v5ai-sub"><span>连通性测试</span><em id="aiTestHint">${esc(v5AiTestHintText())}</em></div>
+    <div class="ai-test v5ai-test" id="aiTestBox">${aiTestBoxHtml()}</div>
+
+    <div class="v5ai-foot">
+      <button type="button" class="btn btn-ghost sm" data-v5act="ai-reset">恢复默认</button>
+      <span class="hint">保存不会自动开启总开关；改动地址 / 密钥 / 模型后需重新测试连接</span>
+      <button type="button" class="btn btn-primary sm" id="btnAiSave">保存配置</button>
+    </div>
+  </div>`;
+}
+
+/* ── 局部同步（不整块重绘，避免丢掉正在输入的密钥 / 地址） ── */
+function v5AiSyncPeek() { const el = $('#aiPeek'); if (el) el.innerHTML = v5AiPeekHtml((($('#aiBase') || {}).value) || ''); }
+function v5AiSyncProvChips() {
+  const grid = $('#aiProvGrid'); if (!grid) return;
+  const prov = v5AiProvByBase((($('#aiBase') || {}).value) || '');
+  Array.prototype.forEach.call(grid.querySelectorAll('.v5ai-p'), b => b.classList.toggle('on', b.dataset.id === prov.id));
+}
+function v5AiSyncStatus() {
+  const sec = $('#setAiMount'); if (!sec) return;
+  const base = v5AiNormBase((($('#aiBase') || {}).value) || AI.config.base_url || '');
+  const prov = v5AiProvByBase(base);
+  const fast = String((($('#aiFast') || {}).value) || AI.config.model_fast || '').trim() || '未选模型';
+  const ava = sec.querySelector('.v5ai-ava'); if (ava) ava.textContent = prov.mark;
+  const t = sec.querySelector('.v5ai-cs-t'); if (t) t.textContent = prov.name + ' · ' + fast;
+  const d = sec.querySelector('.v5ai-cs-d'); if (d) d.textContent = v5AiSummaryText();
+  const card = sec.querySelector('.v5ai-card'); if (card) card.classList.toggle('is-on', !!AI.connected);
+  const pill = sec.querySelector('.v5ai-pill');
+  if (pill) {
+    pill.classList.toggle('on', !!AI.connected && !AI.testing);
+    pill.classList.toggle('testing', !!AI.testing);
+    pill.innerHTML = '<i></i>' + (AI.testing ? '测试中' : (AI.connected ? '已连接' : '未连接'));
+  }
+  const hint = $('#aiTestHint'); if (hint) hint.textContent = v5AiTestHintText();
+  const box = $('#aiTestBox'); if (box) box.innerHTML = aiTestBoxHtml();
+}
+function v5AiRender() { try { renderSettingsExtra(); } catch (e) {} }
+
+/* ── 覆盖 v4：测试结果盒 / 测试连接 / 保存 / 设置内容 ── */
+aiTestBoxHtml = function () {
+  const raw = (AI.testSteps && AI.testSteps.length) ? AI.testSteps : V5_AI_TEST_TITLES.map(t => ({ t: t, s: '', ms: '' }));
+  const ico = s => s === 'ok' ? '<svg class="ic"><use href="#i-check"/></svg>' : s === 'fail' ? '<svg class="ic"><use href="#i-close"/></svg>' : '';
+  const lt = AI.lastTest;
+  let res = '';
+  if (!AI.testing && lt) {
+    if (lt.ok) res = '<div class="v5ai-tres ok"><svg class="ic"><use href="#i-check"/></svg>连接成功 · ' + esc(lt.host || '') + ' · ' + (lt.ms || 0) + ' ms · 模型 ' + esc(lt.model || '') + ' 可用</div>';
+    else res = '<div class="v5ai-tres fail"><svg class="ic"><use href="#i-close"/></svg>' + esc(lt.msg || '连接失败') + '</div>';
+  }
+  return res + '<ol>' + raw.map(s => '<li class="' + (s.s || '') + '"><span class="st">' + ico(s.s) + '</span>' + esc(s.t) + (s.ms ? '<span class="ms">' + esc(s.ms) + '</span>' : '') + '</li>').join('') + '</ol>'
+    + '<div class="at-note">测试只访问你填写的接口地址（GET /models + 最小推理探针），不发送任何库内内容；测试成功不会自动开启总开关。</div>';
+};
+
+aiRunTest = function () {
+  if (AI.testing) return;
+  const url = v5AiNormBase((($('#aiBase') || {}).value) || '');
+  const host = url.replace(/^https?:\/\//, '').split('/')[0] || '—';
+  const keyIn = String((($('#aiKey') || {}).value) || '').trim();
+  const hasKey = !!(keyIn || AI.config.hasKey);
+  const isLocal = /^http:\/\/(127\.0\.0\.1|localhost)/.test(url);
+  const okUrl = /^https:\/\/[^\s/]+(\/.*)?$/.test(url) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/.*)?$/.test(url);
+  const model = String((($('#aiFast') || {}).value) || AI.config.model_fast || '').trim() || 'deepseek-chat';
+  AI.testSteps = V5_AI_TEST_TITLES.map(t => ({ t: t, s: '', ms: '' }));
+  AI.testing = true; AI.connected = false; AI.lastTest = null;
+  v5AiSyncStatus();
+  if (!okUrl) {
+    AI.testSteps[0] = { t: V5_AI_TEST_TITLES[0], s: 'fail', ms: '2 ms' };
+    AI.testing = false;
+    AI.lastTest = { ok: false, msg: '接口地址不合法：公网地址必须使用 https://（仅本机回环允许 http://）' };
+    v5AiSyncStatus();
+    toast('接口地址不合法：公网地址必须使用 https://（仅本机回环地址允许 http://）');
+    pushAppLog('ai_config_test', '测试连接失败：地址不合法（' + clamp(url, 40) + '）', { feature: 'ai', page: 'modal-settings', silent: true, details: { step: 'url', ok: false } });
+    return;
+  }
+  const noKey = !hasKey && !isLocal;
+  const seq = noKey ? [[0, 18, 'ok'], [1, 221, 'ok'], [2, 412, 'fail']] : [[0, 18, 'ok'], [1, 221, 'ok'], [2, 318, 'ok'], [3, 285, 'ok']];
+  let i = 0;
+  const next = () => {
+    /* 测试期间地址被改掉 / 弹窗重绘：丢弃本次结果，避免把旧地址的「已连接」记到新配置上 */
+    if (v5AiNormBase((($('#aiBase') || {}).value) || '') !== url) {
+      AI.testing = false; AI.connected = false; AI.lastTest = null; v5AiSyncStatus();
+      return;
+    }
+    if (i >= seq.length) {
+      if (noKey) {
+        AI.testing = false; AI.connected = false;
+        AI.lastTest = { ok: false, msg: '密钥鉴权失败：未填写 API 密钥（GET /models 返回 401 Unauthorized）' };
+        v5AiSyncStatus();
+        toast('测试未通过：未填写 API 密钥（401 Unauthorized）');
+        pushAppLog('ai_config_test', '测试连接失败：未填写 API 密钥（' + host + ' · 401 Unauthorized）', { feature: 'ai', page: 'modal-settings', silent: true, details: { host: host, step: 'auth', ok: false, status: 401 } });
+        return;
+      }
+      AI.testing = false; AI.connected = true;
+      const ms = 842;
+      AI.lastTest = { ok: true, ms: ms, host: host, model: model, at: fmtNow().slice(5, 16) };
+      v5AiSyncStatus();
+      AI.ledger.unshift({ id: 'eg_' + nowCompact().date + '_' + nowCompact().time.replace(/:/g, '') + '_' + randCode(2), at: fmtNow(), purpose: 'ai_config_test', host: host, model: model, lib: '—', files: 0, tokens: '—', wl: '—', result: 'sent（软件级，不含库内容）' });
+      pushAppLog('ai_config_test', '测试连接成功：' + host + '（4 步全部通过，' + ms + ' ms · 模型 ' + model + ' 可用；软件级请求，不含库内容）', { feature: 'ai', page: 'modal-settings', silent: true, details: { host: host, model: model, steps: 4, ok: true, ms: ms } });
+      updateChip();
+      toast('连接成功：' + host + ' · ' + ms + ' ms');
+      if (state.view === 'home') renderAll();
+      return;
+    }
+    const s = seq[i++];
+    AI.testSteps[s[0]] = { t: V5_AI_TEST_TITLES[s[0]], s: s[2], ms: s[1] + ' ms' };
+    v5AiSyncStatus();
+    AI.timers.push(setTimeout(next, 260));
+  };
+  next();
+};
+
+aiSaveConfig = function () {
+  const g = id => { const el = $('#' + id); return el ? String(el.value == null ? '' : el.value) : ''; };
+  const url = v5AiNormBase(g('aiBase'));
+  if (!/^https:\/\/[^\s/]+/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(url)) {
+    toast('接口地址不合法：公网地址必须使用 https://（本机回环可用 http://）');
+    const el = $('#aiBase'); if (el) el.focus();
+    return;
+  }
+  const fast = g('aiFast').trim(); const deep = g('aiDeep').trim();
+  if (!fast || !deep) {
+    toast(!fast ? '请填写快速模型名称' : '请填写深度模型名称');
+    const el = $('#' + (!fast ? 'aiFast' : 'aiDeep')); if (el) el.focus();
+    return;
+  }
+  const c = AI.config;
+  const prov = v5AiProvByBase(url);
+  const key = g('aiKey').trim();
+  const prev = { url: v5AiNormBase(c.base_url), fast: c.model_fast, deep: c.model_deep, hasKey: !!c.hasKey };
+  const wasConnected = !!AI.connected;
+  c.base_url = url; c.provider = prov.id;
+  if (key) { c.hasKey = true; c.key_hint = 'sk-••••' + key.slice(-4); }
+  c.model_fast = fast; c.model_deep = deep;
+  c.default_mode = g('aiMode') || 'fast';
+  c.confirm_policy = g('aiPolicy') || 'first';
+  c.temperature = Math.min(2, Math.max(0, Math.round((+g('aiTemp') || 0) * 10) / 10));
+  c.max_tokens = Math.min(8192, Math.max(128, Math.round(+g('aiMaxTok') || 1024)));
+  c.timeout_s = Math.min(120, Math.max(5, Math.round(+g('aiTimeout') || 30)));
+  c.limit_fast = Math.min(500, Math.max(1, Math.round(+g('aiLimit') || 100)));
+  AI.agreed = !!($('#aiAgree') && $('#aiAgree').checked);
+  const sw = $('#swAi'); const wantOn = !!(sw && sw.classList.contains('on'));
+  if (wantOn && !AI.agreed) { AI.on = false; sw.classList.remove('on'); toast('开启总开关前请先勾选知情同意'); }
+  else AI.on = wantOn;
+  const changed = prev.url !== c.base_url || prev.fast !== c.model_fast || prev.deep !== c.model_deep || !!key || prev.hasKey !== !!c.hasKey;
+  if (changed) { AI.connected = false; AI.lastTest = null; AI.testSteps = []; }
+  if (c.hasKey && c.key_hint) { V5.aiKeys = V5.aiKeys || {}; V5.aiKeys[c.base_url] = { hint: c.key_hint }; }
+  pushAppLog('ai_config_save', '保存 AI 大模型接入配置：' + prov.name + ' · ' + c.base_url + ' · 模型 ' + c.model_fast + ' / ' + c.model_deep + ' · 温度 ' + c.temperature + ' · 最大输出 ' + c.max_tokens + ' tokens · 超时 ' + c.timeout_s + 's · 总开关' + (AI.on ? '开' : '关') + ' · 确认策略 ' + c.confirm_policy, { feature: 'ai', page: 'modal-settings', silent: true, details: { provider: prov.id, base_url: c.base_url, model_fast: c.model_fast, model_deep: c.model_deep, temperature: c.temperature, max_tokens: c.max_tokens, timeout_s: c.timeout_s, confirm_policy: c.confirm_policy, on: AI.on } });
+  if (key) pushAppLog('ai_key_set', '设置 API 密钥（只显示掩码 ' + c.key_hint + '，不读回原文）', { feature: 'ai', page: 'modal-settings', silent: true, details: { key_hint: c.key_hint, provider: prov.id } });
+  updateChip();
+  v5AiRender();
+  if (state.view === 'home') renderAll();
+  if (changed && wasConnected) toast('已保存：接入信息有变更，请重新「测试连接」');
+  else toast('已保存到 data/设置/AI服务.json（原型演示）');
+};
+
+/* ── 交互：服务商 / 密钥 / 模型拉取 / 恢复默认 ── */
+function v5AiAct(act, el) {
+  if (act === 'ai-prov') { v5AiPickProv(el.dataset.id); return; }
+  if (act === 'ai-base-reset') { v5AiBaseReset(); return; }
+  if (act === 'ai-key-clear') { v5AiKeyClear(); return; }
+  if (act === 'ai-key-eye') { v5AiKeyEye(el); return; }
+  if (act === 'ai-key-help') { toast('原型演示：正式版会用系统浏览器打开 ' + (el.dataset.url || '') + ' 获取 API 密钥'); return; }
+  if (act === 'ai-pull-models') { v5AiPullModels(); return; }
+  if (act === 'ai-reset') { v5AiReset(); return; }
+}
+function v5AiPickProv(id) {
+  const p = V5_AI_PROVIDERS.find(x => x.id === id); if (!p) return;
+  const c = AI.config;
+  V5.aiKeys = V5.aiKeys || {};
+  if (id === 'custom') { v5AiRender(); toast('已选「自定义」：保留当前接口地址与模型，改成任意 OpenAI 兼容地址即可'); return; }
+  if (c.hasKey && c.key_hint) V5.aiKeys[v5AiNormBase(c.base_url)] = { hint: c.key_hint };
+  c.base_url = p.base; c.model_fast = p.fast; c.model_deep = p.deep; c.models = (p.models || []).slice(); c.provider = p.id;
+  const memo = V5.aiKeys[v5AiNormBase(p.base)];
+  c.hasKey = !!(memo && memo.hint); c.key_hint = memo && memo.hint ? memo.hint : '';
+  AI.connected = false; AI.lastTest = null; AI.testSteps = [];
+  v5AiRender();
+  toast(c.hasKey ? '已切换为「' + p.name + '」：接口与模型已填入，沿用该服务已存密钥（请重新测试连接）' : '已切换为「' + p.name + '」：接口地址与推荐模型已填入，请填写密钥后测试连接');
+  if (state.view === 'home') renderAll();
+}
+function v5AiBaseReset() {
+  const inp = $('#aiBase'); if (!inp) return;
+  const p = v5AiProvByBase(inp.value);
+  if (!p.base) { toast('自定义接口没有默认地址：请填写你的 OpenAI 兼容地址（通常以 /v1 结尾）'); inp.focus(); return; }
+  const cur = v5AiNormBase(inp.value);
+  if (cur === p.base) { toast('当前已是 ' + p.name + ' 的默认地址'); return; }
+  inp.value = p.base;
+  v5AiSyncPeek(); v5AiSyncProvChips();
+  toast('已填回默认接口地址：' + p.base + '（记得保存并重新测试）');
+}
+function v5AiKeyEye(btn) {
+  const inp = $('#aiKey'); if (!inp) return;
+  const show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  if (btn) btn.textContent = show ? '隐藏' : '显示';
+  inp.focus();
+}
+function v5AiKeyClear() {
+  const c = AI.config;
+  if (!c.hasKey) { toast('当前没有已保存的密钥'); return; }
+  const old = c.key_hint;
+  c.hasKey = false; c.key_hint = '';
+  if (V5.aiKeys) delete V5.aiKeys[v5AiNormBase(c.base_url)];
+  AI.connected = false; AI.lastTest = null;
+  const wasOn = AI.on; AI.on = false;
+  pushAppLog('ai_key_clear', '清除已保存的 API 密钥（' + old + ' 已移除，需重新填写才能鉴权）', { feature: 'ai', page: 'modal-settings', silent: true, details: { provider: v5AiProvByBase(c.base_url).id } });
+  v5AiRender();
+  updateChip();
+  toast('已清除已保存的密钥' + (wasOn ? '，并关闭了总开关' : ''));
+}
+function v5AiReset() {
+  const c = AI.config;
+  const inp = $('#aiBase');
+  const p = v5AiProvByBase((inp ? inp.value : '') || c.base_url);
+  const newBase = p.base || v5AiNormBase((inp ? inp.value : '') || c.base_url) || 'https://api.deepseek.com';
+  const changed = newBase !== v5AiNormBase(c.base_url) || (p.fast && p.fast !== c.model_fast) || (p.deep && p.deep !== c.model_deep);
+  c.base_url = newBase;
+  if (p.fast) c.model_fast = p.fast;
+  if (p.deep) c.model_deep = p.deep;
+  if (p.models && p.models.length) c.models = p.models.slice();
+  c.default_mode = 'fast'; c.confirm_policy = 'first'; c.limit_fast = 100;
+  c.temperature = 0.3; c.max_tokens = 1024; c.timeout_s = 30;
+  if (changed) { AI.connected = false; AI.lastTest = null; AI.testSteps = []; }
+  v5AiRender();
+  toast('已恢复默认参数（密钥保留，尚未保存）');
+}
+function v5AiPullModels() {
+  const btn = $('#aiPullModels'); if (!btn || V5.aiPulling) return;
+  const base = v5AiNormBase((($('#aiBase') || {}).value) || '');
+  const okUrl = /^https:\/\/[^\s/]+(\/.*)?$/.test(base) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/.*)?$/.test(base);
+  if (!okUrl) { toast('请先填写合法的接口地址，再拉取模型列表'); const el = $('#aiBase'); if (el) el.focus(); return; }
+  const p = v5AiProvByBase(base);
+  const host = base.replace(/^https?:\/\//, '').split('/')[0] || '—';
+  V5.aiPulling = true;
+  const tx0 = btn.textContent; btn.disabled = true; btn.textContent = '拉取中…';
+  setTimeout(function () {
+    V5.aiPulling = false;
+    const b2 = $('#aiPullModels'); if (b2) { b2.disabled = false; b2.textContent = tx0; }
+    if (!p.models || !p.models.length) {
+      toast('该接口未返回模型列表：请确认是 OpenAI 兼容地址（通常以 /v1 结尾）且密钥可用');
+      pushAppLog('ai_models_fetch', '拉取模型列表失败：' + host + ' 未返回可用模型（GET /models）', { feature: 'ai', page: 'modal-settings', silent: true, details: { host: host, ok: false } });
+      return;
+    }
+    AI.config.models = p.models.slice();
+    const dl = $('#v5AiModelList'); if (dl) dl.innerHTML = p.models.map(m => '<option value="' + esc(m) + '"></option>').join('');
+    toast('已从接口获取 ' + p.models.length + ' 个模型，可在「快速模型 / 深度模型」里选择或继续手填');
+    pushAppLog('ai_models_fetch', '拉取模型列表：' + host + ' · GET /models 返回 ' + p.models.length + ' 个模型（' + p.models.join('、') + '）', { feature: 'ai', page: 'modal-settings', silent: true, details: { host: host, count: p.models.length, models: p.models.slice(), ok: true } });
+  }, 640);
+}
+
+/* ── 接入设置渲染入口（覆盖 v4；打开自 AI 入口时滚动到本区） ── */
+renderAiSettings = function () { return v5AiSettingsHtml(); };
+renderSettingsExtra = function () {
+  const mount = $('#setExtraMount'); if (!mount) return;
+  mount.innerHTML = v5AiSettingsHtml() + renderSummarySettings() + renderLibSettings();
+  if (V5.aiFocus) {
+    V5.aiFocus = false;
+    setTimeout(function () {
+      const sec = $('#setAiMount');
+      if (sec && sec.scrollIntoView) { try { sec.scrollIntoView({ block: 'start' }); } catch (e) { sec.scrollIntoView(); } }
+    }, 60);
+  }
+};
+
+/* ── 文案统一：旧文案里的「AI 服务」改称「AI 大模型接入」 ── */
+(function () {
+  try {
+    if (typeof aiIdleHtml === 'function') { const f = aiIdleHtml; aiIdleHtml = function () { return f().replace(/设置 → AI 服务/g, '设置 → AI 大模型接入'); }; }
+    if (typeof aiOfflineHtml === 'function') { const f = aiOfflineHtml; aiOfflineHtml = function () { return f().replace(/设置 → AI 服务/g, '设置 → AI 大模型接入'); }; }
+    if (typeof ACTIONS === 'object' && ACTIONS) {
+      ACTIONS.ai_key_clear = { label: '清除 API 密钥', cls: 'delete' };
+      ACTIONS.ai_models_fetch = { label: '拉取模型列表', cls: 'read' };
+    }
+  } catch (e) {}
+})();
 
 
 init();
