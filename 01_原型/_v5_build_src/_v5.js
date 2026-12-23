@@ -449,6 +449,28 @@ function v5OpenGraph(tag) {
 function initV5() {
   v5EnsureChrome();
   if (typeof v5ImpEnsureDom === 'function') v5ImpEnsureDom();
+  /* 导入 / 合规弹窗：只允许右上角 × 与底部取消按钮关闭；点遮罩、Esc、Ctrl/⌘+K → 窗口抖动 5 秒警示 */
+  document.addEventListener('mousedown', function (e) {
+    const bd = $('#backdrop');
+    if (bd && !bd.hidden && e.target === bd && v5ModalGuardOn()) {
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      v5ModalGuardWarn();
+    }
+  }, true);
+  document.addEventListener('click', function (e) {
+    const bd = $('#backdrop');
+    if (bd && !bd.hidden && e.target === bd && v5ModalGuardOn()) {
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    }
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (!v5ModalGuardOn()) return;
+    const k = String(e.key || '').toLowerCase();
+    if (k === 'escape' || ((e.ctrlKey || e.metaKey) && k === 'k')) {
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      v5ModalGuardWarn();
+    }
+  }, true);
   document.addEventListener('click', function (e) {
     const t = e.target;
     /* 打开设置时若来自 AI 入口（工作台「未连接」提示 / 智能分析页），滚动到 AI 接入区 */
@@ -543,6 +565,43 @@ function initV5() {
    生成条目草案 → 16 项合规检查 → 重构预览 → 确认入库
    ═══════════════════════════════════════════════════════════════ */
 const V5_ALL_MODALS = ['import', 'context', 'settings', 'tags', 'compliance', 'backup', 'wl', 'confirm', 'egress', 'linkgate', 'linkrun'];
+/* ── 导入 / 合规弹窗关闭防护：仅右上角 × 与底部取消可关闭 ───────── */
+const V5_GUARD_MODALS = {
+  import: '请点击右上角 × 或底部「取消」关闭窗口',
+  compliance: '请点击右上角 × 或底部「取消导入」关闭窗口'
+};
+let v5GuardShakeTimer = null, v5GuardTipTimer = null;
+function v5ModalGuardOn() { return !!(state.modal && V5_GUARD_MODALS[state.modal]); }
+function v5ModalGuardClear() {
+  ['import', 'compliance'].forEach(function (m) { const el = $('#modal-' + m); if (el) el.classList.remove('v5-guard-shake'); });
+  const tip = $('#v5GuardTip'); if (tip) tip.classList.remove('on');
+  clearTimeout(v5GuardShakeTimer); clearTimeout(v5GuardTipTimer);
+}
+function v5ModalGuardWarn() {
+  if (!v5ModalGuardOn()) return;
+  const el = $('#modal-' + state.modal); if (!el) return;
+  el.classList.remove('v5-guard-shake');
+  void el.offsetWidth;
+  el.classList.add('v5-guard-shake');
+  clearTimeout(v5GuardShakeTimer);
+  v5GuardShakeTimer = setTimeout(function () { el.classList.remove('v5-guard-shake'); }, 5000);
+  let tip = $('#v5GuardTip');
+  if (!tip) {
+    tip = document.createElement('div'); tip.id = 'v5GuardTip'; tip.className = 'v5-guard-tip'; tip.setAttribute('role', 'alert');
+    const bd = $('#backdrop'); if (bd) bd.appendChild(tip);
+  }
+  tip.innerHTML = '<svg class="ic"><use href="#i-shield"/></svg><span></span>';
+  tip.querySelector('span').textContent = V5_GUARD_MODALS[state.modal];
+  tip.classList.add('on');
+  clearTimeout(v5GuardTipTimer);
+  v5GuardTipTimer = setTimeout(function () { tip.classList.remove('on'); }, 5000);
+}
+/* 关闭弹窗时清理残余抖动与警示 */
+const V5_baseCloseModal = closeModal;
+closeModal = function () {
+  v5ModalGuardClear();
+  return V5_baseCloseModal.apply(this, arguments);
+};
 const V5_SITES = [
   { id: 'wechat', re: /(^|\.)mp\.weixin\.qq\.com$/i, kind: '图文文章', site: '微信公众号', tag: '公众号', fallback: '把知识管成第二大脑：一套能长期坚持的本地知识库方法' },
   { id: 'zhihu', re: /(^|\.)zhihu\.com$/i, kind: '图文文章', site: '知乎专栏', tag: '知乎', fallback: '为什么建议你建一个本地知识库：从收藏到复用的完整思路' },

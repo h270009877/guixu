@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════
-   导入资料 · 网页链接：点「抓取正文」→ 自动检测页面内容（图 / 文 /
+   导入资料 · 网页链接：点「抓取素材」→ 自动检测页面内容（图 / 文 /
    视频 / 代码 / PDF / Word / Excel / PPT）→ 抽取并自动排版为知识库
    文件（Markdown + YAML 元信息）→ 统一送入 16 项合规检查 → 确认入库
    说明：原型不发起真实网络请求，检测与抽取结果由链接规则确定性生成。
@@ -34,9 +34,26 @@ const V5_IMP_DEMOS = [
   { label: '综合页', url: 'https://example.com/article/video-code-pdf-word-excel-ppt-demo' }
 ];
 const V5_IMP_CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+const V5_IMP_V_MARKS = [
+  [0, '开场：为什么要建本地知识库'],
+  [0.14, '收集：把散落的资料统一收进来'],
+  [0.34, '整理：标签、关键词与关系图谱'],
+  [0.62, '使用：智能分析引用库内原文'],
+  [0.86, '收尾：每周整理与备份节奏']
+];
+const V5_IMP_FIG_TEXT = [
+  { t: '「从参考到首稿」· 6 张产品海报拆解', e: '主标题、6 张海报缩略图、暖砂渐变底、右下角署名' },
+  { t: '「一张海报的 4 个层级」· 标题 / 主图 / 卖点 / 落款', e: '信息层级标注线、引导箭头、浅色栅格参考线' },
+  { t: '「先看到什么，再读什么」· 视线路径 1→2→3', e: '数字序号圆标、阅读路径虚线、重点色块、图例' },
+  { t: '「A/B 两版主图」· 点击率 3.2% → 5.8%', e: '左右分栏对比、数据角标、差异高亮框、分隔线' },
+  { t: '「留白与对齐」· 边距 24px / 8pt 栅格', e: '产品细节特写、放大镜圆框、尺寸标尺、对齐参考线' },
+  { t: '「从参考 → 拆解 → 首稿」三步流程', e: '三栏步骤卡、箭头连线、每步小图标、底部说明' },
+  { t: '「配色：暖砂 + 墨绿 + 砖红」· #D9B98A / #2F4038 / #B56D55', e: '三色色卡、色值文字、材质示意、留白呼吸区' }
+];
 
 function v5ImpEnsureDom() {
   const pane = $('#impPane-url'); if (!pane) return;
+  const bf0 = $('#btnFetch'); if (bf0) bf0.textContent = '抓取素材';
   const sprite = document.querySelector('svg[aria-hidden="true"]');
   if (sprite) {
     const syms = [
@@ -63,7 +80,7 @@ function v5ImpEnsureDom() {
   if (callout && !callout.dataset.v5imp) {
     callout.dataset.v5imp = '1';
     callout.innerHTML = '<svg class="ic"><use href="#i-info"/></svg>'
-      + '<span>点击「抓取正文」自动检测页面内容：<b>图、文、视频、代码、PDF、Word、Excel、PPT</b>；抽取正文、配图、视频字幕、代码块与文档附件，并自动排版成知识库文件（Markdown + YAML 元信息）导入。提交后仍先做 16 项合规检查、确认无误才入库。<br><span class="v5imp-callout-2">原型不联网：以上为演示用示例解析；正式版由本地解析器抓取页面、下载附件到 附件/ 并重写相对路径。</span></span>';
+      + '<span>点击「抓取素材」自动检测页面内容：<b>图、文、视频、代码、PDF、Word、Excel、PPT</b>；抽取正文、配图、视频字幕、代码块与文档附件，并自动排版成知识库文件（Markdown + YAML 元信息）导入。提交后仍先做 16 项合规检查、确认无误才入库。<br><span class="v5imp-callout-2">原型不联网：以上为演示用示例解析；正式版由本地解析器抓取页面、下载附件到 附件/ 并重写相对路径。</span></span>';
   }
   if (callout && !$('#v5ImpDemos')) {
     const row = document.createElement('div');
@@ -161,7 +178,9 @@ function v5ImpAnalyze(info) {
       durSec: durSec,
       duration: v5ImpMMSS(durSec),
       frames: 3,
-      subs: 520 + rnd(12, 640)
+      subs: 520 + rnd(12, 640),
+      mb: (4.2 + (parseInt(h.slice(12, 15), 16) % 70) / 10).toFixed(1),
+      file: 'video_' + slug + '_01.mp4'
     };
   }
   if (counts.code) code = { blocks: counts.code, lines: 18 + rnd(14, 46) };
@@ -212,7 +231,11 @@ function v5ImpMainBody(info, model, now) {
     L.push('');
     const alts = ['首图 / 封面', '正文示意图', '要点图解', '对比示例', '细节特写', '流程示意', '补充配图'];
     for (let i = 1; i <= c.image; i++) {
+      const ft = V5_IMP_FIG_TEXT[(i - 1) % V5_IMP_FIG_TEXT.length];
       L.push('![图 ' + i + ' · ' + alts[(i - 1) % alts.length] + '](附件/fig_' + model.slug + '_' + String(i).padStart(2, '0') + '.jpg)');
+      L.push('');
+      L.push('图内文字：' + ft.t + '  ');
+      L.push('图内元素：' + ft.e + '  ');
       L.push('');
     }
     L.push('图片已按页面顺序保存到条目 `附件/` 目录，正文使用相对路径引用，不依赖外网即可离线阅读。');
@@ -223,10 +246,15 @@ function v5ImpMainBody(info, model, now) {
     L.push('## ' + v5ImpCn(sec++) + '、视频（' + c.video + ' 段）');
     L.push('');
     L.push('- 视频：' + v.title + ' · ' + v.platform + ' · 时长 ' + v.duration);
-    L.push('- 字幕：已由本地转写约 ' + v.subs + ' 字；关键帧 ' + v.frames + ' 张，完整时间轴与字幕摘录见知识库文件《' + v5ImpVideoTitle(meta) + '》');
-    L.push('- 关键帧已存入 `附件/`，下方为第一帧预览；视频本身不入库为二进制文件，入库的是可检索的文字笔记。');
+    L.push('- 已下载为附件：`附件/' + v.file + '`（约 ' + v.mb + ' MB，随条目保存，离线可播放）；关键帧 ' + v.frames + ' 张已存 `附件/`。');
+    L.push('- 视频内容汇总：' + V5_IMP_V_MARKS.map(function (m) { return v5ImpMMSS(Math.floor(v.durSec * m[0])) + ' ' + m[1]; }).join('；') + '。');
+    L.push('- 字幕摘录：「大家好，这一期想聊一个很实际的问题：收藏夹里存了几百条资料，真正要用的时候却一条都想不起来。原因通常不是资料不够，而是缺少一套稳定的流程。」（本地转写约 ' + v.subs + ' 字）');
+    L.push('- 完整时间轴与字幕见知识库文件《' + v5ImpVideoTitle(meta) + '》。');
     L.push('');
     L.push('![视频关键帧 1](附件/vframe_' + model.slug + '_01.jpg)');
+    L.push('');
+    L.push('图内文字：「第一步：把资料统一收进本地库」  ');
+    L.push('图内元素：讲师半身、PPT 标题页、右下角时间轴、底部字幕条  ');
     L.push('');
   }
   if (c.code > 0) {
@@ -246,6 +274,8 @@ function v5ImpMainBody(info, model, now) {
     });
     L.push('');
     L.push('附件原件随对应知识文件存入 `附件/` 目录，正文与表格内容已抽取为 Markdown；演示文稿按页整理为大纲，表格按工作表转成 Markdown 表格。');
+    L.push('');
+    L.push('检测到的 PDF / Word / Excel / PPT 文档已在正文底部「素材补充池 · 附件」生成对应占位格，可继续补充同类原件。');
     L.push('');
   }
   L.push('## ' + v5ImpCn(sec++) + '、提炼要点');
@@ -270,21 +300,22 @@ function v5ImpVideoBody(info, model, now) {
   L.push('- 时长：' + v.duration);
   L.push('- 字幕：约 ' + v.subs + ' 字（本地转写）');
   L.push('- 关键帧：' + v.frames + ' 张');
+  L.push('- 原件：已下载为附件 `附件/' + v.file + '`（约 ' + v.mb + ' MB，离线可播放）');
   L.push('');
   L.push('![视频封面与首帧](附件/vframe_' + model.slug + '_01.jpg)');
   L.push('');
-  L.push('## 二、时间轴脉络');
+  L.push('图内文字：「知识管理 · 从收藏到复用」  ');
+  L.push('图内元素：讲师半身、标题页、底部进度条  ');
   L.push('');
-  const marks = [
-    [0, '开场：为什么要建本地知识库'],
-    [0.14, '收集：把散落的资料统一收进来'],
-    [0.34, '整理：标签、关键词与关系图谱'],
-    [0.62, '使用：智能分析引用库内原文'],
-    [0.86, '收尾：每周整理与备份节奏']
-  ];
-  marks.forEach(function (m) { L.push('- ' + v5ImpMMSS(Math.floor(v.durSec * m[0])) + ' ' + m[1]); });
+  L.push('## 二、内容汇总');
   L.push('');
-  L.push('## 三、字幕摘录');
+  L.push('视频围绕「收集 → 整理 → 使用 → 复盘」四步展开：先把散落在网页、文档和随手记里的资料统一收进本地知识库并保留来源；再用标签、关键词与关系图谱建立联系；需要写方案或复盘时让 AI 引用库内原文；最后建议每周固定花二十分钟整理与备份。');
+  L.push('');
+  L.push('## 三、时间轴脉络');
+  L.push('');
+  V5_IMP_V_MARKS.forEach(function (m) { L.push('- ' + v5ImpMMSS(Math.floor(v.durSec * m[0])) + ' ' + m[1]); });
+  L.push('');
+  L.push('## 四、字幕摘录');
   L.push('');
   L.push('> 大家好，这一期想聊一个很实际的问题：收藏夹里存了几百条资料，真正要用的时候却一条都想不起来。原因通常不是资料不够，而是缺少一套稳定的流程。');
   L.push('');
@@ -292,7 +323,7 @@ function v5ImpVideoBody(info, model, now) {
   L.push('');
   L.push('> 最后提醒一句：工具只是帮你减少摩擦，真正让资料变成知识的，是每周固定花二十分钟整理一次。');
   L.push('');
-  L.push('## 四、要点');
+  L.push('## 五、要点');
   L.push('');
   L.push('- 视频内容已转为可检索的文字笔记，支持全文检索与 AI 引用。');
   L.push('- 时间轴便于按主题跳读；字幕摘录保留了口语表达，便于二次整理成正式条目。');
@@ -602,7 +633,7 @@ function v5ImpSyncCtas() {
   const btn = $('#btnFetch'), di = $('#btnDoImport');
   if (btn) {
     if (urlTab && st === 'fetching') { btn.disabled = true; btn.textContent = '检测中…'; btn.classList.add('is-busy'); }
-    else { btn.disabled = false; btn.textContent = '抓取正文'; btn.classList.remove('is-busy'); }
+    else { btn.disabled = false; btn.textContent = '抓取素材'; btn.classList.remove('is-busy'); }
   }
   if (di) {
     const busy = urlTab && st === 'fetching';
@@ -741,7 +772,7 @@ function v5ImpFetchClick() {
 function v5ImpDoImport() {
   if (V5.imp && V5.imp.status === 'fetching') { toast('正在检测并自动排版，请稍候…'); return; }
   const raw = ($('#impUrl') && $('#impUrl').value || '').trim();
-  if (!raw) { toast('请先填写网页链接，或点「抓取正文」自动检测'); return; }
+  if (!raw) { toast('请先填写网页链接，或点「抓取素材」自动检测'); return; }
   const info = v5UrlInfo(raw);
   if (!info) { toast('请填写以 http:// 或 https:// 开头的网页链接'); return; }
   if (V5.imp && V5.imp.status === 'done' && V5.imp.urlKey === info.url && V5.imp.model) {

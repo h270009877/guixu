@@ -14,7 +14,8 @@ css = rd(os.path.join(HERE, '_v5.css'))
 js = rd(os.path.join(HERE, '_v5.js'))
 js_note = rd(os.path.join(HERE, '_v5_note.js'))
 js_imp = rd(os.path.join(HERE, '_v5_imp.js'))
-js = js + '\n\n' + js_note + '\n\n' + js_imp
+js_rich = rd(os.path.join(HERE, '_v5_rich.js'))
+js = js + '\n\n' + js_note + '\n\n' + js_imp + '\n\n' + js_rich
 
 # 2.5) LOGO：把 _v5_logo.png 以 data URI 内联（单文件原型保持零外部依赖）
 import base64
