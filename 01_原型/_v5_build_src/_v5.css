@@ -399,7 +399,7 @@ body{color:var(--ink);font-size:13.5px}
 .hm-type-row{display:flex; align-items:center; gap:8px; padding:5px 0}
 .hm-type-name{width:74px; font-size:12px; color:#3A3D45; font-weight:600; flex:none; white-space:nowrap}
 .hm-bar{flex:1; height:10px; border-radius:999px; background:#F1F2F6; overflow:hidden}
-.hm-bar i{display:block; height:100%; border-radius:999px; background:#141518}
+.hm-bar i{display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#E3BC6A 0%,#C08C46 46%,#9A6429 78%,#7A4A22 100%)}
 .hm-type-n{width:28px; text-align:right; font-size:12px; font-weight:700; color:#121316; flex:none}
 
 /* 窄屏兜底 */

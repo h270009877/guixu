@@ -1393,7 +1393,7 @@ body{color:var(--ink);font-size:13.5px}
 .hm-type-row{display:flex; align-items:center; gap:8px; padding:5px 0}
 .hm-type-name{width:74px; font-size:12px; color:#3A3D45; font-weight:600; flex:none; white-space:nowrap}
 .hm-bar{flex:1; height:10px; border-radius:999px; background:#F1F2F6; overflow:hidden}
-.hm-bar i{display:block; height:100%; border-radius:999px; background:#141518}
+.hm-bar i{display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#E3BC6A 0%,#C08C46 46%,#9A6429 78%,#7A4A22 100%)}
 .hm-type-n{width:28px; text-align:right; font-size:12px; font-weight:700; color:#121316; flex:none}
 
 /* 窄屏兜底 */
@@ -7261,10 +7261,9 @@ function renderHome() {
   act.forEach(i => { const k = i.type || 'md'; tcount[k] = (tcount[k] || 0) + 1; });
   const tlist = Object.keys(tcount).sort((a, b) => tcount[b] - tcount[a]).slice(0, 4);
   const tmax = tlist.length ? tcount[tlist[0]] : 1;
-  const tcol = ['#141518', '#3E4148', '#6A6E78', '#9CA0AA'];
   const typeRows = tlist.map((t, i) => {
     const name = (TYPES[t] || TYPES.md).label;
-    return `<div class="hm-type-row"><span class="hm-type-name">${esc(name)}</span><span class="hm-bar"><i style="width:${Math.max(8, Math.round(tcount[t] / tmax * 100))}%;background:${tcol[i] || '#B3B7C0'}"></i></span><span class="hm-type-n">${tcount[t]}</span></div>`;
+    return `<div class="hm-type-row"><span class="hm-type-name">${esc(name)}</span><span class="hm-bar"><i style="width:${Math.max(8, Math.round(tcount[t] / tmax * 100))}%"></i></span><span class="hm-type-n">${tcount[t]}</span></div>`;
   }).join('') || '<div class="list-hint">暂无条目</div>';
 
   /* 总结覆盖率环形 */

@@ -245,10 +245,9 @@ function renderHome() {
   act.forEach(i => { const k = i.type || 'md'; tcount[k] = (tcount[k] || 0) + 1; });
   const tlist = Object.keys(tcount).sort((a, b) => tcount[b] - tcount[a]).slice(0, 4);
   const tmax = tlist.length ? tcount[tlist[0]] : 1;
-  const tcol = ['#141518', '#3E4148', '#6A6E78', '#9CA0AA'];
   const typeRows = tlist.map((t, i) => {
     const name = (TYPES[t] || TYPES.md).label;
-    return `<div class="hm-type-row"><span class="hm-type-name">${esc(name)}</span><span class="hm-bar"><i style="width:${Math.max(8, Math.round(tcount[t] / tmax * 100))}%;background:${tcol[i] || '#B3B7C0'}"></i></span><span class="hm-type-n">${tcount[t]}</span></div>`;
+    return `<div class="hm-type-row"><span class="hm-type-name">${esc(name)}</span><span class="hm-bar"><i style="width:${Math.max(8, Math.round(tcount[t] / tmax * 100))}%"></i></span><span class="hm-type-n">${tcount[t]}</span></div>`;
   }).join('') || '<div class="list-hint">暂无条目</div>';
 
   /* 总结覆盖率环形 */
