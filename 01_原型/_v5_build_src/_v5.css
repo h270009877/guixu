@@ -333,6 +333,21 @@ body{color:var(--ink);font-size:13.5px}
 }
 .hm-tip small{display:block; font-size:10px; font-weight:500; color:rgba(255,255,255,.65); margin-top:1px}
 
+/* 关键词图谱卡 */
+.hm-graph-card{padding-bottom:12px}
+.hm-net{margin:0 -4px; position:relative}
+.hm-net svg{display:block; width:100%; height:auto; overflow:visible}
+.hm-gnode{cursor:pointer}
+.hm-gnode circle{transition:fill .12s, stroke .12s}
+.hm-gnode:not(.is-center):hover circle{fill:#F5E9D2; stroke:#7A4A22}
+.hm-gnode.is-center rect{transition:filter .12s}
+.hm-gnode.is-center:hover rect{filter:brightness(1.07)}
+.hm-gnode text{pointer-events:none; user-select:none}
+.hm-gfoot{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 2px 0; font-size:11px; color:#9CA0AA; white-space:nowrap; overflow:hidden}
+.hm-gfoot span:last-child{color:#B3B7C0}
+.hm-gempty{padding:30px 6px 32px; font-size:12.5px; line-height:1.85; color:#8E939C; text-align:center}
+.hm-gempty .link{cursor:pointer; color:#3A3D45; text-decoration:underline; text-decoration-color:#D6D9E1; text-underline-offset:2px}
+
 /* 最近更新 */
 .hm-recent{padding-bottom:8px}
 .hm-row{

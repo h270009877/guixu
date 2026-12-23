@@ -180,41 +180,79 @@ function v5SmoothPath(pts) {
   }
   return d;
 }
-function v5TrendSvg() {
-  const V = V5.TREND, W = 760, H = 214, L = 10, R = 10, T = 34, B = 28;
-  const max = 54, n = V.length;
-  const pts = V.map((v, i) => [L + i * (W - L - R) / (n - 1), T + (1 - v / max) * (H - T - B)]);
-  const line = v5SmoothPath(pts);
-  const area = line + ' L ' + pts[n - 1][0].toFixed(1) + ' ' + (H - B) + ' L ' + pts[0][0].toFixed(1) + ' ' + (H - B) + ' Z';
-  const pk = 26; // 视觉峰值点（次高点，气泡不贴边）
-  const px = pts[pk][0], py = pts[pk][1];
-  const today = new Date(); const days = [];
-  for (let i = 0; i < 6; i++) {
-    const d = new Date(today.getTime() - (30 - 5 - i * 5) * 86400000);
-    days.push({ x: L + (5 + i * 5) * (W - L - R) / 29, t: (d.getMonth() + 1) + '/' + d.getDate() });
+/* 工作台 · 关键词图谱（标签共现网络；点节点直达该标签的图谱） */
+function v5GraphCard() {
+  const act = activeItems();
+  const tc = {};
+  act.forEach(i => (i.tags || []).forEach(t => { const k = String(t).trim(); if (k) tc[k] = (tc[k] || 0) + 1; }));
+  const all = Object.keys(tc).sort((a, b) => tc[b] - tc[a] || a.localeCompare(b, 'zh'));
+  if (!all.length) {
+    return `<div class="hm-card hm-graph-card">
+      <div class="hm-card-head"><span class="hm-h">关键词图谱</span><button class="pill" data-action="v5-graph-go">打开图谱 ↗</button></div>
+      <div class="hm-gempty">还没有标签。在「全部知识」里给条目打上标签后，这里会显示关键词之间的关联网络。<br><span class="link" data-action="v5-graph-go">打开关键词图谱 →</span></div>
+    </div>`;
   }
-  const dk = new Date(today.getTime() - (29 - pk) * 86400000);
-  const kl = (dk.getMonth() + 1) + '/' + dk.getDate();
-  const tipLeft = (px / W * 100).toFixed(2), tipTop = (py / H * 100).toFixed(2);
-  const tipShift = (px / W) > 0.62 ? 'transform:translate(-100%,-100%);margin-left:14px' : '';
-  return `
-  <div class="hm-chart" data-tip-l="${tipLeft}" data-tip-t="${tipTop}">
-    <svg viewBox="0 0 ${W} ${H}" style="font-family:inherit">
-      <defs>
-        <linearGradient id="v5area" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#141518" stop-opacity=".20"/>
-          <stop offset=".55" stop-color="#141518" stop-opacity=".07"/>
-          <stop offset="1" stop-color="#141518" stop-opacity="0"/>
-        </linearGradient>
-      </defs>
-      <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="#EDEFF4" stroke-width="1"/>
-      <path d="${area}" fill="url(#v5area)"/>
-      <path d="${line}" fill="none" stroke="#141518" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-      <line x1="${px.toFixed(1)}" y1="${(py + 6).toFixed(1)}" x2="${px.toFixed(1)}" y2="${H - B}" stroke="#141518" stroke-opacity=".42" stroke-width="1.2" stroke-dasharray="3 4"/>
-      <circle cx="${px.toFixed(1)}" cy="${(py + 6).toFixed(1)}" r="5" fill="#fff" stroke="#141518" stroke-width="3"/>
-      ${days.map(d => `<text x="${d.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#9CA0AA">${d.t}</text>`).join('')}
-    </svg>
-    <div class="hm-tip" style="left:${tipLeft}%;top:${tipTop}%;${tipShift}">${kl} · 新增 ${V[pk]} 条<small>峰值 · 最近 30 天</small></div>
+  const top = all.slice(0, 9);
+  const inTop = {}; top.forEach(t => { inTop[t] = 1; });
+  /* 共现：同一篇条目里同时出现的标签对 */
+  const co = {};
+  act.forEach(i => {
+    const ts = Array.from(new Set((i.tags || []).map(t => String(t).trim()).filter(t => t && inTop[t])));
+    for (let x = 0; x < ts.length; x++) for (let y = x + 1; y < ts.length; y++) {
+      const k = ts[x] < ts[y] ? ts[x] + '|' + ts[y] : ts[y] + '|' + ts[x];
+      co[k] = (co[k] || 0) + 1;
+    }
+  });
+  const deg = {}; top.forEach(t => { deg[t] = 0; });
+  Object.keys(co).forEach(k => { const q = k.split('|'); deg[q[0]] += co[k]; deg[q[1]] += co[k]; });
+  const centerName = top.slice().sort((a, b) => deg[b] - deg[a] || tc[b] - tc[a])[0];
+  const ordered = [centerName].concat(top.filter(t => t !== centerName));
+  const W = 760, H = 244, cx = W / 2, cy = 104, rx = 260, ry = 80;
+  const maxN = tc[top[0]] || 1;
+  const nodes = ordered.map((t, i) => {
+    if (i === 0) return { name: t, n: tc[t], x: cx, y: cy, center: true, r: 0 };
+    const m = ordered.length - 1;
+    const ang = -Math.PI / 2 + (i - 1) * (2 * Math.PI / m);
+    return { name: t, n: tc[t], x: cx + rx * Math.cos(ang), y: cy + ry * Math.sin(ang), center: false, r: 7 + 8 * (tc[t] / maxN) };
+  });
+  const pos = {}; nodes.forEach(n => { pos[n.name] = n; });
+  const pairs = Object.keys(co).sort((a, b) => co[b] - co[a]);
+  let edges = '';
+  pairs.forEach(k => {
+    const q = k.split('|'), a = pos[q[0]], b = pos[q[1]]; if (!a || !b) return;
+    const isC = a.center || b.center;
+    const w = isC ? 1.3 + Math.min(2.4, co[k] * 0.8) : 1 + Math.min(1.6, co[k] * 0.5);
+    edges += '<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) + '" stroke="' + (isC ? 'rgba(20,21,24,.26)' : 'rgba(20,21,24,.11)') + '" stroke-width="' + w.toFixed(1) + '" stroke-linecap="round"/>';
+  });
+  const hot = ordered.slice(1).sort((a, b) => tc[b] - tc[a])[0];
+  let svgNodes = '';
+  nodes.forEach(nd => {
+    const nm = esc(nd.name);
+    if (nd.center) {
+      const w = Math.max(70, nd.name.length * 14 + 36);
+      svgNodes += '<g class="hm-gnode is-center" data-action="v5-graph-go" data-tag="' + nm + '"><title>#' + nm + ' · ' + nd.n + ' 篇条目 · 点击打开图谱</title>'
+        + '<rect x="' + (cx - w / 2).toFixed(1) + '" y="' + (cy - 19).toFixed(1) + '" width="' + w + '" height="38" rx="19" fill="url(#v5gg)"/>'
+        + '<text x="' + cx + '" y="' + (cy + 4.5).toFixed(1) + '" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">#' + nm + '</text></g>';
+      return;
+    }
+    const isHot = nd.name === hot;
+    let lx = nd.x, ly = nd.y + 4, anchor = 'middle';
+    if (nd.x > cx + 40) { lx = nd.x + nd.r + 7; anchor = 'start'; }
+    else if (nd.x < cx - 40) { lx = nd.x - nd.r - 7; anchor = 'end'; }
+    else { ly = nd.y < cy ? nd.y - nd.r - 7 : nd.y + nd.r + 16; }
+    svgNodes += '<g class="hm-gnode" data-action="v5-graph-go" data-tag="' + nm + '"><title>#' + nm + ' · ' + nd.n + ' 篇条目 · 点击打开图谱</title>'
+      + '<circle cx="' + nd.x.toFixed(1) + '" cy="' + nd.y.toFixed(1) + '" r="' + nd.r.toFixed(1) + '" fill="' + (isHot ? '#141518' : '#fff') + '" stroke="#141518" stroke-width="1.6"/>'
+      + (isHot ? '<circle cx="' + nd.x.toFixed(1) + '" cy="' + nd.y.toFixed(1) + '" r="' + (nd.r * 0.36).toFixed(1) + '" fill="#fff" pointer-events="none"/>' : '')
+      + '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '" font-size="11.5" font-weight="600" fill="#3A3D45">#' + nm + '</text></g>';
+  });
+  const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="font-family:inherit" role="img" aria-label="关键词图谱：' + esc(ordered.slice(0, 5).map(t => '#' + t).join('、')) + '">'
+    + '<defs><linearGradient id="v5gg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E3BC6A"/><stop offset=".5" stop-color="#C08C46"/><stop offset="1" stop-color="#7A4A22"/></linearGradient></defs>'
+    + edges + svgNodes + '</svg>';
+  const more = all.length > top.length ? ' · 仅展示前 ' + top.length + ' 个' : '';
+  return `<div class="hm-card hm-graph-card">
+    <div class="hm-card-head"><span class="hm-h">关键词图谱</span><button class="pill hm-graph-open" data-action="v5-graph-go" title="打开完整的关键词关系谱">打开图谱 ↗</button></div>
+    <div class="hm-net">${svg}</div>
+    <div class="hm-gfoot"><span>共 ${all.length} 个标签 · ${pairs.length} 组共现${more}</span><span>点节点可直达该标签的图谱</span></div>
   </div>`;
 }
 
@@ -286,10 +324,7 @@ function renderHome() {
         </div>
       </div>
 
-      <div class="hm-card hm-trend">
-        <div class="hm-card-head"><span class="hm-h">近 30 天入库趋势</span><button class="pill" title="演示数据">近 30 天 ▾</button></div>
-        ${v5TrendSvg()}
-      </div>
+      ${v5GraphCard()}
 
       <div class="hm-card hm-recent">
         <div class="hm-card-head"><span class="hm-h">最近更新</span><span class="pill" title="按更新时间倒序">排序 ▾</span></div>
@@ -367,6 +402,17 @@ function v5HomeAiRun() {
   aiBegin(q);
 }
 
+function v5OpenGraph(tag) {
+  if (tag) {
+    const kw = '#' + tag;
+    GRAPH.inited = true;
+    GRAPH.seen = GRAPH.seen || new Set();
+    GRAPH.seen.add(kw.toLowerCase());
+    graphRun(kw, 'all', { raw: kw, silentRun: true });
+  }
+  setView('graph');
+}
+
 function initV5() {
   v5EnsureChrome();
   document.addEventListener('click', function (e) {
@@ -376,6 +422,7 @@ function initV5() {
     else if (a === 'v5-go-review') { e.preventDefault(); e.stopPropagation(); v5GoReview(); }
     else if (a === 'v5-go-wl') { e.preventDefault(); e.stopPropagation(); setView('all'); state.onlyWl = true; renderAll(); }
     else if (a === 'v5-ai-run') { e.preventDefault(); e.stopPropagation(); v5HomeAiRun(); }
+    else if (a === 'v5-graph-go') { e.preventDefault(); e.stopPropagation(); v5OpenGraph(el.dataset.tag || ''); }
   }, true);
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target && e.target.id === 'homeAiInput') { e.preventDefault(); e.stopPropagation(); v5HomeAiRun(); }
