@@ -1,0 +1,193 @@
+{
+  "report_id": "rpt_20261223_151209_X7K2",
+  "session_id": "imp_20261223_151208_A1B2",
+  "ruleset": "kb-rules@1.0.0",
+  "checked_at": "2026-12-23T15:12:09+08:00",
+  "draft": {
+    "draft_id": "draft_20261223_151209_X7K2",
+    "source_kind": "text",
+    "source_label": "粘贴文本 · 净饮机卖点摘录（网页草稿）",
+    "title": "净饮机卖点摘录 - 登录 - 官网",
+    "chars": 612,
+    "category": "未分类",
+    "tags": [
+      "净饮机",
+      "卖点",
+      "卖点",
+      "#净饮机"
+    ]
+  },
+  "summary": {
+    "total": 16,
+    "pass": 4,
+    "warn": 5,
+    "fail": 7,
+    "auto_fixable": 7,
+    "manual": 0
+  },
+  "items": [
+    {
+      "rule_id": "FMT-001",
+      "rule_name": "空白与换行规范",
+      "level": "fail",
+      "location": {
+        "kind": "text",
+        "value": "全文"
+      },
+      "message": "存在行尾多余空格，并出现连续空行",
+      "evidence": "「卖点一：3 秒即热  」行尾含空格；存在 2 处连续空行",
+      "fixable": true,
+      "fix": "去行尾空白、压缩连续空行（由重构器统一执行）"
+    },
+    {
+      "rule_id": "SEC-001",
+      "rule_name": "可执行内容",
+      "level": "fail",
+      "location": {
+        "kind": "line",
+        "value": 5
+      },
+      "message": "正文含带事件属性的 <img> 标签（onerror），可能执行脚本",
+      "evidence": "<img src=\"https://img.example.com/a.jpg\" onerror=\"alert(1)\">",
+      "fixable": true,
+      "fix": "移除该标签与事件属性，保留可见文字"
+    },
+    {
+      "rule_id": "SEC-002",
+      "rule_name": "明文凭据",
+      "level": "fail",
+      "location": {
+        "kind": "line",
+        "value": 12
+      },
+      "message": "发现疑似 API 密钥明文",
+      "evidence": "api_key = sk-***（仅截断显示）",
+      "fixable": true,
+      "fix": "替换为 [已脱敏:凭据]，原值不写入重构产物与日志"
+    },
+    {
+      "rule_id": "SEC-003",
+      "rule_name": "个人信息",
+      "level": "fail",
+      "location": {
+        "kind": "line",
+        "value": 14
+      },
+      "message": "发现手机号，需掩码",
+      "evidence": "138****8000",
+      "fixable": true,
+      "fix": "掩码为 138****8000"
+    },
+    {
+      "rule_id": "LINK-001",
+      "rule_name": "外部附件入库",
+      "level": "fail",
+      "location": {
+        "kind": "line",
+        "value": 6
+      },
+      "message": "正文引用了外部图片，未拷贝入库",
+      "evidence": "![净饮机主图](https://img.example.com/a.jpg)",
+      "fixable": true,
+      "fix": "下载并复制到 assets/9f3a7c21e4b0c8d1.jpg，正文改为相对路径"
+    },
+    {
+      "rule_id": "WEB-001",
+      "rule_name": "网页噪声",
+      "level": "fail",
+      "location": {
+        "kind": "line",
+        "value": 2
+      },
+      "message": "命中网页模板噪声（登录 / 注册 / 分享到）",
+      "evidence": "登录 | 注册 | 分享到：微信 微博",
+      "fixable": true,
+      "fix": "整行删除"
+    },
+    {
+      "rule_id": "META-001",
+      "rule_name": "标题规范",
+      "level": "fail",
+      "location": {
+        "kind": "field",
+        "value": "title"
+      },
+      "message": "标题含站点噪声（- 登录 - 官网）",
+      "evidence": "净饮机卖点摘录 - 登录 - 官网",
+      "fixable": true,
+      "fix": "截掉站点后缀，规范为「净饮机卖点摘录」"
+    },
+    {
+      "rule_id": "AI-001",
+      "rule_name": "分块友好",
+      "level": "warn",
+      "location": {
+        "kind": "line",
+        "value": 9
+      },
+      "message": "单个段落超过 300 字（约 330 字），不利于形成检索块",
+      "evidence": "「核心技术：……（约 330 字）」",
+      "fixable": true,
+      "fix": "在句末标点处拆成 2 段，不改一个字"
+    },
+    {
+      "rule_id": "META-003",
+      "rule_name": "标签规范",
+      "level": "warn",
+      "location": {
+        "kind": "field",
+        "value": "tags"
+      },
+      "message": "标签重复、带 # 前缀",
+      "evidence": "净饮机, 卖点, 卖点, #净饮机",
+      "fixable": true,
+      "fix": "规范为 净饮机, 卖点"
+    },
+    {
+      "rule_id": "STRUCT-001",
+      "rule_name": "标题层级",
+      "level": "warn",
+      "location": {
+        "kind": "line",
+        "value": 4
+      },
+      "message": "出现一级标题 #，正文应从二级标题开始",
+      "evidence": "# 核心卖点",
+      "fixable": true,
+      "fix": "降为 ## 核心卖点"
+    },
+    {
+      "rule_id": "META-002",
+      "rule_name": "分类合法",
+      "level": "warn",
+      "location": {
+        "kind": "field",
+        "value": "category"
+      },
+      "message": "尚未选择分类，将留在收件箱等待整理",
+      "evidence": "category = 未分类",
+      "fixable": false,
+      "fix": null
+    },
+    {
+      "rule_id": "AI-002",
+      "rule_name": "摘要要点",
+      "level": "warn",
+      "location": {
+        "kind": "field",
+        "value": "summary"
+      },
+      "message": "尚未生成摘要要点",
+      "evidence": "summary 为空",
+      "fixable": true,
+      "fix": "由本地摘要器生成 2–4 条要点，存入 summary 字段"
+    }
+  ],
+  "passed_rule_ids": [
+    "TYPE-001",
+    "SEC-004",
+    "CONT-001",
+    "DUP-001"
+  ],
+  "decision": "needs_refactor"
+}

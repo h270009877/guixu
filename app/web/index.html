@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>归墟 · 本地知识库</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">归</span>
+    <span class="brand-name">归墟</span>
+    <span class="brand-ver">v0.1.0</span>
+  </div>
+  <div class="lib-switch">
+    <label class="sr-only" for="libSelect">当前知识库</label>
+    <select id="libSelect" title="切换知识库"></select>
+    <span id="libBadge" class="badge"></span>
+  </div>
+  <form class="search" id="searchForm" autocomplete="off">
+    <label class="sr-only" for="qInput">搜索</label>
+    <input id="qInput" type="search" placeholder="搜索标题、正文、标签…">
+    <button class="btn primary" type="submit">搜索</button>
+  </form>
+  <div class="top-actions">
+    <button class="btn ghost" id="btnLogs" type="button">日志</button>
+    <button class="btn ghost" id="btnSettings" type="button">设置</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="list-pane">
+    <div class="list-head">
+      <div><span id="listTitle">全部条目</span><span id="listCount" class="muted"></span></div>
+      <button class="btn primary small" id="btnNew" type="button">＋ 新建</button>
+    </div>
+    <div id="list" class="list" role="list"></div>
+  </aside>
+  <section class="detail-pane" id="detail">
+    <div class="empty">从左侧选择一条知识，或用顶栏搜索</div>
+  </section>
+</main>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>
