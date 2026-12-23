@@ -614,7 +614,6 @@ body{color:var(--ink);font-size:13.5px}
 
 /* ① 金底白图标：空状态 / 条目类型 / 导入图标 / 备份图标 / 图谱空态 / 外链目标 / 服务商徽标 */
 .empty .em-ic,
-.ai-empty .em-ic,
 .dz-ic,
 .bk-ic,
 .graph-empty .ge-ic,
@@ -626,6 +625,22 @@ body{color:var(--ink);font-size:13.5px}
   box-shadow:var(--v5-gold-sh);
 }
 .type-ic .ic, .lk-ic .ic, .em-ic .ic, .dz-ic .ic, .bk-ic .ic, .ge-ic .ic{color:#fff !important}
+
+/* ① 智能分析空状态 / 引导页大图标：默认灰白渐变 + 深灰标；仅测试连接成功（.app.ai-linked）后 → 金色渐变 + 白标 */
+.ai-empty .em-ic{
+  background:linear-gradient(135deg,#FFFFFF 0%,#F1F2F6 48%,#E2E5EB 100%) !important;
+  color:#6B7078 !important;
+  border:1px solid #E3E6EE !important;
+  box-shadow:0 1px 2px rgba(22,28,52,.05) !important;
+}
+.ai-empty .em-ic .ic{color:#6B7078 !important}
+.app.ai-linked .ai-empty .em-ic{
+  background:var(--v5-gold-grad) !important;
+  color:#fff !important;
+  border-color:transparent !important;
+  box-shadow:var(--v5-gold-sh) !important;
+}
+.app.ai-linked .ai-empty .em-ic .ic{color:#fff !important}
 /* 服务商徽标 / 头像 / 测试连接按钮：默认灰白渐变，仅在测试连接成功（.app.ai-linked）后转金色（见上方 .v5ai-* 规则） */
 
 /* ② 未接入大模型：侧栏提示点去色（灰白，不彩色） */
