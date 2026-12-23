@@ -2,7 +2,7 @@
    v5.0 · 新皮肤逻辑层（覆盖渲染入口 + 新增「工作台」）
    不修改 v4 的任何业务模块，只在其上重新挂渲染与视图。
    ═══════════════════════════════════════════════════════════════ */
-const V5 = { chrome: false, pendingLink: null, linkRun: null, TREND: [9, 12, 11, 14, 13, 17, 15, 12, 10, 13, 16, 21, 18, 15, 19, 24, 22, 18, 21, 27, 33, 30, 26, 22, 25, 31, 38, 35, 32, 39, 44] };
+const V5 = { chrome: false, pendingLink: null, linkRun: null, note: null, noteIdx: 0, noteTab: 'single', TREND: [9, 12, 11, 14, 13, 17, 15, 12, 10, 13, 16, 21, 18, 15, 19, 24, 22, 18, 21, 27, 33, 30, 26, 22, 25, 31, 38, 35, 32, 39, 44] };
 
 function v5Greeting() {
   const h = new Date().getHours();
@@ -57,11 +57,12 @@ function syncTop() {
   else if (v === 'ai') { title = '智能分析'; sub = isSensitive() ? '当前为敏感库 · 已禁用外部引擎' : v5AiProvName() + ' · 仅白名单内的资料可出网'; }
   else if (v === 'log') { title = '操作日志'; sub = '文件日志 + 软件日志 · 哈希链校验'; }
   else if (v === 'spec') { title = '数据格式规范'; sub = '条目 / 总结页 / 白名单 字段说明'; }
+  else if (v === 'note') { title = '图文知识笔记'; sub = V5.note ? '《' + clamp(V5.note.title, 22) + '》· ' + V5.note.pages.length + ' 页 · ' + V5.note.source.site + ' · 可导出 PDF / HTML' : '在顶栏输入「链接 + 生成知识笔记」'; }
   t.textContent = title; s.textContent = sub;
   if (v === 'home') {
     const gi = $('#gsearch');
-    const ui = v5UrlInfo(gi ? gi.value : '');
-    if (ui) s.textContent = '已识别链接 · ' + ui.host + ' · 回车即抓取入库';
+    const ui = v5LinkInput(gi ? gi.value : '');
+    if (ui) s.textContent = '已识别链接 · ' + ui.host + (ui.mode === 'note' ? ' · 回车生成图文笔记（' + (/xiaohongshu|xhslink/i.test(ui.host) ? 16 : 12) + ' 页）' : ' · 回车抓取入库 · 加指令可生成笔记');
   }
   v5SyncLinkUI();
 }
@@ -88,6 +89,8 @@ function v5EnsureChrome() {
     }
     /* 外链抓取 / 出站确认弹窗骨架 */
     v5EnsureLinkModals();
+    /* 图文知识笔记：样式注入 + 视图容器 + 缩放预览层 */
+    if (typeof v5NoteInit === 'function') v5NoteInit();
   }
   if (!$('.v5-nhead') && sb) {
     const head = document.createElement('div'); head.className = 'v5-nhead';
@@ -112,7 +115,7 @@ function renderSidebar() {
   const inboxN = active.filter(i => i.category === '未分类').length;
   const sens = isSensitive();
   const searching = !!state.search.trim();
-  const navOn = (view) => v === view && !searching && !state.onlyWl && !(view === 'all' && (state.category || state.tag));
+  const navOn = (view) => (v === view || (v === 'note' && view === 'home')) && !searching && !state.onlyWl && !(view === 'all' && (state.category || state.tag));
   const b = (view, icon, title, dot) => `<button class="v5n-item ${navOn(view) ? 'on' : ''}" data-view="${view}" data-action="${view === 'ai' ? 'ai-open' : 'nav'}" title="${title}" aria-label="${title}"><svg class="ic"><use href="#${icon}"/></svg>${dot ? '<i class="v5n-dot"></i>' : ''}</button>`;
   nav.innerHTML =
     b('home', 'i-grid', '工作台') +
@@ -153,6 +156,7 @@ function setView(view) {
   ws.classList.toggle('log-mode', view === 'log');
   ws.classList.toggle('graph-mode', view === 'graph');
   ws.classList.toggle('home-mode', view === 'home');
+  ws.classList.toggle('note-mode', view === 'note');
   ws.classList.remove('ai-mode');
   const aw = $('#aiWrap'); if (aw) aw.hidden = true;
   if (view === 'graph') {
@@ -179,6 +183,7 @@ function renderAll() {
     __ws.classList.toggle('ai-mode', state.view === 'ai');
     __ws.classList.toggle('log-mode', state.view === 'log');
     __ws.classList.toggle('graph-mode', state.view === 'graph');
+    __ws.classList.toggle('note-mode', state.view === 'note');
     __ws.classList.toggle('single', state.view === 'spec');
   }
   if (state.view === 'home' && (state.search || '').trim()) {
@@ -190,6 +195,7 @@ function renderAll() {
   if (state.view === 'log') { renderLogs(); syncTop(); return; }
   if (state.view === 'graph') { renderGraphView(); syncTop(); return; }
   if (state.view === 'ai') { renderAi(); syncTop(); return; }
+  if (state.view === 'note') { v5NoteRender(); syncTop(); return; }
   renderList(); v5ListChips(); renderDetail(); syncTop();
 }
 
@@ -396,7 +402,8 @@ function renderHome() {
         <button class="btn-black hm-ai-go" data-action="v5-ai-run"><svg class="ic"><use href="#i-sparkle"/></svg>开始分析</button>
         ${aiReady
       ? `<div class="hm-ai-note">${esc(v5AiProvName())} 已连接 · 仅白名单可出网</div>`
-      : `<div class="hm-ai-note link" data-action="settings" title="打开设置 → AI 大模型接入">${esc(v5AiProvName())} 未连接 · 点击去设置 / 连接测试</div>`}`}
+      : `<div class="hm-ai-note link" data-action="settings" title="打开设置 → AI 大模型接入">${esc(v5AiProvName())} 未连接 · 点击去设置 / 连接测试</div>`}
+        ${V5.note ? `<button class="hm-note-link" type="button" data-v5act="note-reopen"><svg class="ic"><use href="#i-note"/></svg><span>最近生成：图文知识笔记《${esc(clamp(V5.note.title, 16))}》· ${V5.note.pages.length} 页</span></button>` : ''}`}
       </div>
 
       <div class="hm-card hm-types">
@@ -420,7 +427,7 @@ function v5GoReview() {
 function v5HomeAiRun() {
   const inp = $('#homeAiInput'); const q = ((inp && inp.value) || '').trim();
   if (!q) { toast('先输入你想问的问题，或点下面的建议问题'); if (inp) inp.focus(); return; }
-  const li = v5UrlInfo(q);
+  const li = v5LinkInput(q);
   if (li) { v5LinkStart(li); return; }
   const gs = $('#gsearch'); if (gs) gs.value = q;
   const gc = $('#gclear'); if (gc) gc.hidden = false;
@@ -452,12 +459,13 @@ function initV5() {
       const act = va.dataset.v5act;
       if (act === 'link-gate-ok') { e.preventDefault(); e.stopPropagation(); v5LinkGateOk(); }
       else if (act.indexOf('ai-') === 0) { e.preventDefault(); e.stopPropagation(); v5AiAct(act, va); }
+      else if (act.indexOf('note-') === 0) { e.preventDefault(); e.stopPropagation(); v5NoteAct(act, va); }
       return;
     }
     /* 顶栏「智能分析」按钮：输入框里是链接时改为「抓取入库」 */
     const aiBtn = t && t.closest ? t.closest('#btnAi') : null;
     if (aiBtn && state.view !== 'ai') {
-      const info = v5UrlInfo(($('#gsearch') || {}).value || '');
+      const info = v5LinkInput(($('#gsearch') || {}).value || '');
       if (info) { e.preventDefault(); e.stopPropagation(); v5LinkStart(info); return; }
     }
     const el = t && t.closest ? t.closest('[data-action]') : null; if (!el) return;
@@ -472,7 +480,7 @@ function initV5() {
   document.addEventListener('input', function (e) {
     const t = e.target;
     if (!t || t.id !== 'gsearch' || state.view === 'ai') return;
-    if (v5UrlInfo(t.value)) {
+    if (v5LinkInput(t.value)) {
       e.stopImmediatePropagation();
       if (state.search) { state.search = ''; renderAll(); }
       else { const gc = $('#gclear'); if (gc) gc.hidden = false; updateChip(); syncTop(); }
@@ -483,7 +491,7 @@ function initV5() {
   }, true);
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || e.isComposing || !e.target || e.target.id !== 'gsearch' || state.view === 'ai') return;
-    const info = v5UrlInfo(e.target.value);
+    const info = v5LinkInput(e.target.value);
     if (!info) return;
     e.preventDefault(); e.stopImmediatePropagation();
     v5LinkStart(info);
@@ -491,6 +499,16 @@ function initV5() {
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target && e.target.id === 'homeAiInput') { e.preventDefault(); e.stopPropagation(); v5HomeAiRun(); }
   }, true);
+  document.addEventListener('keydown', function (e) {
+    if (state.modal) return;
+    const lb = $('#noteLight');
+    if (lb && !lb.hidden) { if (e.key === 'Escape') { lb.hidden = true; e.preventDefault(); } return; }
+    if (state.view !== 'note' || !V5.note) return;
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); v5NoteAct('note-prev', null); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); v5NoteAct('note-next', null); }
+  });
   /* 设置 · AI 接入：接口地址输入时实时更新「实际请求」预览与所选服务商 */
   document.addEventListener('input', function (e) {
     const t = e.target;
@@ -517,11 +535,12 @@ const V5_ALL_MODALS = ['import', 'context', 'settings', 'tags', 'compliance', 'b
 const V5_SITES = [
   { id: 'wechat', re: /(^|\.)mp\.weixin\.qq\.com$/i, kind: '图文文章', site: '微信公众号', tag: '公众号', fallback: '把知识管成第二大脑：一套能长期坚持的本地知识库方法' },
   { id: 'zhihu', re: /(^|\.)zhihu\.com$/i, kind: '图文文章', site: '知乎专栏', tag: '知乎', fallback: '为什么建议你建一个本地知识库：从收藏到复用的完整思路' },
+  { id: 'xhs', re: /(^|\.)(xiaohongshu\.com|xhslink\.com)$/i, kind: '图文笔记', site: '小红书', tag: '小红书', fallback: '从参考到首稿：6 张产品海报的视觉拆解' },
   { id: 'video', re: /(^|\.)(bilibili\.com|bilibili\.tv|youtube\.com|youtu\.be|v\.qq\.com|iqiyi\.com|douyin\.com)$/i, kind: '视频页', site: '视频平台', tag: '视频', fallback: '视频笔记：搭建个人知识库的 5 个关键步骤' },
   { id: 'code', re: /(^|\.)(github\.com|gitee\.com|gitlab\.com)$/i, kind: '代码仓库', site: '代码托管', tag: '开源', fallback: '开源项目 README 与快速上手' },
   { id: 'docs', re: /(^|\.)(docs\.qq\.com|feishu\.cn|yuque\.com|notion\.so|wikipedia\.org)$/i, kind: '在线文档', site: '在线文档', tag: '文档', fallback: '在线文档：要点摘录与结构整理' }
 ];
-const V5_LINK_PH = '搜索标题、正文或标签…  粘贴链接可生成知识库条目';
+const V5_LINK_PH = '搜索标题、正文或标签…  粘贴链接，或「链接 + 生成知识笔记」';
 
 function v5PrivateHost(h) {
   h = String(h || '').toLowerCase();
@@ -550,6 +569,27 @@ function v5UrlInfo(raw) {
   if (!isDomain && !isIp) return null;
   if (isIp && h.split('.').some(x => +x > 255)) return null;
   return { raw: s, url: u.href, host: h.replace(/^www\./, ''), fullHost: h, path: u.pathname || '/', isPrivate: v5PrivateHost(h) };
+}
+
+/* ── 链接 + 指令：整段是链接，或「http(s) 链接 + 一句指令」 ── */
+const V5_NOTE_INTENT_RE = /知识笔记|笔记|图文|详细说明|拆解|海报|长图|版式|图文并茂/i;
+function v5NoteIntent(text) { return V5_NOTE_INTENT_RE.test(String(text || '')); }
+function v5LinkInput(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s.length > 2400) return null;
+  const whole = v5UrlInfo(s);
+  if (whole) { whole.instruction = ''; whole.mode = 'entry'; return whole; }
+  /* 只有「显式 http(s):// 链接 + 空白 + 指令」才拆成链接与指令（裸域名 + 文字仍按搜索处理） */
+  const m = s.match(/^(https?:\/\/\S+)\s+([\s\S]{1,400})$/i);
+  if (!m) return null;
+  const info = v5UrlInfo(m[1]);
+  if (!info) return null;
+  const ins = m[2].trim();
+  if (!ins) return null;
+  info.raw = s;
+  info.instruction = ins;
+  info.mode = v5NoteIntent(ins) ? 'note' : 'entry';
+  return info;
 }
 
 /* 站点 / 页面类型 / 标题 / 标签 推断（示例解析器） */
@@ -644,17 +684,21 @@ function v5SyncLinkUI() {
   const box = $('#gsearchBox'), inp = $('#gsearch'), btn = $('#btnAi'), tx = btn && btn.querySelector('.ai-btn-tx');
   if (!box || !inp || !btn) return;
   const inAi = state.view === 'ai';
-  const info = inAi ? null : v5UrlInfo(inp.value);
+  const info = inAi ? null : v5LinkInput(inp.value);
   const sens = isSensitive();
+  const note = !!(info && info.mode === 'note');
   box.classList.toggle('link-mode', !!info);
   box.classList.toggle('link-sens', !!info && sens);
+  box.classList.toggle('link-note', !!info && note && !sens);
   /* 搜索图标 ↔ 链接图标（不额外占输入框宽度） */
   const first = box.firstElementChild;
   const useEl = first && first.tagName && first.tagName.toLowerCase() === 'svg' ? first.querySelector('use') : null;
   if (useEl) useEl.setAttribute('href', info ? '#i-link' : '#i-search');
   if (info) {
-    if (tx) tx.textContent = sens ? '禁止抓取' : '抓取入库';
-    btn.title = sens ? '敏感库禁止出网抓取：点击查看库策略' : '识别为链接：抓取分析页面内容，按 16 项合规规则生成知识库条目';
+    if (tx) tx.textContent = sens ? '禁止抓取' : (note ? '生成笔记' : '抓取入库');
+    btn.title = sens ? '敏感库禁止出网抓取：点击查看库策略'
+      : (note ? '已识别为「链接 + 指令」：抓取后生成多页图文知识笔记（PDF / 可交互 HTML / 版式总览 / 封面预览）'
+        : '识别为链接：抓取分析页面内容，按 16 项合规规则生成知识库条目；加一句「生成知识笔记」可产出图文笔记');
   } else if (!inAi) {
     if (tx && tx.textContent !== '智能分析') tx.textContent = '智能分析';
     if (inp.placeholder !== V5_LINK_PH) inp.placeholder = V5_LINK_PH;
@@ -668,7 +712,7 @@ function v5EnsureLinkModals() {
     const g = document.createElement('div');
     g.className = 'modal sm'; g.id = 'modal-linkgate'; g.hidden = true;
     g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true');
-    g.innerHTML = '<div class="modal-head"><div><div class="modal-title">抓取链接并生成知识库条目</div><div class="modal-sub" id="lgSub">出站网络请求当前为关闭状态 · 需要你确认后才访问外部页面</div></div><button class="icon-btn" data-close title="关闭"><svg class="ic"><use href="#i-close"/></svg></button></div>'
+    g.innerHTML = '<div class="modal-head"><div><div class="modal-title" id="lgTitle">抓取链接并生成知识库条目</div><div class="modal-sub" id="lgSub">出站网络请求当前为关闭状态 · 需要你确认后才访问外部页面</div></div><button class="icon-btn" data-close title="关闭"><svg class="ic"><use href="#i-close"/></svg></button></div>'
       + '<div class="modal-body" id="lgBody"></div>'
       + '<div class="modal-foot"><span class="hint">抓取与入库全程记入软件日志</span><div class="acts"><button class="btn btn-ghost" data-close>取消</button><button class="btn btn-primary" data-v5act="link-gate-ok">开启出站并抓取</button></div></div>';
     bd.appendChild(g);
@@ -677,7 +721,7 @@ function v5EnsureLinkModals() {
     const m = document.createElement('div');
     m.className = 'modal sm'; m.id = 'modal-linkrun'; m.hidden = true;
     m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
-    m.innerHTML = '<div class="modal-head"><div><div class="modal-title">正在分析链接内容</div><div class="modal-sub">抓取 → 抽取正文 → 生成条目草案 → 合规检查（16 项）</div></div><button class="icon-btn" data-close title="取消"><svg class="ic"><use href="#i-close"/></svg></button></div>'
+    m.innerHTML = '<div class="modal-head"><div><div class="modal-title" id="lkTitle">正在分析链接内容</div><div class="modal-sub" id="lkSub">抓取 → 抽取正文 → 生成条目草案 → 合规检查（16 项）</div></div><button class="icon-btn" data-close title="取消"><svg class="ic"><use href="#i-close"/></svg></button></div>'
       + '<div class="modal-body"><div id="lkTarget"></div><div class="lk-prog"><i id="lkBar"></i></div><ol class="lk-steps" id="lkSteps"></ol><div class="lk-note" id="lkNote"></div></div>'
       + '<div class="modal-foot"><span class="hint" id="lkHint">原型演示不发起真实网络请求，内容为内置示例解析结果</span><div class="acts"><button class="btn btn-ghost" data-close>取消</button></div></div>';
     bd.appendChild(m);
@@ -716,14 +760,21 @@ function v5ShowLinkGate(info) {
   v5EnsureLinkModals();
   V5.pendingLink = info;
   const body = $('#lgBody'); if (!body) return;
-  body.innerHTML = '<div class="lk-target"><span class="lk-ic"><svg class="ic"><use href="#i-link"/></svg></span><div class="lk-tx"><b>' + esc(info.host) + '</b><span>' + esc(info.url) + '</span></div></div>'
+  const isNote = info.mode === 'note';
+  const gt = $('#lgTitle'); if (gt) gt.textContent = isNote ? '抓取链接并生成图文知识笔记' : '抓取链接并生成知识库条目';
+  body.innerHTML = '<div class="lk-target"><span class="lk-ic"><svg class="ic"><use href="#i-link"/></svg></span><div class="lk-tx"><b>' + esc(info.host) + '</b><span>' + esc(info.instruction || info.url) + '</span></div></div>'
+    + (isNote ? '<div class="lk-rules"><li style="list-style:none"><div><b>将生成：图文知识笔记（多页）</b><span>包含封面、核心分析、逐页拆解与方法清单，并附 4 个交付文件：PDF、可交互 HTML、版式总览、封面预览。</span></div></li></div>' : '')
     + '<ul class="lk-rules">'
     + '<li><div><b>只访问这一个页面</b><span>不递归抓取站内其他链接、不登录、不绕过付费墙，遵守 robots.txt。</span></div></li>'
     + '<li><div><b>不发送库内内容</b><span>只读取公开页面正文，你的资料不会随请求上传。</span></div></li>'
-    + '<li><div><b>入库前先过合规</b><span>抓取后自动去噪并生成条目草案，经 16 项合规检查、重构预览与你的确认后才写入知识库。</span></div></li>'
+    + (isNote
+      ? '<li><div><b>生成前先抓取与拆解</b><span>抓取后抽取正文与配图、逐页拆解版式并生成图文笔记；之后可随时把摘要送入 16 项合规检查再存入知识库。</span></div></li>'
+      : '<li><div><b>入库前先过合规</b><span>抓取后自动去噪并生成条目草案，经 16 项合规检查、重构预览与你的确认后才写入知识库。</span></div></li>')
     + '</ul>'
     + '<div class="lk-warn"><svg class="ic"><use href="#i-shield"/></svg><span>「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后外部引擎（' + esc(v5AiProvName()) + ' 智能分析 / 总结页外部引擎 / 网页抓取）可出站；敏感库始终禁止出站。</span></div>';
-  const sub = $('#lgSub'); if (sub) sub.textContent = '出站网络请求当前为关闭状态 · 需要你确认后才访问外部页面';
+  const sub = $('#lgSub'); if (sub) sub.textContent = isNote
+    ? '出站网络请求当前为关闭状态 · 确认后才访问外部页面并生成图文知识笔记'
+    : '出站网络请求当前为关闭状态 · 需要你确认后才访问外部页面';
   v5ShowModal('linkgate');
 }
 function v5LinkGateOk() {
@@ -743,14 +794,16 @@ function v5LinkGateOk() {
 /* ── 抓取分析（原型：步骤动画 + 示例解析；真实版本走 web_fetch / web_extract） ── */
 function v5RunPaint(run) {
   const list = $('#lkSteps'); if (!list) return;
+  const words = run.words || ['检查中', '抓取中', '解析中', '生成中'];
   list.querySelectorAll('.lk-step').forEach((li, j) => {
     li.className = 'lk-step' + (j < run.i ? ' done' : j === run.i ? ' active' : '');
     const st = li.querySelector('.lk-st'); if (!st) return;
     if (j < run.i) st.innerHTML = '<svg class="ic"><use href="#i-check"/></svg>完成';
-    else if (j === run.i) st.innerHTML = '<i class="lk-spin"></i>' + (j === 0 ? '检查中' : j === 1 ? '抓取中' : j === 2 ? '解析中' : '生成中');
+    else if (j === run.i) st.innerHTML = '<i class="lk-spin"></i>' + (words[j] || '处理中');
     else st.textContent = '等待';
   });
-  const bar = $('#lkBar'); if (bar) bar.style.width = (4 + run.i * 24) + '%';
+  const total = run.total || 4;
+  const bar = $('#lkBar'); if (bar) bar.style.width = Math.round(4 + run.i * (96 / total)) + '%';
 }
 function v5RunAbort(run) {
   if (!run || !run.alive) return;
@@ -767,22 +820,46 @@ function v5LinkFetch(info) {
   const kb = (42 + (parseInt(h.slice(0, 3), 16) % 90) + (parseInt(h.slice(3, 5), 16) % 10) / 10).toFixed(1);
   const ms = 280 + (parseInt(h.slice(5, 9), 16) % 460);
   const chars = plainChars(draft.body);
-  const steps = [
-    { t: '归一化链接与策略检查', d: '协议 https · robots 允许 · 非内网地址 · 无重复记录' },
-    { t: '抓取页面（单页 · 静态优先）', d: '200 OK · 静态 · ' + kb + ' KB · ' + ms + ' ms' },
-    { t: '识别页面类型并抽取正文', d: meta.kind + ' · 主内容区 1 个 · 去噪 3 行 · 正文 ' + chars + ' 字' },
-    { t: '生成知识库条目草案', d: '标题「' + clamp(meta.title, 20) + '」· 标签 #' + meta.tags.join(' #') + ' · 分类 阅读剪藏' }
-  ];
-  $('#lkTarget').innerHTML = '<span class="lk-ic"><svg class="ic"><use href="#i-link"/></svg></span><div class="lk-tx"><b>' + esc(meta.site) + ' · ' + esc(info.host) + '</b><span>' + esc(info.url) + '</span></div>';
+  const isNote = info.mode === 'note';
+  const note = isNote ? v5NoteSpec(info, meta, info.instruction || '') : null;
+  let steps, words, durations;
+  if (isNote) {
+    steps = [
+      { t: '归一化链接与策略检查', d: '协议 https · robots 允许 · 非内网地址 · 单页抓取' },
+      { t: '抓取页面与配图（单页 · 静态优先）', d: '200 OK · 静态 · ' + kb + ' KB · ' + ms + ' ms · 图片 ' + note.imageCount + ' 张' },
+      { t: '识别页面类型并抽取正文与评论', d: meta.kind + ' · 正文 ' + chars + ' 字 · 评论 ' + note.commentCount + ' 条' },
+      { t: '逐页拆解并生成插图', d: '共 ' + note.pages.length + ' 页 · 版式 / 构图 / 光影 / 配色 / 文字层级 / 复用方法' },
+      { t: '生成图文知识笔记与交付文件', d: 'PDF · 可交互 HTML · ' + note.pages.length + ' 页版式总览 · 封面预览' }
+    ];
+    words = ['检查中', '抓取中', '抽取中', '拆解中', '生成中'];
+    durations = [420, 540, 470, 640, 540];
+  } else {
+    steps = [
+      { t: '归一化链接与策略检查', d: '协议 https · robots 允许 · 非内网地址 · 无重复记录' },
+      { t: '抓取页面（单页 · 静态优先）', d: '200 OK · 静态 · ' + kb + ' KB · ' + ms + ' ms' },
+      { t: '识别页面类型并抽取正文', d: meta.kind + ' · 主内容区 1 个 · 去噪 3 行 · 正文 ' + chars + ' 字' },
+      { t: '生成知识库条目草案', d: '标题「' + clamp(meta.title, 20) + '」· 标签 #' + meta.tags.join(' #') + ' · 分类 阅读剪藏' }
+    ];
+    words = ['检查中', '抓取中', '解析中', '生成中'];
+    durations = [420, 520, 460, 380];
+  }
+  const lkTitle = $('#lkTitle'); if (lkTitle) lkTitle.textContent = isNote ? '正在生成图文知识笔记' : '正在分析链接内容';
+  const lkSub = $('#lkSub'); if (lkSub) lkSub.textContent = isNote
+    ? '抓取 → 抽取正文与配图 → 逐页拆解 → 生成 ' + note.pages.length + ' 页图文笔记与交付文件'
+    : '抓取 → 抽取正文 → 生成条目草案 → 合规检查（16 项）';
+  $('#lkTarget').innerHTML = '<span class="lk-ic"><svg class="ic"><use href="#i-link"/></svg></span><div class="lk-tx"><b>' + esc(meta.site) + ' · ' + esc(info.host) + '</b><span>' + esc(info.instruction || info.url) + '</span></div>';
   $('#lkSteps').innerHTML = steps.map((s, i) => '<li class="lk-step"><span class="lk-no">' + (i + 1) + '</span><div class="lk-stx"><b>' + esc(s.t) + '</b><span>' + esc(s.d) + '</span></div><em class="lk-st">等待</em></li>').join('');
   $('#lkBar').style.width = '4%';
-  $('#lkNote').innerHTML = '抓取完成后自动进入 <b>合规检查 → 重构预览 → 确认入库</b>；确认前不会写入知识库。';
-  $('#lkHint').textContent = '原型演示不发起真实网络请求，内容为内置示例解析结果';
-  const run = { info, meta, draft, i: 0, alive: true };
+  $('#lkNote').innerHTML = isNote
+    ? '生成完成后直接打开 <b>图文知识笔记</b>：核心分析 + 交付文件（PDF / 可交互 HTML / 版式总览 / 封面预览）；同时可一键送摘要进 <b>16 项合规检查</b> 存为知识库条目。'
+    : '抓取完成后自动进入 <b>合规检查 → 重构预览 → 确认入库</b>；确认前不会写入知识库。';
+  $('#lkHint').textContent = isNote
+    ? '原型演示不发起真实网络请求：笔记内容与插图为内置示例解析结果，导出 HTML 与打印版式可真实使用'
+    : '原型演示不发起真实网络请求，内容为内置示例解析结果';
+  const run = { info, meta, draft, note, isNote, i: 0, total: steps.length, words, alive: true };
   V5.linkRun = run;
   v5ShowModal('linkrun');
-  pushAppLog('web_fetch_start', '开始抓取外部链接：' + info.host + '（单页 · 静态优先 · 不递归）', { feature: 'import', page: 'modal-linkrun', silent: true, details: { url_host: info.host, url: info.url, mode: 'single' } });
-  const durations = [420, 520, 460, 380];
+  pushAppLog('web_fetch_start', '开始抓取外部链接：' + info.host + '（单页 · 静态优先 · 不递归）', { feature: 'import', page: 'modal-linkrun', silent: true, details: { url_host: info.host, url: info.url, mode: 'single', purpose: isNote ? 'note_generate' : 'kb_entry', instruction: info.instruction || '' } });
   const tick = (step) => {
     run.timers = run.timers || [];
     run.timers.push(setTimeout(() => {
@@ -791,16 +868,22 @@ function v5LinkFetch(info) {
       v5RunPaint(run);
       if (run.i < steps.length) { tick(step + 1); return; }
       pushAppLog('web_fetch_done', '抓取完成：' + info.host + ' · 200 OK · 静态 · ' + kb + ' KB · ' + ms + ' ms', { feature: 'import', page: 'modal-linkrun', silent: true, details: { url_host: info.host, page_type: meta.kind, bytes: Math.round(kb * 1024), render_mode: 'static', elapsed_ms: ms } });
-      pushAppLog('web_extract', '正文抽取与去噪：识别为「' + meta.kind + '」· 去噪 3 行（登录 / 关注 / 版权）· 正文 ' + chars + ' 字 → 生成条目草案（标题 / 摘要 / 标签 / 分类）', { feature: 'import', page: 'modal-linkrun', silent: true, details: { url_host: info.host, page_type: meta.kind, chars: chars, draft_title: meta.title } });
+      pushAppLog('web_extract', '正文抽取与去噪：识别为「' + meta.kind + '」· 去噪 3 行（登录 / 关注 / 版权）· 正文 ' + chars + ' 字 → 生成' + (isNote ? '图文笔记素材' : '条目草案') + '（标题 / 摘要 / 标签 / 分类）', { feature: 'import', page: 'modal-linkrun', silent: true, details: { url_host: info.host, page_type: meta.kind, chars: chars, draft_title: meta.title } });
       run.timers.push(setTimeout(() => {
         if (state.modal !== 'linkrun' || V5.linkRun !== run) { v5RunAbort(run); return; }
         run.alive = false;
         v5HideMyModals();
-        openCompliance([draft]);
-        const cmpBox = $('#cmpBody'); if (cmpBox) cmpBox.scrollTop = 0;
-        const cmpMod = $('#modal-compliance'); if (cmpMod) { const cb = cmpMod.querySelector('.modal-body'); if (cb) cb.scrollTop = 0; }
-        toast('链接已解析：已生成条目草案，请核对合规检查结果');
-      }, 460));
+        if (isNote) {
+          pushAppLog('note_generate', '生成图文知识笔记：' + note.title + ' · ' + note.pages.length + ' 页 · 交付 PDF / 可交互 HTML / 版式总览 / 封面预览', { feature: 'import', page: 'modal-linkrun', silent: true, details: { url_host: info.host, pages: note.pages.length, kind: note.kind, instruction: info.instruction || '' } });
+          v5NoteOpen(note, 0);
+          toast('图文知识笔记已生成：' + note.pages.length + ' 页 · 可预览 / 导出 PDF / 下载 HTML');
+        } else {
+          openCompliance([draft]);
+          const cmpBox = $('#cmpBody'); if (cmpBox) cmpBox.scrollTop = 0;
+          const cmpMod = $('#modal-compliance'); if (cmpMod) { const cb = cmpMod.querySelector('.modal-body'); if (cb) cb.scrollTop = 0; }
+          toast('链接已解析：已生成条目草案，请核对合规检查结果');
+        }
+      }, isNote ? 520 : 460));
     }, durations[step]));
   };
   v5RunPaint(run);
@@ -1216,3 +1299,13 @@ renderSettingsExtra = function () {
     }
   } catch (e) {}
 })();
+
+
+/* 日志动作标签：图文知识笔记 */
+if (typeof ACTIONS !== 'undefined') {
+  Object.assign(ACTIONS, {
+    note_generate: { label: '生成图文笔记', cls: 'create' },
+    note_export_pdf: { label: '导出笔记 PDF', cls: 'export' },
+    note_export_html: { label: '下载笔记 HTML', cls: 'export' }
+  });
+}

@@ -12,6 +12,8 @@ def rd(p):
 src = rd(os.path.join(PROTO, '归墟·本地知识库_界面原型_v4.0.html'))
 css = rd(os.path.join(HERE, '_v5.css'))
 js = rd(os.path.join(HERE, '_v5.js'))
+js_note = rd(os.path.join(HERE, '_v5_note.js'))
+js = js + '\n\n' + js_note
 
 # 2.5) LOGO：把 _v5_logo.png 以 data URI 内联（单文件原型保持零外部依赖）
 import base64
@@ -32,7 +34,9 @@ s = s.replace('本地知识库 · 界面原型 v4.0', '本地知识库 · 界面
 anchor = '<section class="ai-wrap" id="aiWrap" hidden></section>'
 assert anchor in s, 'aiWrap anchor missing'
 if 'id="homeWrap"' not in s:
-    s = s.replace(anchor, anchor + '\n\n    <!-- 工作台（v5.0 新增首页） -->\n    <section class="home-wrap" id="homeWrap"></section>', 1)
+    s = s.replace(anchor, anchor + '\n\n    <!-- 工作台（v5.0 新增首页） -->\n    <section class="home-wrap" id="homeWrap"></section>\n\n    <!-- 图文知识笔记（外链 + 指令 → 多页图文笔记） -->\n    <section class="note-wrap" id="noteWrap"></section>', 1)
+elif 'id="noteWrap"' not in s:
+    s = s.replace('<section class="home-wrap" id="homeWrap"></section>', '<section class="home-wrap" id="homeWrap"></section>\n\n    <!-- 图文知识笔记（外链 + 指令 → 多页图文笔记） -->\n    <section class="note-wrap" id="noteWrap"></section>', 1)
 
 # 3) 样式：插在最后一个 </style> 前
 idx = s.rfind('</style>')
