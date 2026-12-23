@@ -737,3 +737,54 @@ body{color:var(--ink);font-size:13.5px}
 .hm-note-link span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
 .titlebar .gsearch.link-note{background:#fff; border-color:#E9D6B4; box-shadow:0 8px 22px rgba(150,100,45,.12)}
 .titlebar .gsearch.link-note > .ic:first-child{color:#8F5C2B}
+
+/* ═══════════════════════════════════════════════════════════════
+   导入资料 · 网页链接：抓取正文自动检测 + 自动排版（v5.0 新增）
+   检测 8 类内容：图 / 文 / 视频 / 代码 / PDF / Word / Excel / PPT
+   ═══════════════════════════════════════════════════════════════ */
+.v5imp-box{margin-top:10px}
+.v5imp-box[hidden]{display:none !important}
+.v5imp-demos{margin-top:8px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:11px; color:#8E939C}
+.v5imp-demo{height:24px; padding:0 9px; border-radius:999px; border:1px solid #E3E6EE; background:#fff; color:#5B6069; font-size:11px; font-weight:600; font-family:inherit; cursor:pointer; transition:border-color .12s, color .12s, background .12s}
+.v5imp-demo:hover{border-color:#DDB358; background:#FBF7EE; color:#7A4A22}
+.v5imp-callout-2{color:#8E939C; font-size:11.5px}
+.v5imp-prog{border:1px solid #ECEEF4; border-radius:16px; background:#F8F9FC; padding:12px 14px 6px}
+.v5imp-phead{display:flex; align-items:flex-start; justify-content:space-between; gap:10px}
+.v5imp-phead b{display:block; font-size:12.5px; font-weight:700; color:#121316}
+.v5imp-phead span{display:block; font-size:11px; color:#8E939C; margin-top:2px}
+.v5imp-phead .v5imp-pmeta{margin-top:4px; flex:none; height:20px; line-height:20px; padding:0 8px; border-radius:999px; background:#F7F0E2; color:#7A4A22; font-size:10.5px; font-weight:700}
+.v5imp-prog .lk-prog{margin:10px 0 4px}
+.v5imp-prog .lk-step{padding:6px 2px}
+.v5imp-prog .lk-stx span{white-space:normal}
+.v5imp-card{border:1px solid #EFE3CC; border-radius:16px; background:linear-gradient(135deg,#FBF7EE 0%,#F8F9FC 46%,#F8F9FC 100%); padding:12px 14px 12px}
+.v5imp-top{display:flex; align-items:flex-start; justify-content:space-between; gap:10px}
+.v5imp-tl{display:flex; align-items:flex-start; gap:9px; min-width:0}
+.v5imp-ok{flex:none; width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:var(--v5-gold-grad); color:#fff; box-shadow:var(--v5-gold-sh)}
+.v5imp-ok .ic{width:13px; height:13px; stroke-width:2.2}
+.v5imp-tx{min-width:0}
+.v5imp-tx b{display:block; font-size:12.5px; font-weight:700; color:#121316; line-height:1.45}
+.v5imp-tx span{display:block; font-size:11px; color:#8E939C; margin-top:2px; line-height:1.5}
+.v5imp-redo{flex:none; height:26px; padding:0 10px; border-radius:999px; border:1px solid #E3E6EE; background:#fff; color:#5B6069; font-size:11px; font-weight:600; font-family:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:border-color .12s, color .12s}
+.v5imp-redo:hover{border-color:#DDB358; color:#7A4A22}
+.v5imp-redo .ic{width:12px; height:12px}
+.v5imp-types{display:flex; flex-wrap:wrap; gap:6px; margin-top:10px}
+.v5imp-t{display:inline-flex; align-items:center; gap:5px; height:25px; padding:0 8px 0 7px; border-radius:999px; border:1px solid #E7E9EF; background:#fff; color:#9CA0AA; font-size:11px; font-weight:650; white-space:nowrap}
+.v5imp-t .ic{width:13px; height:13px; flex:none}
+.v5imp-t i{font-style:normal; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:#F1F2F6; color:#8E939C; font-size:10px; font-weight:700; display:inline-flex; align-items:center; justify-content:center}
+.v5imp-t.on{border-color:#E6C88C; background:#FBF7EE; color:#5A3417}
+.v5imp-t.on .ic{color:#9A6429}
+.v5imp-t.on i{background:#F1E1C2; color:#7A4A22}
+.v5imp-docs-h{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin-top:11px}
+.v5imp-docs-h b{font-size:12px; font-weight:700; color:#121316}
+.v5imp-docs-h span{font-size:11px; color:#8E939C; line-height:1.5}
+.v5imp-docs{display:flex; flex-direction:column; gap:6px; margin-top:8px}
+.v5imp-doc{display:flex; align-items:center; gap:9px; padding:7px 9px; border:1px solid #EEF0F5; border-radius:11px; background:#fff}
+.v5imp-dic{flex:none; width:26px; height:26px; border-radius:8px; background:#F7F0E2; color:#9A6429; display:inline-flex; align-items:center; justify-content:center}
+.v5imp-dic .ic{width:14px; height:14px}
+.v5imp-dtx{flex:1; min-width:0}
+.v5imp-dtx b{display:block; font-size:12.5px; font-weight:650; color:#121316; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5imp-dtx span{display:block; font-size:11px; color:#8E939C; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5imp-dtype{flex:none; font-style:normal; font-size:10px; font-weight:700; letter-spacing:.03em; color:#5B6069; background:#F1F2F6; border-radius:6px; padding:2px 6px}
+#btnFetch[disabled],#btnFetch.is-busy{opacity:.65; cursor:progress}
+#btnDoImport[disabled]{opacity:.6; cursor:progress}
+.modal .imp-preview{max-height:210px}

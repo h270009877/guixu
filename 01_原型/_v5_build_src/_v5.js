@@ -448,11 +448,19 @@ function v5OpenGraph(tag) {
 
 function initV5() {
   v5EnsureChrome();
+  if (typeof v5ImpEnsureDom === 'function') v5ImpEnsureDom();
   document.addEventListener('click', function (e) {
     const t = e.target;
     /* 打开设置时若来自 AI 入口（工作台「未连接」提示 / 智能分析页），滚动到 AI 接入区 */
     const setTrig = t && t.closest ? t.closest('[data-action="settings"], [data-action="ai-goset"]') : null;
     if (setTrig) V5.aiFocus = true;
+    /* 导入资料 · 网页链接：抓取正文 / 检查并导入 / 示例与重新检测（先行拦截旧实现） */
+    const impAct = t && t.closest ? t.closest('[data-v5imp]') : null;
+    if (impAct) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5ImpAct(impAct.dataset.v5imp, impAct); return; }
+    const fetchBtn = t && t.closest ? t.closest('#btnFetch') : null;
+    if (fetchBtn) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5ImpFetchClick(); return; }
+    const impGo = t && t.closest ? t.closest('#btnDoImport') : null;
+    if (impGo && state.importTab === 'url') { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); v5ImpDoImport(); return; }
     /* 外链弹窗主按钮（出站确认卡） + 设置里 AI 接入区的自管控件 */
     const va = t && t.closest ? t.closest('[data-v5act]') : null;
     if (va) {
@@ -498,6 +506,9 @@ function initV5() {
   }, true);
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target && e.target.id === 'homeAiInput') { e.preventDefault(); e.stopPropagation(); v5HomeAiRun(); }
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target && e.target.id === 'impUrl') { e.preventDefault(); e.stopPropagation(); v5ImpFetchClick(); }
   }, true);
   document.addEventListener('keydown', function (e) {
     if (state.modal) return;
@@ -761,20 +772,24 @@ function v5ShowLinkGate(info) {
   V5.pendingLink = info;
   const body = $('#lgBody'); if (!body) return;
   const isNote = info.mode === 'note';
-  const gt = $('#lgTitle'); if (gt) gt.textContent = isNote ? '抓取链接并生成图文知识笔记' : '抓取链接并生成知识库条目';
+  const isImp = info.mode === 'import';
+  const gt = $('#lgTitle'); if (gt) gt.textContent = isImp ? '抓取网页并自动排版入库' : (isNote ? '抓取链接并生成图文知识笔记' : '抓取链接并生成知识库条目');
   body.innerHTML = '<div class="lk-target"><span class="lk-ic"><svg class="ic"><use href="#i-link"/></svg></span><div class="lk-tx"><b>' + esc(info.host) + '</b><span>' + esc(info.instruction || info.url) + '</span></div></div>'
+    + (isImp ? '<div class="lk-rules"><li style="list-style:none"><div><b>自动检测并排版：图 / 文 / 视频 / 代码 / PDF / Word / Excel / PPT</b><span>抽取页面正文、配图、视频字幕、代码块与文档附件，统一排版为 Markdown + YAML 元信息的知识库文件。</span></div></li></div>' : '')
     + (isNote ? '<div class="lk-rules"><li style="list-style:none"><div><b>将生成：图文知识笔记（多页）</b><span>包含封面、核心分析、逐页拆解与方法清单，并附 4 个交付文件：PDF、可交互 HTML、版式总览、封面预览。</span></div></li></div>' : '')
     + '<ul class="lk-rules">'
     + '<li><div><b>只访问这一个页面</b><span>不递归抓取站内其他链接、不登录、不绕过付费墙，遵守 robots.txt。</span></div></li>'
     + '<li><div><b>不发送库内内容</b><span>只读取公开页面正文，你的资料不会随请求上传。</span></div></li>'
-    + (isNote
-      ? '<li><div><b>生成前先抓取与拆解</b><span>抓取后抽取正文与配图、逐页拆解版式并生成图文笔记；之后可随时把摘要送入 16 项合规检查再存入知识库。</span></div></li>'
-      : '<li><div><b>入库前先过合规</b><span>抓取后自动去噪并生成条目草案，经 16 项合规检查、重构预览与你的确认后才写入知识库。</span></div></li>')
+    + (isImp
+      ? '<li><div><b>入库前先过合规</b><span>抓取与自动排版完成后先进入 16 项合规检查、重构预览，确认后才写入知识库；敏感库始终禁止出站。</span></div></li>'
+      : (isNote
+        ? '<li><div><b>生成前先抓取与拆解</b><span>抓取后抽取正文与配图、逐页拆解版式并生成图文笔记；之后可随时把摘要送入 16 项合规检查再存入知识库。</span></div></li>'
+        : '<li><div><b>入库前先过合规</b><span>抓取后自动去噪并生成条目草案，经 16 项合规检查、重构预览与你的确认后才写入知识库。</span></div></li>'))
     + '</ul>'
     + '<div class="lk-warn"><svg class="ic"><use href="#i-shield"/></svg><span>「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后外部引擎（' + esc(v5AiProvName()) + ' 智能分析 / 总结页外部引擎 / 网页抓取）可出站；敏感库始终禁止出站。</span></div>';
-  const sub = $('#lgSub'); if (sub) sub.textContent = isNote
-    ? '出站网络请求当前为关闭状态 · 确认后才访问外部页面并生成图文知识笔记'
-    : '出站网络请求当前为关闭状态 · 需要你确认后才访问外部页面';
+  const sub = $('#lgSub'); if (sub) sub.textContent = isImp
+    ? '出站网络请求当前为关闭状态 · 确认后才访问外部页面并自动排版入库'
+    : (isNote ? '出站网络请求当前为关闭状态 · 确认后才访问外部页面并生成图文知识笔记' : '出站网络请求当前为关闭状态 · 需要你确认后才访问外部页面');
   v5ShowModal('linkgate');
 }
 function v5LinkGateOk() {
@@ -787,6 +802,10 @@ function v5LinkGateOk() {
     updateChip();
     pushAppLog('ai_switch_on', '开启出站网络请求总开关（经「链接抓取」确认卡知情同意）', { feature: 'ai', silent: true, details: { switch: 'outbound', via: 'link_fetch_gate', host: info.host } });
     toast('出站网络请求已开启：仅访问你提交的页面，可随时在设置中关闭');
+  }
+  if (info.mode === 'import') {
+    if (typeof v5ImpGateContinue === 'function') v5ImpGateContinue(info, info._impOpts || {});
+    return;
   }
   v5LinkFetch(info);
 }
