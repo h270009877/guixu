@@ -524,11 +524,18 @@ body{color:var(--ink);font-size:13.5px}
 
 .v5ai-card{display:flex; align-items:center; gap:12px; margin-top:6px; padding:11px 12px; border-radius:16px; background:#F7F8FB; border:1px solid #ECEEF4}
 .v5ai-card.is-on{background:linear-gradient(135deg,#FBF7EE 0%,#F7F8FB 66%); border-color:#EFE3CC}
-.v5ai-ava{width:36px; height:36px; border-radius:12px; flex:none; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:800; letter-spacing:-.02em; color:#fff; background:linear-gradient(150deg,#7A4A22,#B98A45 58%,#DDB358); box-shadow:0 6px 14px rgba(122,74,34,.22)}
+.v5ai-ava{width:36px; height:36px; border-radius:12px; flex:none; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:800; letter-spacing:-.02em; color:#6B7078; background:linear-gradient(135deg,#FBFCFD 0%,#EEF0F4 52%,#DFE2E9 100%); border:1px solid #E3E6EE; box-shadow:0 1px 2px rgba(22,28,52,.05)}
+/* 测试连接成功（.app.ai-linked）：当前服务商头像 → 金色渐变白字 */
+.ai-linked .v5ai-ava{color:#fff; background:var(--v5-gold-grad); border-color:transparent; box-shadow:0 6px 14px rgba(122,74,34,.22)}
 .v5ai-cs{flex:1; min-width:0}
 .v5ai-cs-t{font-size:13px; font-weight:700; color:#121316; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .v5ai-cs-d{font-size:11px; color:#7C818C; margin-top:2px; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .v5ai-card .btn{flex:none; height:30px; padding:0 12px; font-size:12px}
+/* 测试连接按钮：默认灰白渐变；连接成功后 → 金色渐变白字 */
+.v5ai-card #btnAiTest{background:linear-gradient(135deg,#FFFFFF 0%,#F1F2F6 48%,#E2E5EB 100%) !important; color:#3A3D45 !important; border:1px solid #E3E6EE !important; box-shadow:0 1px 2px rgba(22,28,52,.05)}
+.v5ai-card #btnAiTest:hover{background:linear-gradient(135deg,#FFFFFF 0%,#ECEEF3 48%,#DCE0E7 100%) !important; color:#121316 !important}
+.ai-linked .v5ai-card #btnAiTest{background:var(--v5-gold-grad) !important; color:#fff !important; border-color:transparent !important; box-shadow:var(--v5-gold-sh)}
+.ai-linked .v5ai-card #btnAiTest:hover{background:var(--v5-gold-grad-deep) !important; color:#fff !important}
 
 .v5ai-gate{margin-top:10px; border:1px solid #ECEEF4; border-radius:16px; padding:2px 12px 10px; background:#fff}
 .v5ai-gate .set-row{padding:8px 0 6px}
@@ -541,12 +548,14 @@ body{color:var(--ink);font-size:13.5px}
 .v5ai-sub .v5ai-sub-r{margin-left:auto; flex:none}
 
 .v5ai-prov{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px}
-.v5ai-p{display:flex; align-items:center; gap:6px; height:34px; padding:0 8px; border-radius:11px; border:1px solid #E9EBF0; background:#fff; font-size:12px; color:#3A3D45; font-weight:600; min-width:0; font-family:inherit; transition:border-color .12s, background .12s, box-shadow .12s}
-.v5ai-p b{width:20px; height:20px; border-radius:7px; flex:none; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; background:#F1F2F6; color:#5B6069}
+.v5ai-p{display:flex; align-items:center; gap:6px; height:34px; padding:0 8px; border-radius:11px; border:1px solid #E9EBF0; background:linear-gradient(135deg,#FFFFFF 0%,#F5F6F9 55%,#EAECF1 100%); font-size:12px; color:#5B6069; font-weight:600; min-width:0; font-family:inherit; transition:border-color .12s, background .12s, box-shadow .12s}
+.v5ai-p b{width:20px; height:20px; border-radius:7px; flex:none; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; background:linear-gradient(135deg,#FBFCFD 0%,#E9EBF0 55%,#DADEE5 100%); color:#6B7078; border:1px solid #E3E6EE}
 .v5ai-p span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.v5ai-p:hover{border-color:#D6D9E1; background:#FAFBFD}
-.v5ai-p.on{border-color:#DDB358; background:#FBF7EE; color:#5A3417; box-shadow:0 4px 10px rgba(122,74,34,.10)}
-.v5ai-p.on b{background:linear-gradient(150deg,#7A4A22,#DDB358); color:#fff}
+.v5ai-p:hover{border-color:#D6D9E1; background:linear-gradient(135deg,#FFFFFF 0%,#EFF1F5 55%,#E2E5EB 100%); color:#3A3D45}
+.v5ai-p.on{border-color:#D6D9E1; background:linear-gradient(135deg,#FFFFFF 0%,#EFF1F5 55%,#E2E5EB 100%); color:#26282E; box-shadow:0 3px 8px rgba(22,28,52,.06)}
+/* 测试连接成功后：对应的服务商按钮 → 金色渐变 */
+.ai-linked .v5ai-p.on{border-color:#E3CB9F; background:linear-gradient(135deg,#FDFAF4 0%,#F8F0E2 55%,#F1E3CB 100%); color:#5A3417; box-shadow:0 4px 12px rgba(122,74,34,.12)}
+.ai-linked .v5ai-p.on b{background:var(--v5-gold-grad); color:#fff; border-color:transparent; box-shadow:0 3px 8px rgba(122,74,34,.22)}
 
 .v5ai .ai-field{padding:5px 0}
 .v5ai .ai-field .lb{width:72px; font-size:12px; color:#3A3D45; font-weight:600}
@@ -617,9 +626,7 @@ body{color:var(--ink);font-size:13.5px}
   box-shadow:var(--v5-gold-sh);
 }
 .type-ic .ic, .lk-ic .ic, .em-ic .ic, .dz-ic .ic, .bk-ic .ic, .ge-ic .ic{color:#fff !important}
-.v5ai-p b{background:var(--v5-gold-grad); color:#fff}
-.v5ai-p.on b{background:var(--v5-gold-grad-deep); color:#fff}
-.v5ai-ava{background:var(--v5-gold-grad)}
+/* 服务商徽标 / 头像 / 测试连接按钮：默认灰白渐变，仅在测试连接成功（.app.ai-linked）后转金色（见上方 .v5ai-* 规则） */
 
 /* ② 未接入大模型：侧栏提示点去色（灰白，不彩色） */
 .v5n-dot{background:#C3C7D0; box-shadow:0 0 0 2px #fff}
@@ -627,10 +634,21 @@ body{color:var(--ink);font-size:13.5px}
 /* ② 左侧图标栏：不随 AI 连接态变金色，始终保持 v5 原样式（透明底灰图标 / 选中白底+右侧白角）；仅提示点恢复金色 */
 .app.ai-linked .v5n-dot{background:var(--gold); box-shadow:0 0 0 2px #fff}
 
+/* ② 顶栏「智能分析 / 追问 / 抓取入库」：默认灰白渐变深灰字；仅测试连接成功后 → 金色渐变 */
+.titlebar .gsearch .ai-btn{
+  background:linear-gradient(135deg,#FFFFFF 0%,#F1F2F6 48%,#E2E5EB 100%) !important;
+  color:#3A3D45 !important; border:1px solid #E3E6EE !important; box-shadow:0 1px 2px rgba(22,28,52,.05) !important;
+}
+.titlebar .gsearch .ai-btn .ai-btn-tx{color:#3A3D45 !important}
+.titlebar .gsearch .ai-btn .ic{color:#6B7078 !important}
+.titlebar .gsearch .ai-btn:not(.off):hover{background:linear-gradient(135deg,#FFFFFF 0%,#ECEEF3 48%,#DCE0E7 100%) !important; color:#121316 !important}
+.titlebar .gsearch .ai-btn:not(.off):hover .ai-btn-tx{color:#121316 !important}
 /* ② 测试连接成功后：顶栏「智能分析 / 抓取入库」按钮 → 金色渐变 */
-.app.ai-linked .titlebar .gsearch .ai-btn{background:var(--v5-gold-grad) !important; color:#fff !important; box-shadow:var(--v5-gold-sh)}
-.app.ai-linked .titlebar .gsearch .ai-btn .ai-btn-tx{color:#fff}
-.app.ai-linked .titlebar .gsearch .ai-btn:not(.off):hover{background:var(--v5-gold-grad-deep) !important; transform:translateY(-1px)}
+.app.ai-linked .titlebar .gsearch .ai-btn{background:var(--v5-gold-grad) !important; color:#fff !important; border-color:transparent !important; box-shadow:var(--v5-gold-sh) !important}
+.app.ai-linked .titlebar .gsearch .ai-btn .ai-btn-tx{color:#fff !important}
+.app.ai-linked .titlebar .gsearch .ai-btn .ic{color:#fff !important}
+.app.ai-linked .titlebar .gsearch .ai-btn:not(.off):hover{background:var(--v5-gold-grad-deep) !important; color:#fff !important; transform:translateY(-1px)}
+.app.ai-linked .titlebar .gsearch .ai-btn:not(.off):hover .ai-btn-tx{color:#fff !important}
 .app.ai-linked .titlebar .gsearch .ai-btn.off,
 .app.ai-linked .titlebar .gsearch.link-sens .ai-btn{background:#E2E4EA !important; color:#8E939C !important; box-shadow:none; transform:none}
 .app.ai-linked .titlebar .gsearch .ai-btn.off .ai-btn-tx,

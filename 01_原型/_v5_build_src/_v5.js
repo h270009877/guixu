@@ -28,8 +28,12 @@ function v5Stats() {
 
 /* ── AI 已连接 → 金色高阶态（顶栏「智能分析」/ 工作台「开始分析」/ 侧栏图标） ── */
 function v5SyncAiLinked() {
+  const on = typeof AI !== 'undefined' && !!AI.connected;
   const app = document.querySelector('.app');
-  if (app) app.classList.toggle('ai-linked', typeof AI !== 'undefined' && !!AI.connected);
+  if (app) app.classList.toggle('ai-linked', on);
+  /* 设置弹窗挂在 .app 之外的 #backdrop 里：同步类名，让弹窗内按钮跟随连接态变金色 */
+  const bd = document.getElementById('backdrop');
+  if (bd) bd.classList.toggle('ai-linked', on);
 }
 
 /* ── 顶栏大标题 ── */
@@ -353,8 +357,6 @@ function renderHome() {
           </div>
         </div>
       </div>
-
-      ${v5GraphCard()}
 
       <div class="hm-card hm-recent">
         <div class="hm-card-head"><span class="hm-h">最近更新</span><span class="pill" title="按更新时间倒序">排序 ▾</span></div>
@@ -1107,7 +1109,7 @@ function v5AiSettingsHtml() {
 
     <div class="v5ai-foot">
       <button type="button" class="btn btn-ghost sm" data-v5act="ai-reset">恢复默认</button>
-      <span class="hint">保存不会自动开启总开关；改动地址 / 密钥 / 模型后需重新测试连接</span>
+      <span class="hint">保存不会自动开启总开关（测试成功且已勾选知情同意时会开启）；改动地址 / 密钥 / 模型后需重新测试连接</span>
       <button type="button" class="btn btn-primary sm" id="btnAiSave">保存配置</button>
     </div>
   </div>`;
@@ -1152,7 +1154,7 @@ aiTestBoxHtml = function () {
     else res = '<div class="v5ai-tres fail"><svg class="ic"><use href="#i-close"/></svg>' + esc(lt.msg || '连接失败') + '</div>';
   }
   return res + '<ol>' + raw.map(s => '<li class="' + (s.s || '') + '"><span class="st">' + ico(s.s) + '</span>' + esc(s.t) + (s.ms ? '<span class="ms">' + esc(s.ms) + '</span>' : '') + '</li>').join('') + '</ol>'
-    + '<div class="at-note">测试只访问你填写的接口地址（GET /models + 最小推理探针），不发送任何库内内容；测试成功不会自动开启总开关。</div>';
+    + '<div class="at-note">测试只访问你填写的接口地址（GET /models + 最小推理探针），不发送任何库内内容；测试成功且已勾选知情同意时会自动开启总开关（未勾选则保持关闭）。</div>';
 };
 
 aiRunTest = function () {
@@ -1161,9 +1163,12 @@ aiRunTest = function () {
   const host = url.replace(/^https?:\/\//, '').split('/')[0] || '—';
   const keyIn = String((($('#aiKey') || {}).value) || '').trim();
   const hasKey = !!(keyIn || AI.config.hasKey);
+  /* 测试快照（不保存密钥原文，只存长度 + 末 4 位用于判断「保存时配置是否仍与测试时一致」） */
+  const keyFp = keyIn ? ('in:' + keyIn.length + ':' + keyIn.slice(-4)) : (AI.config.hasKey ? ('saved:' + (AI.config.key_hint || '')) : 'none');
   const isLocal = /^http:\/\/(127\.0\.0\.1|localhost)/.test(url);
   const okUrl = /^https:\/\/[^\s/]+(\/.*)?$/.test(url) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/.*)?$/.test(url);
   const model = String((($('#aiFast') || {}).value) || AI.config.model_fast || '').trim() || 'deepseek-chat';
+  const deepVal = String((($('#aiDeep') || {}).value) || AI.config.model_deep || '').trim() || 'deepseek-reasoner';
   AI.testSteps = V5_AI_TEST_TITLES.map(t => ({ t: t, s: '', ms: '' }));
   AI.testing = true; AI.connected = false; AI.lastTest = null;
   v5AiSyncStatus();
@@ -1196,13 +1201,20 @@ aiRunTest = function () {
       }
       AI.testing = false; AI.connected = true;
       const ms = 842;
-      AI.lastTest = { ok: true, ms: ms, host: host, model: model, at: fmtNow().slice(5, 16) };
-      v5AiSyncStatus();
+      AI.lastTest = { ok: true, ms: ms, host: host, model: model, at: fmtNow().slice(5, 16), url: url, fast: model, deep: deepVal, keyFp: keyFp };
       AI.ledger.unshift({ id: 'eg_' + nowCompact().date + '_' + nowCompact().time.replace(/:/g, '') + '_' + randCode(2), at: fmtNow(), purpose: 'ai_config_test', host: host, model: model, lib: '—', files: 0, tokens: '—', wl: '—', result: 'sent（软件级，不含库内容）' });
       pushAppLog('ai_config_test', '测试连接成功：' + host + '（4 步全部通过，' + ms + ' ms · 模型 ' + model + ' 可用；软件级请求，不含库内容）', { feature: 'ai', page: 'modal-settings', silent: true, details: { host: host, model: model, steps: 4, ok: true, ms: ms } });
+      /* 已勾选知情同意：测试成功即自动开启总开关（否则保持关闭，并在分析页给出「一键开启」） */
+      let autoOn = false;
+      if (AI.agreed && !AI.on) {
+        AI.on = true; autoOn = true;
+        const sw = $('#swAi'); if (sw) sw.classList.add('on');
+        pushAppLog('ai_switch_on', '测试连接成功且已勾选知情同意：自动开启 AI 服务总开关', { feature: 'ai', page: 'modal-settings', silent: true, details: { switch: 'ai_service', via: 'connect_test' } });
+      }
+      v5AiSyncStatus();
       updateChip();
-      toast('连接成功：' + host + ' · ' + ms + ' ms');
-      if (state.view === 'home') renderAll();
+      toast('连接成功：' + host + ' · ' + ms + ' ms' + (autoOn ? ' · 总开关已开启' : (AI.on ? '' : ' · 打开「总开关」后即可分析')));
+      if (state.view === 'home' || state.view === 'ai') renderAll();
       return;
     }
     const s = seq[i++];
@@ -1230,6 +1242,8 @@ aiSaveConfig = function () {
   const c = AI.config;
   const prov = v5AiProvByBase(url);
   const key = g('aiKey').trim();
+  /* 保存时是否与「测试连接」时的配置完全一致（一致则保留已连接，不再被保存误清） */
+  const keyFp = key ? ('in:' + key.length + ':' + key.slice(-4)) : (c.hasKey ? ('saved:' + (c.key_hint || '')) : 'none');
   const prev = { url: v5AiNormBase(c.base_url), fast: c.model_fast, deep: c.model_deep, hasKey: !!c.hasKey };
   const wasConnected = !!AI.connected;
   c.base_url = url; c.provider = prov.id;
@@ -1245,20 +1259,24 @@ aiSaveConfig = function () {
   const sw = $('#swAi'); const wantOn = !!(sw && sw.classList.contains('on'));
   if (wantOn && !AI.agreed) { AI.on = false; sw.classList.remove('on'); toast('开启总开关前请先勾选知情同意'); }
   else AI.on = wantOn;
-  const changed = prev.url !== c.base_url || prev.fast !== c.model_fast || prev.deep !== c.model_deep || !!key || prev.hasKey !== !!c.hasKey;
-  if (changed) { AI.connected = false; AI.lastTest = null; AI.testSteps = []; }
+  const lt = AI.lastTest;
+  const sameAsTest = !!(AI.connected && lt && lt.ok && lt.url === url && lt.fast === fast && lt.deep === deep && lt.keyFp === keyFp);
+  const changed = !sameAsTest;
+  if (!sameAsTest) { AI.connected = false; AI.lastTest = null; AI.testSteps = []; }
+  else AI.lastTest.keyFp = 'saved:' + (c.key_hint || '');
   if (c.hasKey && c.key_hint) { V5.aiKeys = V5.aiKeys || {}; V5.aiKeys[c.base_url] = { hint: c.key_hint }; }
   pushAppLog('ai_config_save', '保存 AI 大模型接入配置：' + prov.name + ' · ' + c.base_url + ' · 模型 ' + c.model_fast + ' / ' + c.model_deep + ' · 温度 ' + c.temperature + ' · 最大输出 ' + c.max_tokens + ' tokens · 超时 ' + c.timeout_s + 's · 总开关' + (AI.on ? '开' : '关') + ' · 确认策略 ' + c.confirm_policy, { feature: 'ai', page: 'modal-settings', silent: true, details: { provider: prov.id, base_url: c.base_url, model_fast: c.model_fast, model_deep: c.model_deep, temperature: c.temperature, max_tokens: c.max_tokens, timeout_s: c.timeout_s, confirm_policy: c.confirm_policy, on: AI.on } });
   if (key) pushAppLog('ai_key_set', '设置 API 密钥（只显示掩码 ' + c.key_hint + '，不读回原文）', { feature: 'ai', page: 'modal-settings', silent: true, details: { key_hint: c.key_hint, provider: prov.id } });
   updateChip();
   v5AiRender();
-  if (state.view === 'home') renderAll();
+  if (state.view === 'home' || state.view === 'ai') renderAll();
   if (changed && wasConnected) toast('已保存：接入信息有变更，请重新「测试连接」');
-  else toast('已保存到 data/设置/AI服务.json（原型演示）');
+  else toast('已保存到 data/设置/AI服务.json（原型演示）' + (AI.connected ? ' · 保持已连接' : ''));
 };
 
 /* ── 交互：服务商 / 密钥 / 模型拉取 / 恢复默认 ── */
 function v5AiAct(act, el) {
+  if (act === 'ai-enable-go') { v5AiEnableGo(); return; }
   if (act === 'ai-prov') { v5AiPickProv(el.dataset.id); return; }
   if (act === 'ai-base-reset') { v5AiBaseReset(); return; }
   if (act === 'ai-key-clear') { v5AiKeyClear(); return; }
@@ -1378,6 +1396,51 @@ renderSettingsExtra = function () {
   } catch (e) {}
 })();
 
+
+/* ── 已连接 vs 总开关：区分「未连接」和「已连接但总开关未开启」 ─────────────
+   旧逻辑把「总开关关闭」也归到未连接 → 智能分析页显示「还没有连接 DeepSeek」，
+   且点「追问」反复回到同一页像没反应。这里拆成独立引导页并提供一键开启。
+   ─────────────────────────────────────────────────────────────────────── */
+function v5AiSwitchOffHtml() {
+  const lt = AI.lastTest || {};
+  const host = lt.host || ((AI.config.base_url || '').replace(/^https?:\/\//, '').split('/')[0] || '—');
+  const ms = lt.ms || 842;
+  return `${aiTopHtml('智能分析 · 总开关未开启', esc(clamp(AI.query || '', 40)))}
+  <div class="ai-empty">
+    <div class="em-ic"><svg class="ic"><use href="#i-sparkle"/></svg></div>
+    <h3>已连接 ${esc(v5AiProvName())}，但「总开关」还没打开</h3>
+    <p>连通性测试已通过（${esc(host)} · ${ms} ms · 模型 ${esc(AI.config.model_fast || '')} 可用），只差设置里的「AI 总开关」——它默认关闭，关闭时不发出任何请求。开启后只发送白名单生效条目的分块；敏感库始终禁止出站。</p>
+    <div class="acts">
+      <button class="btn btn-primary" data-v5act="ai-enable-go">开启总开关并开始分析</button>
+      <button class="btn btn-ghost" data-action="ai-goset">打开 AI 服务设置</button>
+    </div>
+    <p class="code-note" style="margin-top:12px">点「开启总开关并开始分析」即视为勾选知情同意；可随时在设置里关闭总开关。知识库当前为「${esc(curLib().name)}」· ${AI.agreed ? '已勾选知情同意' : '尚未勾选知情同意'}</p>
+  </div>`;
+}
+function v5AiEnableGo() {
+  if (isSensitive()) { AI.stage = 'sensitive'; if (state.view !== 'ai') enterAiMode(); renderAll(); return; }
+  if (!AI.connected) { toast('还没连接成功：请先在 设置 → AI 大模型接入 里点「测试连接」'); return; }
+  if (!AI.on || !AI.agreed) {
+    AI.on = true; AI.agreed = true;
+    const sw = $('#swAi'); if (sw) sw.classList.add('on');
+    const ag = $('#aiAgree'); if (ag) ag.checked = true;
+    pushAppLog('ai_switch_on', '开启 AI 服务总开关（经「总开关未开启」引导页确认知情同意）', { feature: 'ai', silent: true, details: { switch: 'ai_service', via: 'analysis_gate' } });
+  }
+  updateChip();
+  const q = String(AI.query || (($('#gsearch') || {}).value) || '').trim() || DEMO_MAIN.q;
+  aiBegin(q);
+}
+const V5_baseAiOfflineHtml = aiOfflineHtml;
+aiOfflineHtml = function () {
+  if (AI.connected && !AI.on) return v5AiSwitchOffHtml();
+  return V5_baseAiOfflineHtml.apply(this, arguments);
+};
+const V5_baseAiIdleHtml = aiIdleHtml;
+aiIdleHtml = function () {
+  const h = V5_baseAiIdleHtml.apply(this, arguments);
+  if (!(AI.connected && !AI.on)) return h;
+  return h.replace(/当前未连接：[^<]*/, '已连接 ' + esc(v5AiProvName()) + '，但设置里的「总开关」还没打开：点下面的示例问题或直接点顶部「追问」，会提示你一键开启。');
+};
 
 /* 日志动作标签：图文知识笔记 */
 if (typeof ACTIONS !== 'undefined') {
