@@ -26,11 +26,25 @@ function toast(msg) {
   clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2200);
 }
 async function api(path, opt = {}) {
-  const res = await fetch('/api/v1' + path, { headers: { 'Content-Type': 'application/json' }, ...opt });
-  let data = {};
-  try { data = await res.json(); } catch (e) { /* ignore */ }
-  if (!res.ok) throw new Error((data.error && data.error.message) || ('请求失败（' + res.status + '）'));
-  return data;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const res = await fetch('/api/v1' + path, { headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, ...opt });
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* 非 JSON 响应按状态码报错 */ }
+    if (!res.ok) throw new Error((data.error && data.error.message) || ('请求失败（' + res.status + '）'));
+    return data;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('请求超时：本地服务未响应');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+/* 防重复提交：执行期间禁用按钮 */
+async function once(btn, fn) {
+  if (btn) { if (btn.disabled) return; btn.disabled = true; }
+  try { return await fn(); } finally { if (btn) btn.disabled = false; }
 }
 function wlDot(wl) {
   if (!wl) return '';
@@ -62,6 +76,7 @@ async function loadLibs() {
 
 async function loadItems() {
   state.q = '';
+  const qInput = $('#qInput'); if (qInput) qInput.value = '';
   const d = await api('/items?library_id=' + encodeURIComponent(state.curLib || ''));
   state.items = d.items;
   $('#listTitle').textContent = '全部条目';
@@ -160,7 +175,7 @@ function openWlModal() {
     <div class="field"><label class="lb" for="wlReason">备注（可选，≤100 字）</label><input type="text" id="wlReason" maxlength="100" placeholder="例：对外可分享的验收规范"></div>
     <div class="hint">标记不升版本、不写快照；绑定当前内容指纹，之后任何修改都会让它失效，需要重新确认。</div>
     <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="wlSave" type="button">保存标记</button></div>`);
-  $('#wlSave').onclick = async () => {
+  $('#wlSave').onclick = () => once($('#wlSave'), async () => {
     const sc = [];
     if ($('#sc1').checked) sc.push('ai_analysis');
     if ($('#sc2').checked) sc.push('summary_external');
@@ -169,7 +184,7 @@ function openWlModal() {
       const d = await api('/items/' + encodeURIComponent(it.id) + '/whitelist', { method: 'POST', body: JSON.stringify({ scopes: sc, reason: $('#wlReason').value.trim() }) });
       closeModal(); state.item = d.item; renderDetail(); toast('已加入白名单（标记不升版本）');
     } catch (e) { toast(e.message); }
-  };
+  });
 }
 async function clearWl() {
   const it = state.item;
@@ -205,12 +220,12 @@ function openNewModal() {
     <div class="field"><label class="lb" for="fTags">标签（逗号分隔）</label><input type="text" id="fTags" placeholder="精修, SOP"></div>
     <div class="field"><label class="lb" for="fBody">正文（Markdown）</label><textarea id="fBody" placeholder="## 一、适用范围&#10;…"></textarea></div>
     <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="fSave" type="button">保存</button></div>`);
-  $('#fSave').onclick = async () => {
+  $('#fSave').onclick = () => once($('#fSave'), async () => {
     try {
       const d = await api('/items', { method: 'POST', body: JSON.stringify({ library_id: state.curLib, title: $('#fTitle').value.trim(), category: $('#fCat').value.trim(), topic: $('#fTopic').value.trim(), tags: $('#fTags').value, body: $('#fBody').value }) });
       closeModal(); await loadItems(); await loadLibs(); openItem(d.item.id); toast('已创建 v1 并生成快照');
     } catch (e) { toast(e.message); }
-  };
+  });
 }
 function openEditModal() {
   const it = state.item;
@@ -222,12 +237,12 @@ function openEditModal() {
     <div class="field"><label class="lb" for="fBody">正文</label><textarea id="fBody">${esc(it.body)}</textarea></div>
     <div class="hint">保存会升版本、写快照；若已加入白名单，内容变更会让白名单变为「已过期」。</div>
     <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="fSave" type="button">保存新版本</button></div>`);
-  $('#fSave').onclick = async () => {
+  $('#fSave').onclick = () => once($('#fSave'), async () => {
     try {
       const d = await api('/items/' + encodeURIComponent(it.id), { method: 'PATCH', body: JSON.stringify({ title: $('#fTitle').value.trim(), category: $('#fCat').value.trim(), topic: $('#fTopic').value.trim(), tags: $('#fTags').value, body: $('#fBody').value, expected_version: it.version }) });
       closeModal(); state.item = d.item; renderDetail(); await loadItems(); await loadLibs(); toast(`已保存为 v${d.item.version}`);
     } catch (e) { toast(e.message); }
-  };
+  });
 }
 
 /* ---------- 设置 ---------- */

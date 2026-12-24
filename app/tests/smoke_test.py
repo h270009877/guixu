@@ -171,6 +171,50 @@ def main():
             st = e.code
         check("拒绝跨站 Origin 写入", st == 403)
 
+        # ---------- 回归：本次代码走查修复的缺陷 ----------
+        # 1) PATCH 传逗号字符串标签应拆成数组，而不是逐字符
+        st, u = c.call("PATCH", f"/api/v1/items/{iid}", {"tags": "精修, SOP、验收", "expected_version": u["item"]["version"]})
+        check("PATCH 字符串标签被正确拆分", st == 200 and u["item"]["tags"] == ["精修", "SOP", "验收"], u.get("item", {}).get("tags"))
+        # 2) expected_version 非整数 → 400 而非 500
+        st, e = c.call("PATCH", f"/api/v1/items/{iid}", {"body": "x", "expected_version": "abc"})
+        check("expected_version 非法 → 400", st == 400 and e["error"]["code"] == "bad_request", e)
+        # 3) limit 参数非法 → 400；超大被钳制
+        st, e = c.call("GET", "/api/v1/logs?limit=abc")
+        check("logs limit 非整数 → 400", st == 400, e)
+        st, e = c.call("GET", "/api/v1/logs?limit=-5")
+        check("logs limit 负数 → 400", st == 400, e)
+        st, lg2 = c.call("GET", "/api/v1/logs?limit=99999")
+        check("logs limit 过大被钳制", st == 200 and 0 < len(lg2["logs"]) <= 1000, len(lg2.get("logs", [])))
+        # 4) egress/check 的 item_ids 非数组 → 400
+        st, e = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": 123, "purpose": "ai_analysis"})
+        check("item_ids 非数组 → 400", st == 400 and e["error"]["code"] == "bad_request", e)
+        # 5) Host 非本机（DNS Rebinding）→ 403
+        import http.client
+        hc = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        hc.request("GET", "/api/v1/health", headers={"Host": "evil.example"})
+        r = hc.getresponse(); body = r.read().decode("utf-8")
+        check("拒绝非本机 Host（DNS Rebinding）", r.status == 403 and "bad_host" in body, (r.status, body[:80]))
+        hc.request("GET", "/", headers={"Host": "evil.example"})
+        r = hc.getresponse(); r.read()
+        check("非本机 Host 访问静态页也拒绝", r.status == 403, r.status)
+        hc.close()
+        # 6) 静态目录穿越
+        hc = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        hc.request("GET", "/..%2fserver%2fmain.py")
+        r = hc.getresponse(); r.read()
+        check("静态路径穿越被拒", r.status in (403, 404), r.status)
+        hc.close()
+        # 7) LIKE 通配符注入：搜 % 不应命中全部
+        st, rg = c.call("GET", "/api/v1/search?q=" + urllib.parse.quote("%") + "&library_id=" + std["library_id"])
+        check("检索 % 通配符被转义（不返回全量）", st == 200 and rg["hits"] == 0, rg.get("hits"))
+        # 8) 日志尾部损坏后：写入仍可用（不崩 500），且校验能发现断链
+        with open(os.path.join(data, "日志", "软件日志.jsonl"), "a", encoding="utf-8") as f:
+            f.write("{broken json line\n")
+        st, x2 = c.call("POST", "/api/v1/items", {"library_id": std["library_id"], "title": "尾部损坏后的新条目", "category": "测试", "topic": "自动化", "tags": "a,b", "body": "## 一\n\n损坏恢复测试正文。"})
+        check("日志尾部损坏后新建条目仍成功", st == 201 and x2["item"]["title"] == "尾部损坏后的新条目", (st, str(x2)[:120]))
+        st, h2 = c.call("GET", "/api/v1/health")
+        check("日志尾部损坏后 /health 仍可用且报链异常", st == 200 and h2["ok"] is True and h2["stats"]["log_chain"]["ok"] is False, h2.get("stats", {}).get("log_chain"))
+
         check("全部通过", not FAIL, FAIL)
     finally:
         proc.terminate()

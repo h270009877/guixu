@@ -2,7 +2,7 @@
 """归墟 v0.1.0 本地服务：仅绑定 127.0.0.1，标准库实现，无任何外部网络调用。
 用法：python 归墟/app/server/main.py [--port 8765] [--data <data目录>] [--no-seed]
 """
-import os, sys, json, re, argparse, threading, traceback, urllib.parse
+import os, sys, json, argparse, threading, traceback, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.normpath(os.path.join(HERE, "..", "web"))
 REPO_DIR = os.path.normpath(os.path.join(HERE, "..", ".."))
 DATA_DIR = os.path.join(REPO_DIR, "data")
+MAX_BODY = 8 * 1024 * 1024
+ALLOWED_HOSTS = ("127.0.0.1", "localhost", "::1")
 LOCK = threading.RLock()
 CORE = None
 
@@ -67,12 +69,23 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": {"code": code, "message": message}}, status)
 
     def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n <= 0:
+        raw_len = self.headers.get("Content-Length")
+        if raw_len in (None, ""):
             return {}
-        if n > 8 * 1024 * 1024:
+        try:
+            n = int(raw_len)
+        except (TypeError, ValueError):
+            raise ApiError("bad_length", "Content-Length 非法", 400)
+        if n < 0:
+            raise ApiError("bad_length", "Content-Length 非法", 400)
+        if n == 0:
+            return {}
+        if n > MAX_BODY:
+            self.close_connection = True
             raise ApiError("payload_too_large", "请求体过大", 413)
         raw = self.rfile.read(n)
+        if len(raw) < n:
+            raise ApiError("bad_request", "请求体不完整", 400)
         try:
             obj = json.loads(raw.decode("utf-8"))
         except Exception:
@@ -81,24 +94,45 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError("bad_json", "请求体必须是 JSON 对象", 400)
         return obj
 
+    def _host_name(self):
+        host = (self.headers.get("Host") or "").strip()
+        if not host:
+            return None
+        if host.startswith("["):
+            return host[1:].split("]")[0]
+        return host.rsplit(":", 1)[0] if ":" in host else host
+
+    def _host_ok(self):
+        """只接受本机 Host，防御 DNS Rebinding（攻击者域名解析到 127.0.0.1 后绕过 Origin 同源判断）。"""
+        name = self._host_name()
+        return name is None or name in ALLOWED_HOSTS
+
     def _origin_ok(self):
         origin = self.headers.get("Origin")
         if not origin:
             return True
-        host = self.headers.get("Host", "")
-        return origin in (f"http://{host}", f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}")
+        try:
+            u = urllib.parse.urlsplit(origin)
+            port = u.port
+        except ValueError:
+            return False
+        if u.scheme != "http" or u.hostname not in ALLOWED_HOSTS:
+            return False
+        return port == self.server.server_port
 
     def _static(self, rel):
         rel = rel.lstrip("/")
-        full = os.path.normpath(os.path.join(WEB_DIR, rel))
-        if not full.startswith(WEB_DIR + os.sep) and full != WEB_DIR:
+        base = os.path.realpath(WEB_DIR)
+        full = os.path.realpath(os.path.join(base, rel))
+        if full != base and not full.startswith(base + os.sep):
             self._err(403, "forbidden", "禁止访问")
             return
         if not os.path.isfile(full):
             self._err(404, "not_found", "文件不存在")
             return
         ctype = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-                 ".js": "application/javascript; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json"}.get(os.path.splitext(full)[1], "application/octet-stream")
+                 ".js": "application/javascript; charset=utf-8", ".svg": "image/svg+xml",
+                 ".json": "application/json"}.get(os.path.splitext(full)[1], "application/octet-stream")
         with open(full, "rb") as f:
             data = f.read()
         self.send_response(200)
@@ -115,83 +149,88 @@ class Handler(BaseHTTPRequestHandler):
         path, qs = parsed.path, urllib.parse.parse_qs(parsed.query)
         q = lambda k, d=None: (qs.get(k) or [d])[0]
         try:
+            if not self._host_ok():
+                raise ApiError("bad_host", "拒绝未知 Host 的请求", 403)
             if method == "GET" and not path.startswith("/api/"):
-                if path in ("/", "/index.html"):
-                    return self._static("index.html")
-                return self._static(path.lstrip("/"))
+                return self._static("index.html" if path in ("/", "/index.html") else path.lstrip("/"))
             if not path.startswith("/api/v1/"):
                 return self._err(404, "not_found", "接口不存在")
             if method != "GET" and not self._origin_ok():
                 return self._err(403, "bad_origin", "拒绝来自其它站点的写入请求")
+            # 关键：只在锁内做数据读写；网络写出放到锁外，慢客户端不会阻塞其他请求
             with LOCK:
-                return self._api(method, path[len("/api/v1/"):], q, qs)
+                status, payload = self._api(method, path[len("/api/v1/"):], q, qs)
+            return self._json(payload, status)
         except ApiError as e:
             self._err(e.status, e.code, e.message)
         except Exception:
             traceback.print_exc()
             self._err(500, "internal_error", "服务内部错误")
 
+    @staticmethod
+    def _limit(q, default=200, lo=1, hi=1000):
+        raw = q("limit", str(default))
+        try:
+            val = int(raw if raw is not None else default)
+        except (TypeError, ValueError):
+            raise ApiError("bad_request", "limit 必须为整数", 400)
+        if val < lo:
+            raise ApiError("bad_request", "limit 必须大于 0", 400)
+        return min(val, hi)
+
     def _api(self, method, p, q, qs):
         seg = [urllib.parse.unquote(s) for s in p.split("/") if s]
         c = CORE
         # health
         if method == "GET" and seg == ["health"]:
-            st = c.stats()
-            return self._json({"ok": True, "name": APP_NAME, "version": APP_VERSION, "stats": st, "at": now_iso()})
+            return 200, {"ok": True, "name": APP_NAME, "version": APP_VERSION, "stats": c.stats(), "at": now_iso()}
         # libraries
         if seg == ["libraries"] and method == "GET":
-            return self._json({"libraries": c.libraries(), "current_library_id": c.current_library()})
+            return 200, {"libraries": c.libraries(), "current_library_id": c.current_library()}
         if seg == ["libraries"] and method == "POST":
             b = self._body()
             e = c.create_library(b.get("name", ""), b.get("description", ""), b.get("mode", "standard"))
-            return self._json({"ok": True, "library": e, "libraries": c.libraries()}, 201)
+            return 201, {"ok": True, "library": e, "libraries": c.libraries()}
         if seg == ["libraries", "current"] and method == "POST":
             b = self._body()
-            return self._json({"ok": True, "libraries": c.switch_library(b.get("library_id", ""))})
+            return 200, {"ok": True, "libraries": c.switch_library(b.get("library_id", ""))}
         if len(seg) == 3 and seg[0] == "libraries" and seg[2] == "egress" and method == "POST":
             b = self._body()
             libs = c.set_egress(seg[1], b.get("mode", ""), b.get("reason", ""), b.get("confirm_name"))
-            return self._json({"ok": True, "libraries": libs})
+            return 200, {"ok": True, "libraries": libs}
         # items
         if seg == ["items"] and method == "GET":
-            return self._json({"items": c.list_items(q("library_id")), "current_library_id": c.current_library()})
+            return 200, {"items": c.list_items(q("library_id")), "current_library_id": c.current_library()}
         if seg == ["items"] and method == "POST":
             b = self._body()
             lib_id = b.get("library_id") or c.current_library()
-            tags = b.get("tags") or []
-            if isinstance(tags, str):
-                tags = [t for t in re.split(r"[,，\s]+", tags) if t]
-            it = c.create_item(lib_id, b.get("title", ""), b.get("body", ""), b.get("category", ""), b.get("topic", ""), tags)
-            return self._json({"ok": True, "item": it}, 201)
+            it = c.create_item(lib_id, b.get("title", ""), b.get("body", ""), b.get("category", ""), b.get("topic", ""), b.get("tags"))
+            return 201, {"ok": True, "item": it}
         if len(seg) == 2 and seg[0] == "items" and method == "GET":
-            return self._json({"item": c.get_item(seg[1])})
+            return 200, {"item": c.get_item(seg[1])}
         if len(seg) == 2 and seg[0] == "items" and method == "PATCH":
             b = self._body()
             it = c.update_item(seg[1], b, b.get("expected_version"))
-            return self._json({"ok": True, "item": it})
+            return 200, {"ok": True, "item": it}
         if len(seg) == 3 and seg[0] == "items" and seg[2] == "whitelist":
             if method == "POST":
                 b = self._body()
-                it = c.mark_whitelist(seg[1], b.get("scopes"), b.get("reason", ""))
-                return self._json({"ok": True, "item": it})
+                return 200, {"ok": True, "item": c.mark_whitelist(seg[1], b.get("scopes"), b.get("reason", ""))}
             if method == "DELETE":
-                return self._json({"ok": True, "item": c.clear_whitelist(seg[1])})
+                return 200, {"ok": True, "item": c.clear_whitelist(seg[1])}
         # search
         if seg == ["search"] and method == "GET":
-            qq = q("q", "")
+            qq = q("q", "") or ""
             rows = c.search(qq, q("library_id"))
-            return self._json({"q": qq, "hits": len(rows), "results": rows})
+            return 200, {"q": qq, "hits": len(rows), "results": rows}
         # egress check
         if seg == ["egress", "check"] and method == "POST":
             b = self._body()
-            ids = b.get("item_ids") or []
-            if isinstance(ids, str):
-                ids = [x for x in ids.split(",") if x]
-            res = c.check_egress(b.get("library_id"), ids, b.get("purpose", "ai_analysis"))
-            return self._json(res)
+            res = c.check_egress(b.get("library_id"), b.get("item_ids"), b.get("purpose", "ai_analysis"))
+            return 200, res
         # logs
         if seg == ["logs"] and method == "GET":
-            return self._json({"logs": c.logs(int(q("limit", "200") or 200))})
+            return 200, {"logs": c.logs(self._limit(q))}
         if seg == ["logs", "verify"] and method == "GET":
             chain = c.verify_chain(c.log_path)
             bad_items = []
@@ -199,9 +238,9 @@ class Handler(BaseHTTPRequestHandler):
                 if "操作日志.jsonl" in fns:
                     r = c.verify_chain(os.path.join(dp, "操作日志.jsonl"))
                     if not r.get("ok"):
-                        bad_items.append({"path": os.path.relpath(dp, c.root), **r})
-            return self._json({"software_log": chain, "item_logs_bad": bad_items})
-        return self._err(404, "not_found", "接口不存在")
+                        bad_items.append({"path": os.path.relpath(dp, c.root).replace("\\", "/"), **r})
+            return 200, {"software_log": chain, "item_logs_bad": bad_items}
+        raise ApiError("not_found", "接口不存在", 404)
 
     def do_GET(self):
         self._route("GET")
@@ -217,13 +256,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global CORE, DATA_DIR
+    global CORE
     ap = argparse.ArgumentParser(description="归墟本地服务")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--data", default=DATA_DIR)
     ap.add_argument("--no-seed", action="store_true")
     ap.add_argument("--reindex", action="store_true")
     args = ap.parse_args()
+    if not (1 <= args.port <= 65535):
+        ap.error("--port 必须在 1–65535 之间")
     CORE = Core(args.data)
     if args.no_seed:
         CORE.reindex()
@@ -232,14 +273,23 @@ def main():
     if args.reindex:
         CORE.reindex()
     CORE.log("app_start", f"归墟 v{APP_VERSION} 启动", {"port": args.port, "bind": "127.0.0.1"})
-    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError as e:
+        CORE.close()
+        print(f"启动失败：无法监听 127.0.0.1:{args.port}（{e}）", file=sys.stderr)
+        return 1
     srv.daemon_threads = True
     print(f"归墟 v{APP_VERSION} 已启动：http://127.0.0.1:{args.port}/  （数据目录：{CORE.root}）")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\n已停止")
+    finally:
+        srv.server_close()
+        CORE.close()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

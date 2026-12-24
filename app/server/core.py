@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """归墟 v0.1.0 内核：库/条目/白名单/出站判定/全文索引/哈希链日志（仅标准库）。"""
-import os, re, json, time, hashlib, shutil, sqlite3, secrets, string
+import os, re, json, hashlib, sqlite3, shutil, secrets, string, threading
+from collections import deque
 from datetime import datetime
 
 SCHEMA_LIB = "3.1"
@@ -35,13 +36,23 @@ def rand_code(n=4):
 
 
 def write_text_atomic(path, text, newline="\n"):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline=newline) as f:
-        f.write(text)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    """原子写：同目录临时文件 → fsync → os.replace；任何失败都清理临时文件。"""
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8", newline=newline) as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 def write_json_atomic(path, obj):
@@ -153,6 +164,24 @@ def content_hash(fm, body):
     return "sha256:" + sha256_hex(canon(core))
 
 
+def norm_tags(v):
+    """把标签统一成去空白字符串列表：接受数组或逗号分隔字符串（修复 PATCH 传字符串被逐字符拆开的问题）。"""
+    if v is None:
+        return []
+    if isinstance(v, str):
+        parts = re.split(r"[,，、]+", v)
+    elif isinstance(v, (list, tuple)):
+        parts = v
+    else:
+        raise ApiError("bad_tags", "tags 必须是字符串数组或逗号分隔字符串", 400)
+    out = []
+    for t in parts:
+        s = "" if t is None else str(t).strip()
+        if s:
+            out.append(s)
+    return out[:30]
+
+
 def clean_title(title, n=24):
     t = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title or "").strip().rstrip(". ")
     return (t[:n] or "未命名").strip()
@@ -173,6 +202,13 @@ class Core:
         self.db.execute("CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, library_id TEXT, title TEXT, body TEXT, tags TEXT, category TEXT, topic TEXT, version INTEGER, path TEXT, updated TEXT)")
         self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(id UNINDEXED, title, body, tags, tokenize='trigram')")
         self.db.commit()
+        self._chain_cache = {}
+
+    def close(self):
+        try:
+            self.db.close()
+        except Exception:
+            pass
 
     # ---- paths ----
     def lib_root(self, lib_id):
@@ -188,23 +224,56 @@ class Core:
         return read_json(self.registry_path, None) or {"schema_version": SCHEMA_LIB, "rule_id": "library-registry@3.1.0", "current_library_id": None, "updated_at": None, "libraries": []}
 
     # ---- 软件日志（哈希链） ----
+    @staticmethod
+    def _tail_event(path):
+        """只读文件尾部取最后一条有效事件（O(1) 而非读整文件）；尾部损坏返回 None。"""
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            return None
+        if size <= 0:
+            return None
+        try:
+            with open(path, "rb") as f:
+                if size > 65536:
+                    f.seek(size - 65536)
+                    data = f.read()
+                    cut = data.find(b"\n")
+                    data = data[cut + 1:] if cut >= 0 else data
+                else:
+                    data = f.read()
+        except OSError:
+            return None
+        for raw in reversed(data.decode("utf-8", errors="replace").splitlines()):
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                ev = json.loads(raw)
+            except Exception:
+                continue          # 跳过损坏行，继续向前找最后一条有效事件
+            if isinstance(ev, dict):
+                return ev
+            continue
+        return None
+
     def _append_chained(self, path, fields):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         prev, seq = GENESIS, 1
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                lines = [l for l in f.read().split("\n") if l.strip()]
-            if lines:
-                last = json.loads(lines[-1])
-                prev, seq = last.get("event_hash", GENESIS), int(last.get("seq", 0)) + 1
-        except FileNotFoundError:
-            pass
+        last = self._tail_event(path)
+        if last:
+            try:
+                seq = int(last.get("seq", 0)) + 1
+                prev = str(last.get("event_hash") or GENESIS)
+            except (TypeError, ValueError):
+                prev, seq = GENESIS, 1
         ev = {"seq": seq, "at": now_iso(), "actor": "human:owner"}
         ev.update(fields)
         ev["prev_hash"] = prev
         ev["event_hash"] = "sha256:" + sha256_hex(prev + "\n" + canon({k: v for k, v in ev.items() if k != "event_hash"}))
         with open(path, "a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+            f.flush()
         return ev
 
     def log(self, action, summary, detail=None):
@@ -214,17 +283,38 @@ class Core:
         return self._append_chained(self.log_path, fields)
 
     def logs(self, limit=200):
+        try:
+            limit = int(limit)
+        except (TypeError, ValueError):
+            limit = 200
+        limit = max(1, min(limit, 1000))
         out = []
         if os.path.isfile(self.log_path):
-            with open(self.log_path, "r", encoding="utf-8") as f:
+            tail = deque(maxlen=limit)
+            with open(self.log_path, "r", encoding="utf-8", errors="replace") as f:
                 for line in f:
                     if line.strip():
-                        try:
-                            out.append(json.loads(line))
-                        except Exception:
-                            pass
-        out.reverse()
-        return out[:limit]
+                        tail.append(line)
+            for line in reversed(tail):
+                try:
+                    out.append(json.loads(line))
+                except Exception:
+                    pass
+        return out
+
+    @staticmethod
+    def _chain_ok(events):
+        """校验已读入的事件序列哈希链（不重复读盘）。"""
+        prev, seq = GENESIS, 1
+        for ev in events:
+            if not isinstance(ev, dict):
+                return False
+            body = {k: v for k, v in ev.items() if k != "event_hash"}
+            calc = "sha256:" + sha256_hex(str(ev.get("prev_hash", "")) + "\n" + canon(body))
+            if ev.get("prev_hash") != prev or ev.get("event_hash") != calc or ev.get("seq") != seq:
+                return False
+            prev, seq = ev["event_hash"], seq + 1
+        return True
 
     @staticmethod
     def verify_chain(path):
@@ -232,7 +322,7 @@ class Core:
         ok, bad = True, None
         if not os.path.isfile(path):
             return {"ok": True, "events": 0}
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
             for i, line in enumerate(f, 1):
                 if not line.strip():
                     continue
@@ -241,6 +331,8 @@ class Core:
                     ev = json.loads(line)
                 except Exception:
                     ok, bad = False, {"line": i, "why": "坏行"}; break
+                if not isinstance(ev, dict):
+                    ok, bad = False, {"line": i, "why": "坏行"}; break
                 body = {k: v for k, v in ev.items() if k != "event_hash"}
                 calc = "sha256:" + sha256_hex(str(ev.get("prev_hash", "")) + "\n" + canon(body))
                 if ev.get("prev_hash") != prev or ev.get("event_hash") != calc or ev.get("seq") != seq:
@@ -248,15 +340,49 @@ class Core:
                 prev, seq = ev["event_hash"], seq + 1
         return {"ok": ok, "events": n, "bad": bad}
 
+    def _verify_chain_cached(self, path):
+        """按 (mtime, size) 缓存校验结果，避免每次 /health 整文件重算。"""
+        try:
+            st = os.stat(path)
+            key = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return {"ok": True, "events": 0}
+        hit = self._chain_cache.get(path)
+        if hit and hit[0] == key:
+            return hit[1]
+        res = self.verify_chain(path)
+        self._chain_cache[path] = (key, res)
+        return res
+
     # ---- 库 ----
-    def effective_egress(self, lib_id, reg=None):
+    def _lib_info(self, entry, ctx=None):
+        """读库信息.json；同一请求内（ctx）按库缓存，避免 list_items 等循环重复读盘。"""
+        lib_id = entry.get("library_id")
+        cache = ctx.setdefault("info", {}) if ctx is not None else None
+        if cache is not None and lib_id in cache:
+            return cache[lib_id]
+        info = read_json(os.path.join(self.root, *entry["path"].split("/"), "库信息.json"), None)
+        if cache is not None:
+            cache[lib_id] = info
+        return info
+
+    def effective_egress(self, lib_id, reg=None, ctx=None):
         """双源一致才生效；任何不一致/缺失/损坏一律按敏感库（fail-closed）。"""
-        reg = reg or self._registry()
+        if ctx is not None:
+            cache = ctx.setdefault("eff", {})
+            if lib_id in cache:
+                return cache[lib_id]
+            res = self._effective_egress(lib_id, reg, ctx)
+            cache[lib_id] = res
+            return res
+        return self._effective_egress(lib_id, reg, None)
+
+    def _effective_egress(self, lib_id, reg, ctx):
+        reg = reg or (ctx or {}).get("reg") or self._registry()
         entry = next((e for e in reg.get("libraries", []) if e.get("library_id") == lib_id), None)
         if not entry:
             return {"mode": "sensitive", "raw_mode": None, "verified": False, "reason": "library_unregistered", "generation": 0}
-        info_path = os.path.join(self.root, *entry["path"].split("/"), "库信息.json")
-        info = read_json(info_path, None)
+        info = self._lib_info(entry, ctx)
         eg = (info or {}).get("egress") or {}
         try:
             mode, gen, pv, upd = eg["mode"], int(eg["generation"]), eg["policy_version"], eg["updated_at"]
@@ -279,23 +405,22 @@ class Core:
 
     def libraries(self):
         reg = self._registry()
+        ctx = {"reg": reg}
         out = []
         for e in reg.get("libraries", []):
-            eff = self.effective_egress(e["library_id"], reg)
+            eff = self.effective_egress(e["library_id"], reg, ctx)
             out.append({"library_id": e["library_id"], "name": e["name"], "path": e["path"],
                         "mode": eff["mode"], "raw_mode": eff["raw_mode"], "verified": eff["verified"],
                         "reason": eff["reason"], "generation": eff["generation"],
                         "current": e["library_id"] == reg.get("current_library_id"),
-                        "item_count": self._count_items(e["path"])})
+                        "item_count": self._count_items(e["library_id"])})
         return out
 
-    def _count_items(self, rel):
-        d = os.path.join(self.root, *rel.split("/"))
-        n = 0
-        for dp, dns, fns in os.walk(d):
-            if "正文.md" in fns:
-                n += 1
-        return n
+    def _count_items(self, lib_id):
+        try:
+            return int(self.db.execute("SELECT COUNT(*) FROM docs WHERE library_id=?", (lib_id,)).fetchone()[0])
+        except sqlite3.Error:
+            return 0
 
     def current_library(self):
         reg = self._registry()
@@ -314,7 +439,8 @@ class Core:
         return self.libraries()
 
     def create_library(self, name, description="", mode="standard"):
-        name = (name or "").strip()
+        name = ("" if name is None else str(name)).strip()
+        description = "" if description is None else str(description)
         if not name or re.search(r'[\\/:*?"<>|]', name) or name in (".", ".."):
             raise ApiError("bad_library_name", "库名不能为空，且不能包含 \\ / : * ? \" < > |", 400)
         reg = self._registry()
@@ -323,6 +449,8 @@ class Core:
         if mode not in ("standard", "sensitive"):
             raise ApiError("bad_mode", "mode 只能是 standard 或 sensitive", 400)
         lib_id = "lib_" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
+        while any(e.get("library_id") == lib_id for e in reg["libraries"]):
+            lib_id = "lib_" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
         ts = now_iso()
         d = os.path.join(self.root, "知识库", name)
         os.makedirs(d, exist_ok=True)
@@ -356,7 +484,7 @@ class Core:
             raise ApiError("library_info_missing", "库信息.json 缺失，无法修改策略", 500)
         eff_before = self.effective_egress(lib_id, reg)
         if eff_before["mode"] == "sensitive" and mode == "standard":
-            if (confirm_name or "").strip() != entry["name"]:
+            if ("" if confirm_name is None else str(confirm_name)).strip() != entry["name"]:
                 raise ApiError("confirm_name_required", "把敏感库改回通用库需要输入库名确认", 400)
         old_eg = info.get("egress") or {}
         if old_eg.get("mode") == mode and eff_before["verified"]:
@@ -365,7 +493,7 @@ class Core:
         ts = now_iso()
         change_id = "egc_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + rand_code()
         info["egress"] = {"mode": mode, "generation": gen, "policy_version": POLICY_VERSION,
-                          "change_id": change_id, "updated_at": ts, "updated_by": "human:owner", "reason": (reason or "")[:100]}
+                          "change_id": change_id, "updated_at": ts, "updated_by": "human:owner", "reason": str(reason or "")[:100]}
         write_json_atomic(os.path.join(ldir, "库信息.json"), info)
         entry["egress"] = {"mode": mode, "generation": gen, "policy_hash": self.policy_hash(lib_id, mode, gen, ts), "updated_at": ts}
         reg["updated_at"] = ts
@@ -447,25 +575,36 @@ class Core:
                 return dp
         raise ApiError("item_not_found", "条目不存在", 404)
 
-    def _lib_of_path(self, item_dir):
+    def _lib_of_path(self, item_dir, ctx=None):
         rel = os.path.relpath(item_dir, self.root).replace("\\", "/")
         parts = rel.split("/")
         if len(parts) < 4 or parts[0] != "知识库":
             raise ApiError("item_lost", "条目不在知识库目录内", 500)
-        ldir = os.path.join(self.root, "知识库", parts[1])
-        info = read_json(os.path.join(ldir, "库信息.json"), {}) or {}
-        return info.get("library_id"), parts[1]
+        name = parts[1]
+        reg = (ctx or {}).get("reg") or self._registry()
+        entry = next((e for e in reg.get("libraries", []) if e.get("name") == name), None)
+        if entry:
+            return entry.get("library_id"), name
+        info = read_json(os.path.join(self.root, "知识库", name, "库信息.json"), {}) or {}
+        return info.get("library_id"), name
 
     # ---- 条目 ----
-    def _new_item_id(self):
+    def _next_item_id(self, lib_dir, lib_name, fm):
+        """当日顺序号：先取索引里当日最大号，再确认目录未被占用（不遍历整库）。"""
         d = datetime.now().strftime("%Y%m%d")
-        mx = 0
-        for dp, dns, fns in os.walk(os.path.join(self.root, "知识库")):
-            for name in dns:
-                m = re.search(r"__kb_" + d + r"_(\d{4})$", name)
-                if m:
-                    mx = max(mx, int(m.group(1)))
-        return f"kb_{d}_{mx + 1:04d}"
+        base = f"kb_{d}_"
+        row = self.db.execute("SELECT MAX(id) FROM docs WHERE id LIKE ?", (base + "%",)).fetchone()
+        n = 1
+        if row and row[0]:
+            try:
+                n = int(str(row[0])[-4:]) + 1
+            except (TypeError, ValueError):
+                n = 1
+        while True:
+            fm["id"] = base + f"{n:04d}"
+            if not os.path.exists(self._item_dir(lib_dir, lib_name, fm)):
+                return fm["id"]
+            n += 1
 
     def _read_item(self, folder):
         with open(os.path.join(folder, "正文.md"), "r", encoding="utf-8") as f:
@@ -503,7 +642,7 @@ class Core:
         if mirror.get("mark_id") != block.get("mark_id") or list(mirror.get("scopes") or []) != list(block.get("scopes") or []):
             return {**base, "state": "pending", "mark_id": block.get("mark_id")}
         evs, path = self._events(folder)
-        if not evs or any(e is None for e in evs) or not self.verify_chain(path).get("ok"):
+        if not evs or not self._chain_ok(evs):
             return {**base, "state": "pending", "mark_id": block.get("mark_id")}
         last = None
         for ev in reversed(evs):
@@ -521,13 +660,15 @@ class Core:
             res["state"] = "active"
         return res
 
-    def get_item(self, item_id):
+    def get_item(self, item_id, ctx=None):
         folder = self._path_of(item_id)
         fm, body, manifest = self._read_item(folder)
+        if not fm.get("id") or not fm.get("title"):
+            raise ApiError("bad_markdown", "正文.md 缺少 id 或 title", 500)
         cur = content_hash(fm, body)
         wl = self.whitelist_state(fm, manifest, cur, folder)
-        lib_id, lib_name = self._lib_of_path(folder)
-        eff = self.effective_egress(lib_id)
+        lib_id, lib_name = self._lib_of_path(folder, ctx)
+        eff = self.effective_egress(lib_id, (ctx or {}).get("reg"), ctx)
         wl["library_blocked"] = eff["mode"] != "standard"
         return {"id": fm["id"], "title": fm["title"], "category": fm.get("category", ""), "topic": fm.get("topic", ""),
                 "tags": fm.get("tags", []), "version": fm.get("version", 1), "created": fm.get("created"),
@@ -539,52 +680,67 @@ class Core:
         reg = self._registry()
         if not lib_id:
             lib_id = reg.get("current_library_id")
+        try:
+            limit = max(1, min(int(limit), 2000))
+        except (TypeError, ValueError):
+            limit = 500
         rows = self.db.execute("SELECT id FROM docs WHERE library_id=? ORDER BY updated DESC LIMIT ?", (lib_id or "", limit)).fetchall()
+        ctx = {"reg": reg}   # 同一请求内缓存库信息与策略判定，避免逐条重复读盘
         out = []
         for (iid,) in rows:
             try:
-                it = self.get_item(iid)
-            except ApiError:
+                it = self.get_item(iid, ctx=ctx)
+            except (ApiError, OSError, sqlite3.Error):
                 continue
             out.append({k: it[k] for k in ("id", "title", "category", "topic", "tags", "version", "updated", "whitelist", "library_id")})
         return out
 
     def create_item(self, lib_id, title, body, category="", topic="", tags=None):
-        title = (title or "").strip()
+        title = ("" if title is None else str(title)).strip()
+        category = ("" if category is None else str(category)).strip()
+        topic = ("" if topic is None else str(topic)).strip()
         if not title:
             raise ApiError("title_required", "标题必填", 400)
-        if not (topic or "").strip():
+        if not topic:
             raise ApiError("topic_required", "主题必填（决策 45-B：导入时必填主题）", 400)
+        body = "" if body is None else body
+        if not isinstance(body, str):
+            raise ApiError("bad_body", "正文必须是字符串", 400)
         reg = self._registry()
-        entry = next((e for e in reg["libraries"] if e["library_id"] == lib_id), None)
+        entry = next((e for e in reg.get("libraries", []) if e.get("library_id") == lib_id), None)
         if not entry:
             raise ApiError("library_not_found", "知识库不存在", 404)
         lib_dir = os.path.join(self.root, *entry["path"].split("/"))
         ts = now_iso()
-        tags = [t.strip() for t in (tags or []) if str(t).strip()][:30]
-        fm = {"id": self._new_item_id(), "title": title, "created": ts, "updated": ts, "category": (category or "").strip(),
-              "topic": (topic or "").strip(), "tags": tags, "version": 1}
+        tags = norm_tags(tags)
+        fm = {"id": "", "title": title, "created": ts, "updated": ts, "category": category,
+              "topic": topic, "tags": tags, "version": 1}
+        self._next_item_id(lib_dir, entry["name"], fm)
         h = content_hash(fm, body)
         fm["content_hash"] = h
         final = self._item_dir(lib_dir, entry["name"], fm)
         tmp = os.path.join(self.root, "临时", fm["id"])
-        if os.path.isdir(tmp):
-            shutil.rmtree(tmp)
-        os.makedirs(os.path.join(tmp, "版本"), exist_ok=True)
-        os.makedirs(os.path.join(tmp, "附件"), exist_ok=True)
-        os.makedirs(os.path.join(tmp, "扩展"), exist_ok=True)
-        md = dump_md(fm, body)
-        write_text_atomic(os.path.join(tmp, "正文.md"), md)
-        write_text_atomic(os.path.join(tmp, "版本", "v0001.md"), md)
-        manifest = {"schema_version": SCHEMA_ITEM, "id": fm["id"], "title": title, "version": 1, "content_hash": h,
-                    "created": ts, "updated": ts, "category": fm["category"], "topic": fm["topic"], "tags": tags,
-                    "whitelist": None, "log_head": None}
-        write_json_atomic(os.path.join(tmp, "清单.json"), manifest)
-        self._append_chained(os.path.join(tmp, "操作日志.jsonl"), {"action": "create", "detail": {"title": title}})
-        manifest["log_head"] = self._events(tmp)[0][-1]["event_hash"]
-        write_json_atomic(os.path.join(tmp, "清单.json"), manifest)
-        os.makedirs(os.path.dirname(final), exist_ok=True)
-        shutil.move(tmp, final)
+        try:
+            if os.path.isdir(tmp):
+                shutil.rmtree(tmp)
+            for sub in ("版本", "附件", "扩展"):
+                os.makedirs(os.path.join(tmp, sub), exist_ok=True)
+            md = dump_md(fm, body)
+            write_text_atomic(os.path.join(tmp, "正文.md"), md)
+            write_text_atomic(os.path.join(tmp, "版本", "v0001.md"), md)
+            manifest = {"schema_version": SCHEMA_ITEM, "id": fm["id"], "title": title, "version": 1, "content_hash": h,
+                        "created": ts, "updated": ts, "category": fm["category"], "topic": fm["topic"], "tags": tags,
+                        "whitelist": None, "log_head": None}
+            write_json_atomic(os.path.join(tmp, "清单.json"), manifest)
+            ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"), {"action": "create", "detail": {"title": title}})
+            manifest["log_head"] = ev["event_hash"]
+            write_json_atomic(os.path.join(tmp, "清单.json"), manifest)
+            os.makedirs(os.path.dirname(final), exist_ok=True)
+            shutil.move(tmp, final)
+        except Exception:
+            if os.path.isdir(tmp):
+                shutil.rmtree(tmp, ignore_errors=True)   # 失败不留半成品
+            raise
         self._index_put(lib_id, fm, body, os.path.relpath(final, self.root).replace("\\", "/"))
         self.log("item_create", f"新建条目「{title}」", {"item_id": fm["id"], "library_id": lib_id})
         return self.get_item(fm["id"])
@@ -592,19 +748,28 @@ class Core:
     def update_item(self, item_id, fields, expected_version=None):
         folder = self._path_of(item_id)
         fm, body, manifest = self._read_item(folder)
-        if expected_version is not None and int(expected_version) != int(fm.get("version", 1)):
-            raise ApiError("version_conflict", "条目已被修改（版本不一致），请刷新后重试", 409)
+        if expected_version is not None:
+            try:
+                exp = int(expected_version)
+            except (TypeError, ValueError):
+                raise ApiError("bad_request", "expected_version 必须为整数", 400)
+            if exp != int(fm.get("version", 1)):
+                raise ApiError("version_conflict", "条目已被修改（版本不一致），请刷新后重试", 409)
         lib_id, _ = self._lib_of_path(folder)
         reg = self._registry()
-        entry = next(e for e in reg["libraries"] if e["library_id"] == lib_id)
+        entry = next((e for e in reg.get("libraries", []) if e.get("library_id") == lib_id), None)
+        if not entry:
+            raise ApiError("library_not_found", "知识库不存在", 404)
         lib_dir = os.path.join(self.root, *entry["path"].split("/"))
         old_folder = folder
         for k in ("title", "category", "topic"):
             if k in fields and fields[k] is not None:
                 fm[k] = str(fields[k]).strip()
         if "tags" in fields and fields["tags"] is not None:
-            fm["tags"] = [t.strip() for t in fields["tags"] if str(t).strip()][:30]
+            fm["tags"] = norm_tags(fields["tags"])
         if "body" in fields and fields["body"] is not None:
+            if not isinstance(fields["body"], str):
+                raise ApiError("bad_body", "正文必须是字符串", 400)
             body = fields["body"]
         if not fm.get("title"):
             raise ApiError("title_required", "标题必填", 400)
@@ -634,7 +799,13 @@ class Core:
     def mark_whitelist(self, item_id, scopes, reason=""):
         folder = self._path_of(item_id)
         fm, body, manifest = self._read_item(folder)
-        scopes = [s for s in (scopes or ["ai_analysis", "summary_external"]) if s in PURPOSES]
+        scopes = scopes if isinstance(scopes, (list, tuple)) else ([scopes] if isinstance(scopes, str) else [])
+        seen = set()
+        clean = []
+        for s in (scopes or ["ai_analysis", "summary_external"]):
+            if s in PURPOSES and s not in seen:
+                seen.add(s); clean.append(s)
+        scopes = clean
         if not scopes:
             raise ApiError("bad_scopes", "至少选择一个受信任范围（ai_analysis / summary_external）", 400)
         cur = content_hash(fm, body)
@@ -680,26 +851,31 @@ class Core:
             lib_id = reg.get("current_library_id")
         if not q:
             return []
+        try:
+            limit = max(1, min(int(limit), 200))
+        except (TypeError, ValueError):
+            limit = 50
         rows = []
         if len(q) >= 3:
             fq = '"' + q.replace('"', '""') + '"'
             try:
-                cur = self.db.execute("SELECT id, snippet(docs_fts,2,'⟦','⟧','…',14) FROM docs_fts WHERE docs_fts MATCH ? LIMIT ?", (fq, limit * 3))
-                cand = cur.fetchall()
-            except sqlite3.OperationalError:
-                cand = []
-            ids = [c[0] for c in cand]
-            snips = {c[0]: c[1] for c in cand}
-            for iid in ids:
-                r = self.db.execute("SELECT id,library_id,title,category,topic,version,updated FROM docs WHERE id=?", (iid,)).fetchone()
-                if r and (not lib_id or r[1] == lib_id):
-                    rows.append({"id": r[0], "title": r[2], "category": r[3], "topic": r[4], "version": r[5], "updated": r[6], "snippet": snips.get(iid, "")})
-            rows = rows[:limit]
+                cur = self.db.execute(
+                    "SELECT d.id, d.title, d.category, d.topic, d.version, d.updated, snippet(docs_fts, 2, '⟦', '⟧', '…', 14) "
+                    "FROM docs_fts JOIN docs d ON d.id = docs_fts.id "
+                    "WHERE docs_fts MATCH ? AND d.library_id = ? LIMIT ?",
+                    (fq, lib_id or "", limit))
+                rows = [{"id": r[0], "title": r[1], "category": r[2], "topic": r[3], "version": r[4],
+                         "updated": r[5], "snippet": r[6] or ""} for r in cur.fetchall()]
+            except sqlite3.Error:
+                rows = []
         if not rows:
-            like = f"%{q}%"
-            cur = self.db.execute("SELECT id,title,category,topic,version,updated,substr(body, max(1,instr(body,?)-30), 140) FROM docs WHERE library_id=? AND (title LIKE ? OR body LIKE ? OR tags LIKE ?) LIMIT ?",
-                                  (q, lib_id or "", like, like, like, limit))
-            rows = [{"id": r[0], "title": r[1], "category": r[2], "topic": r[3], "version": r[4], "updated": r[5], "snippet": (r[6] or "").replace("\n", " ")} for r in cur.fetchall()]
+            like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            cur = self.db.execute(
+                "SELECT id,title,category,topic,version,updated,substr(body, max(1,instr(body,?)-30), 140) FROM docs "
+                "WHERE library_id=? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\') LIMIT ?",
+                (q, lib_id or "", like, like, like, limit))
+            rows = [{"id": r[0], "title": r[1], "category": r[2], "topic": r[3], "version": r[4],
+                     "updated": r[5], "snippet": (r[6] or "").replace("\n", " ")} for r in cur.fetchall()]
         if lib_id:
             self.log("search", f"检索「{q}」命中 {len(rows)} 条", {"q": q, "hits": len(rows), "library_id": lib_id})
         return rows
@@ -707,20 +883,21 @@ class Core:
     # ---- 出站判定（MVP：本地判定，不存在任何真实外部调用） ----
     def check_egress(self, lib_id, item_ids, purpose, dry=True):
         lib_id = lib_id or self.current_library()
+        item_ids = self._norm_ids(item_ids)
         eff = self.effective_egress(lib_id)
         base = {"library_id": lib_id, "effective_mode": eff["mode"], "policy_verified": eff["verified"],
                 "purpose": purpose, "network": "none", "note": "v0.1.0 未接入任何真实外部引擎；本接口只做出站判定"}
         if eff["mode"] != "standard":
-            self.log("egress_blocked", "出站被拒绝：当前库为敏感库", {"library_id": lib_id, "reason": "library_sensitive", "item_ids": item_ids or []})
+            self.log("egress_blocked", "出站被拒绝：当前库为敏感库", {"library_id": lib_id, "reason": "library_sensitive", "item_ids": item_ids})
             return {**base, "allowed": False, "reason": "library_sensitive", "items": []}
         if purpose not in PURPOSES:
             return {**base, "allowed": False, "reason": "invalid_purpose", "items": []}
         items = []
         allowed = True
-        for iid in item_ids or []:
+        for iid in item_ids:
             try:
                 it = self.get_item(iid)
-            except ApiError:
+            except (ApiError, OSError):
                 items.append({"id": iid, "ok": False, "reason": "item_not_found"}); allowed = False; continue
             wl = it["whitelist"]
             if it["library_id"] != lib_id:
@@ -733,14 +910,26 @@ class Core:
             else:
                 items.append({"id": iid, "ok": True, "reason": "ok", "mark_id": wl["mark_id"]})
         if allowed:
-            self.log("egress_allowed", f"出站判定通过（{purpose}，{len(items)} 条）", {"library_id": lib_id, "purpose": purpose, "item_ids": item_ids or []})
+            self.log("egress_allowed", f"出站判定通过（{purpose}，{len(items)} 条）", {"library_id": lib_id, "purpose": purpose, "item_ids": item_ids})
             return {**base, "allowed": True, "reason": "allowed_local_simulation", "items": items}
-        self.log("egress_blocked", "出站被拒绝：白名单未生效", {"library_id": lib_id, "purpose": purpose, "item_ids": item_ids or []})
+        self.log("egress_blocked", "出站被拒绝：白名单未生效", {"library_id": lib_id, "purpose": purpose, "item_ids": item_ids})
         return {**base, "allowed": False, "reason": "whitelist_not_effective", "items": items}
+
+    @staticmethod
+    def _norm_ids(item_ids):
+        if item_ids is None:
+            return []
+        if isinstance(item_ids, str):
+            item_ids = [x.strip() for x in item_ids.split(",") if x.strip()]
+        if not isinstance(item_ids, (list, tuple)):
+            raise ApiError("bad_request", "item_ids 必须是条目 id 数组", 400)
+        if len(item_ids) > 200:
+            raise ApiError("bad_request", "item_ids 数量过多（上限 200）", 400)
+        return [str(x) for x in item_ids if x is not None and str(x).strip()]
 
     # ---- 新建内容自动检索入口用 ----
     def stats(self):
         reg = self._registry()
         return {"libraries": len(reg.get("libraries", [])), "current_library_id": reg.get("current_library_id"),
                 "items": self.db.execute("SELECT COUNT(*) FROM docs").fetchone()[0],
-                "log_chain": self.verify_chain(self.log_path)}
+                "log_chain": self._verify_chain_cached(self.log_path)}
