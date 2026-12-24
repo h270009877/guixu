@@ -1,7 +1,7 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 当前：**v0.8.0（M1–M6 + 页面结构嗅探器 + 页面模块清单 / 站点规则库）** —— FastAPI 本地服务 + 原生 JS 界面；覆盖「结构嗅探 → 模块勾选 → 采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
+> 当前：**v0.9.0（M1–M6 + 页面结构嗅探器 + 页面模块清单 / 站点规则库 + 浏览器采集插件 / 规则管理）** —— FastAPI 本地服务 + 原生 JS 界面 + Chrome/Edge 轻量采集插件；覆盖「浏览器采集 / 结构嗅探 → 模块勾选 → 采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
 > 路线、差异盘点与验收记录见 `00_策划与规范/归墟知识库_开发计划与v0.2迭代清单_v1.0.md`。
 
 ## 里程碑
@@ -17,6 +17,7 @@
 | M6 | v0.7.0 | `57da8ba` | 剪贴板 / AI 问答入库、外链图文知识笔记导出（自包含 HTML）、备份中心、`.kbpack` 导出/导入、启动脚本 |
 | M6.5 | v0.8.0 | `29b6bac` | 页面结构嗅探器（采集前置）：页面类型 / 布局 / 内容区块 / 导航结构 / 图片文本分布 / 结构预览 SVG / 采集范围建议 / 可复用接口 |
 | M6.6 | v0.8.0 | `9d46703` | 页面模块清单（分组 / 默认采用排除 / 逐项可勾 / 内嵌 PDF·Markdown 默认采用 / 结构指纹）· 按勾选抓取（`module_ids`）· 站点嗅探规则库（`POST /sniff/rules`，`设置/嗅探规则库.json`）· 导入弹窗「检测到新页面结构」+ 取消 / 仅本次跳过 / 录入规则库并抓取 |
+| M6.7 | v0.9.0 | 本提交 | 浏览器采集插件（MV3，`app/extension/`，Chrome/Edge 开发者模式加载）：只读当前页已渲染 HTML → 本机预检 / 按模块采集 / 文档直采；配对码 + 设备令牌（`设置/插件令牌.json` 只存 sha256）· 规则库管理（列表 / 改名 / 启停 / 删除 + 设置页面板，`/plugin/rules` 与 `/sniff/rules` 增补）· 结构指纹 v2（仅资料主体默认采用模块骨架，旧规则保留不命中）· 修复 R2（网页端导入弹窗不再隐式开启出站总开关，改为显式按钮）· 版本升 v0.9.0 |
 
 ## 目录
 
@@ -32,15 +33,17 @@
 │  │  ├─ app.py            应用装配：Host/Origin/CSP 中间件、异常处理、静态资源
 │  │  ├─ core.py           库 / 条目 / 密级 / 保护白名单 / 出站判定 / 设置 / FTS5 / 哈希链日志
 │  │  ├─ routers/          health / libraries / items / search / egress / logs / settings /
-│  │  │                    capture / compliance / ai / presentation / backup / kbpack / sniffer
+│  │  │                    capture / compliance / ai / presentation / backup / kbpack / sniffer / plugin
 │  │  └─ services/         web_capture（采集）· sniffer（结构嗅探）· page_modules（页面模块化）·
-│  │                       sniff_rules（站点嗅探规则库）· compliance（合规）· ai_gateway（AI 网关）·
-│  │                       presentation（总结/标签/关系谱/相似/工作台）· notes（文本入库/图文笔记）·
-│  │                       backup（备份中心）· kbpack（知识包）
+│  │                       sniff_rules（站点嗅探规则库）· plugin_auth（插件配对/设备令牌）·
+│  │                       plugin_capture（插件预检/渲染后 HTML 采集）· compliance（合规）·
+│  │                       ai_gateway（AI 网关）· presentation（总结/标签/关系谱/相似/工作台）·
+│  │                       notes（文本入库/图文笔记）· backup（备份中心）· kbpack（知识包）
 │  ├─ web/                 前端（index.html + app.css + app.js，原生 JS 无构建）
-│  └─ tests/               9 套自动化测试（共 731 项断言）+ real_web_check.py（可选联网抽查）
+│  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
+│  └─ tests/               10 套自动化测试（共 871 项断言）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
-├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则）
+├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
 ```
 
@@ -69,6 +72,8 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 - **智能分析**（顶栏）：从当前库选候选（排除受保护/敏感）→ 上下文包 → 确认卡 → 确认发送 → 台账。
 - **导出图文笔记**（条目详情）：自包含单文件 HTML（图片本地化内嵌 data URI、无脚本）；受保护/敏感库条目禁用。
 - **设置 → 备份中心 / 知识包**：运行备份、校验备份版本、列出历史；导出 `.kbpack`、选择文件导入（skip / rename / overwrite，可仅预览）。
+- **设置 → 浏览器插件**：生成 6 位数字配对码（5 分钟有效、一次有效）给浏览器插件配对；查看已配对设备并撤销；下方「站点规则库」可改名 / 停用启用 / 删除规则（旧版指纹有标记）。
+- **浏览器采集插件**（Chrome / Edge，开发者模式加载 `app/extension/`）：在任意网页点图标 → 读当前页已渲染 HTML → 自动查站点规则：命中则一键按规则采集；未命中则弹窗内逐项勾选模块（可同时保存规则）→ 入库。详见下方「浏览器采集插件（M6.7，v0.9.0）」。
 
 ## 测试
 
@@ -84,7 +89,10 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_m6.py             # 130 项：M6 文本入库 / 图文笔记 / 备份 / kbpack / 脚本
 ./.venv/Scripts/python.exe tests/test_sniffer.py        # 112 项：v0.8 结构嗅探 / 预览 SVG / 复用接口 / 异常与出站策略
 ./.venv/Scripts/python.exe tests/test_page_modules.py   # 49 项：M6.6 模块清单（含内嵌 PDF·Markdown 默认采用）/ 按勾选抓取 / 站点规则库
+./.venv/Scripts/python.exe tests/test_plugin.py         # 140 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2
 ```
+
+共 10 套 871 项断言（`smoke_test.py` 76 + 上述 9 套），全部使用临时数据目录、默认不联网。
 
 ## 页面结构嗅探器（v0.8.0，采集前置）
 
@@ -97,24 +105,60 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 - **异常与错误码**：`bad_url 400`、`library_not_found 404`、`sniff_not_found 404`、`library_sensitive 403`、`outbound_disabled 403`、`private_address 403`、`robots_disallowed 403`、`page_too_large 413`、`unsupported_content 415`（图片等不支持类型）、`not_html 415`（PDF/Office/TXT 等非网页，提示改用文档导入或文本入库）、`antibot_challenge 422`（WAF / 人机验证挑战页）、`extract_failed 422`（空内容 / 无有效结构，提示动态渲染页可改用浏览器复制正文）、`fetch_timeout 504`、`fetch_http_error 502`、`too_many_redirects 502`、`fetch_failed 502`、`extractor_missing 500`。所有失败路径均不落盘新结果，并记 `sniff_failed` 日志（含错误码）。
 - **边界**：仅静态 HTML 分析（不执行 JS）；纯脚本渲染的空壳页会被识别为 `extract_failed` 或提示 `dynamic_shell`；WAF / 登录墙不会绕过。
 
-## 页面模块清单与站点规则库（M6.6，v0.8.0）
+## 页面模块清单与站点规则库（M6.6 起；v0.9.0 增补规则管理与指纹 v2）
 
 嗅探结果新增可逐项勾选的「资料模块」清单（schema `guixu.modules/1.0`），抓取按勾选执行，并把勾选结果按站点 + 结构指纹记成规则。
 
 - **分组与默认值**：① 页头 / ② 资料主体 / ③ 互动与推荐 / ④ 侧栏 / ⑤ 页脚。资料主体类（标题、正文、图片、图集、视频、音频、表格、代码块、引用、卡片列表）**默认采用**；页头、页脚、侧栏、评论区、表单、导航类**默认排除**（界面灰显）。
 - **每个模块可单独勾**（含子块）；**内嵌 PDF / Markdown 内容块默认采用**：`<a href="*.pdf">`、`*.md` 链接、`<iframe>/<embed>/<object>` 指向的文档、Markdown 语法的 `<pre>` 各自成模块并带「内嵌 PDF / Markdown」标记。上限 40 个模块（超出合并为「其余内容（N 块）」）；无模块时兜底「整页文字」。
-- **结构指纹 `structure_key`**：由模块分组 + 类型 + 标签序列哈希而来（16 位）；页面改版导致指纹变化时旧规则不命中，回退到默认勾选。
-- **按勾选抓取**：`POST /api/v1/capture/web` 传 `module_ids` 时只抽取所选模块拼 Markdown（未勾内容不入库）；含附件模块最多再下载 5 个内嵌 PDF / Markdown / Office 附件并追加为「## 附件：xxx」小节（失败只记报告不阻断）；空选 400、非数组 400、编号与当前页面不一致 409 `modules_mismatch`、抽取内容过少 422 `extract_failed`。批量抓取（`/capture/web/batch`）不套用单页模块勾选。
-- **站点规则库**：`<数据目录>/设置/嗅探规则库.json`（随备份保留，不落 `嗅探/`）；按「站点 + 结构指纹」记录 `adopted`（采用集；排除=补集），上限 100 条、规则名 80 字；`POST /api/v1/sniff/rules` 自动命名（如「归墟测试站-图文正文提取」），同站点同结构覆盖更新（`replaced: true`），日志 `sniff_rule_save`。嗅探命中规则时返回 `rule.matched=true` 并套用其勾选集。当前未提供规则列表 / 删除的接口与管理界面。
-- **已知边界**：只对静态 HTML 生效；规则列表 / 删除接口、嗅探记录自动清理、批量抓取套用规则均留给后续里程碑（见 `00_策划与规范/归墟知识库_后续里程碑候选清单_v1.0.md`）。
+- **结构指纹 `structure_key`（v2，v0.9.0 起）**：只取「资料主体（`main`）且默认采用（`default_keep`）」的模块骨架 `group:kind:tag`，算 `sha256("v2|" + 骨架)[:16]`（16 位）；页头 / 页脚 / 评论区 / 正文文字变化不影响；主体结构改版才变化（旧规则 `key_version=1` 保留展示但不命中，重新保存即升级为 v2）。`public()` 同时输出 `structure_key_version: 2`。
+- **按勾选抓取**：`POST /api/v1/capture/web` 与浏览器插件 `POST /api/v1/plugin/capture` 传 `module_ids` 时只抽取所选模块拼 Markdown（未勾内容不入库）；含附件模块最多再下载 5 个内嵌 PDF / Markdown / Office 附件并追加为「## 附件：xxx」小节（失败只记报告不阻断）；空选 400、非数组 400、编号与当前页面不一致 409 `modules_mismatch`、抽取内容过少 422 `extract_failed`。批量抓取（`/capture/web/batch`）不套用单页模块勾选。
+- **站点规则库**：`<数据目录>/设置/嗅探规则库.json`（随备份保留，不落 `嗅探/`）；按「站点 + 结构指纹」记录 `adopted`（采用集；排除=补集）、`enabled`、`key_version`、`used_count / last_used_at / updated_count`，上限 100 条、规则名 80 字；`POST /api/v1/sniff/rules` 自动命名（如「归墟测试站-图文正文提取」），同站点同结构覆盖更新（`replaced: true`，重新启用并升级为 v2），日志 `sniff_rule_save`。嗅探命中规则（仅启用且 `key_version=2`）时返回 `rule.matched=true` 并套用其勾选集。
+- **规则管理（v0.9.0 起）**：`GET /api/v1/sniff/rules?site=&q=` 列表（含采用/排除计数、使用次数、启用状态、指纹版本）、`PATCH` 改名 / 停用启用、`DELETE` 删除（规则不存在 404 `rule_not_found`、空改名 400），日志 `sniff_rule_update` / `sniff_rule_delete`；网页端「设置 → 站点规则库」与插件弹窗「站点规则 · 管理」共用。停用或删除后下次遇到该结构回到「嗅探 → 勾选」。
+- **已知边界**：网页端仍只对静态 HTML 嗅探（动态渲染页请用浏览器插件）；无规则导入导出 / 分组；嗅探记录自动清理、批量抓取套用规则仍留给后续里程碑（见 `00_策划与规范/归墟知识库_后续里程碑候选清单_v1.0.md`）。
 
-## 接口（v0.8.0，前缀 `/api/v1`）
+## 浏览器采集插件（M6.7，v0.9.0）
+
+**定位**：插件只做「入口 + 眼睛」——读取当前标签页**已渲染**的 HTML（动态内容、懒加载都能拿到）交给本机归墟；归墟不重新访问目标网页（图片本地化 / 内嵌附件下载仍按原逻辑访问目标站，受出站总开关与敏感库约束）。
+
+**安装（仅 Chrome / Edge，开发者模式，不上商店；Firefox 以后再说）**
+1. 先启动本机归墟服务（默认 `http://127.0.0.1:8765`）；
+2. 浏览器打开 `chrome://extensions/`（Edge 为 `edge://extensions/`）→ 打开「开发者模式」→「加载已解压的扩展程序」→ 选择 `归墟/app/extension/` 文件夹；
+3. 归墟网页端 →「设置 → 浏览器插件」→「生成配对码」→ 点插件图标，填入 6 位数字（服务地址默认 `http://127.0.0.1:8765`，只允许本机地址）→「连接并配对」。配对成功后长期有效（设备令牌只存浏览器本机 `chrome.storage.local`，可在设置页随时撤销）。
+
+**使用**
+- 任意网页点图标：自动读取已渲染 HTML 并**预检**（只读、不联网）→ ① 命中站点规则：显示规则卡与采用模块，可「按规则采集入库」「修改规则」「查看全部模块」「调整本次勾选（不改规则）」；② 未命中：弹窗内**复选框式**逐项勾选模块（默认勾选 = 默认采用，内嵌 PDF / Markdown 默认勾上），可改名并「同时保存为站点规则」；③ 出站总开关关闭 / 敏感库：进入闸门提示，**插件不会自动开启总开关**（引导去设置页开启后重新检查）；④ 当前页是 PDF / Office / TXT 等：文档直采（由本机下载抽取，复用 `capture_web`）；⑤ 链接已入库：询问「打开已有条目 / 仍然新建一条 / 取消」；⑥ 回执：标题、站点、正文/图片/附件数量、用时、规则保存或命中次数，可「打开条目查看」。
+- 弹窗顶部可切换目标知识库；底部「站点规则（N 条）· 管理」可查看本页站点或全部规则，改名 / 停用启用 / 二次确认删除（旧版指纹有标记）。
+- 图标徽标：✓ 已命中规则 / ＋ 需嗅探（未命中）/ ! 异常或闸门；页面刷新或跳转自动清除。
+
+**安全模型**
+- 插件只申请 `activeTab`、`scripting`、`storage`，`host_permissions` 仅 `http://127.0.0.1/*` 与 `http://localhost/*`；不读取 cookie / 历史 / 其它标签页，不向外部服务器发送内容。
+- 扩展页面 Origin 是 `chrome-extension://<id>`，不能复用网页端会话：网页端生成 6 位配对码（5 分钟有效、一次有效、错 5 次作废、仅存内存）→ 插件 `POST /api/v1/plugin/pair` 换长期设备令牌 `gxp_…`（服务端只存 sha256 到 `<数据目录>/设置/插件令牌.json`，最多 20 台、淘汰最久未用）；插件后续请求带 `X-Guixu-Token`（或 `Authorization: Bearer`）。
+- 中间件仅对扩展 Origin 放行 `/api/v1/plugin/pair`、`status`、`precheck`、`capture`、`capture-document` 与 `/api/v1/plugin/rules/*`（接口内再校验令牌）；配对码生成、设备列表 / 撤销仅同源网页可用；其它跨站 Origin、扩展写普通接口（如 `/items`）一律 403 `bad_origin`。
+- 出站闸门与网页端一致：敏感库 403 `library_sensitive`；出站总开关关闭 403 `outbound_disabled`（写 `egress_blocked` 日志）；采集过程不重新访问目标网页，只写本地知识库。HTML 上限 6 MB（超限 413 `page_too_large`，请改用网页端导入）。
+- 结构指纹 v2：只由资料主体默认采用模块骨架计算（见上节），旧版规则保留展示但不命中。
+
+**插件接口（前缀 `/api/v1/plugin`，除 `pair` 外均需设备令牌）**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/pair-code` | 网页端（同源）生成 6 位配对码 |
+| POST | `/pair` | 插件用配对码换设备令牌，返回状态（无需令牌） |
+| GET | `/status` | 服务状态 / 库列表 / 出站总开关 / 规则数 / 当前设备 |
+| GET / DELETE | `/devices`、`/devices/{device_id}` | 网页端（同源）设备列表 / 撤销（撤销即令牌失效） |
+| POST | `/precheck` | 只读预检：`{url, html, library_id}` → 模块清单 + 规则命中 + 闸门 + 重复提示 |
+| POST | `/capture` | `{url, html, library_id, module_ids?, save_rule?, rule_name?, on_duplicate?}` → 入库（201）/ 重复跳过（200 skipped） |
+| POST | `/capture-document` | 当前页为文档时按 `capture_web` 直采 |
+| GET / PATCH / DELETE | `/rules`、`/rules/{rule_id}` | 规则列表（`site` / `q`）/ 改名、启用停用 / 删除 |
+
+## 接口（v0.9.0，前缀 `/api/v1`）
 
 - 基础：`GET /health`、`GET|POST /libraries`、`POST /libraries/current`、`POST /libraries/{id}/egress`
 - 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`
 - 保护与治理：`GET /logs`、`GET /logs/verify`、`GET|PATCH /settings`
 - 采集：`POST /capture/web`（支持 `sniff_id`、`module_ids`）、`POST /capture/web/batch`、**`POST /capture/note`**（M6，剪贴板/AI 问答入库）
-- 结构嗅探（v0.8）：**`POST /sniff`**（返回 `modules` / `rule`）、**`GET /sniff/history`**、**`GET /sniff/{sniff_id}`**、**`POST /sniff/rules`**（M6.6，录入 / 更新站点规则：`sniff_id` + `name` + `adopted` / `excluded`，自动命名「[网站名]-[提取模块]」，同站点同结构覆盖更新）
+- 结构嗅探（v0.8）：**`POST /sniff`**（返回 `modules` / `rule`）、**`GET /sniff/history`**、**`GET /sniff/{sniff_id}`**、**`POST /sniff/rules`**（M6.6，录入 / 更新站点规则：`sniff_id` + `name` + `adopted` / `excluded`，自动命名「[网站名]-[提取模块]」，同站点同结构覆盖更新）、**`GET /sniff/rules?site=&q=`**、**`PATCH /sniff/rules/{rule_id}`**（`name` / `enabled`）、**`DELETE /sniff/rules/{rule_id}`**（v0.9.0 规则管理）
+- 浏览器插件（v0.9.0，前缀 `/plugin`）：`POST /pair-code`、`POST /pair`、`GET /status`、`GET|DELETE /devices…`、`POST /precheck`、`POST /capture`、`POST /capture-document`、`GET|PATCH|DELETE /rules…`（详见上文插件一节）
 - 合规：`POST /compliance/check`、`POST /compliance/refactor`（M2）
 - AI：`GET /ai/status`、`GET /ai/candidates`、`POST /ai/context`、`POST /ai/confirm`、`POST /ai/send`、`GET /ai/ledger`（M4）
 - 展示：`GET /workbench`、`GET /tags`、`GET /graph`、`GET /items/{id}/summary`、`POST /items/{id}/summary`、`DELETE /items/{id}/summary`、`GET /items/{id}/similar`（M5）
@@ -126,13 +170,13 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ## 数据与安全要点
 
 - **密级与保护**：`public / internal / private / confidential` 四档；私密/机密确认后自动归入敏感库（禁止导出与出网）；机密自动加入受保护白名单。受保护（白名单）条目禁止导出、不出现在 AI 候选中；移出须选新密级。
-- **出站约束**：仅监听 `127.0.0.1`；Host 白名单；写接口拒绝跨站 `Origin`；静态资源 CSP + `nosniff`；抓取出站受总开关 + 库策略 + SSRF / robots / 限长 / 超时约束；AI 出站只走 `services/ai_gateway.py`，关闭总开关或敏感库时零请求。
+- **出站约束**：仅监听 `127.0.0.1`；Host 白名单；写接口拒绝跨站 `Origin`（仅扩展 Origin 可调用由设备令牌保护的 `/api/v1/plugin/*` 接口）；静态资源 CSP + `nosniff`；抓取出站受总开关 + 库策略 + SSRF / robots / 限长 / 超时约束；AI 出站只走 `services/ai_gateway.py`，关闭总开关或敏感库时零请求；网页端导入弹窗与浏览器插件都不会自动开启出站总开关（须显式点「开启出站网络请求」）。
 - **日志**：软件日志、条目 `操作日志.jsonl`、AI 台账、备份台账均为哈希链（`seq / prev_hash / event_hash`），可校验。
 
 ## 备份中心与 `.kbpack`
 
 **本地备份**（`POST /backup/run`，写入 `<数据目录>/备份/<YYYY-MM-DD>_vNNNN/`）：
-- `项目文件/`：知识库、设置（含 `设置/嗅探规则库.json`）、日志、`库清单.json` 等（排除 `备份/`、`临时/`、`索引/`、`嗅探/`）；
+- `项目文件/`：知识库、设置（含 `设置/嗅探规则库.json`、`设置/插件令牌.json`）、日志、`库清单.json` 等（排除 `备份/`、`临时/`、`索引/`、`嗅探/`）；
 - `备份清单.json`（schema `guixu.backup/1.0`）：逐文件 `path / bytes / mtime / sha256`、`fingerprint`、`manifest_sha256`、`parent_version`、`excluded`；
 - `校验清单.sha256`（`<sha256>  <相对路径>`，首行为清单自身哈希）；
 - `已校验.ok`（通过三级校验后写入：L1 单文件回读、L2 清单与指纹、L3 校验清单）。

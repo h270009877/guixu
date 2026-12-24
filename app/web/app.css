@@ -462,3 +462,27 @@ body {
   .sniff-mod .sniff-sel { grid-column: 2 / -1; max-width: 100%; justify-self: start; }
   .modal .imp-foot-note { flex-basis: 100%; order: -1; }
 }
+
+/* v0.9：设置页 · 浏览器插件配对 / 设备撤销 / 站点规则库管理 */
+.plug-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 6px; }
+.plug-pair-out { margin: 6px 0 8px; padding: 9px 11px; border: 1px solid #E3D8C6; background: var(--ochre-bg); border-radius: 9px; }
+.pair-code { font-family: Consolas, ui-monospace, monospace; font-size: 24px; font-weight: 700; letter-spacing: 4px; color: var(--ink); margin-bottom: 3px; }
+.plug-dev-head { display: flex; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink); margin: 8px 0 3px; }
+.plug-dev-head .muted { font-weight: 400; margin: 0; }
+.plug-devs { border: 1px solid var(--line); border-radius: 8px; background: var(--soft); padding: 2px 8px; max-height: 150px; overflow: auto; }
+.plug-dev { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--line-2); }
+.plug-dev:last-child { border-bottom: 0; }
+.plug-dev-main { flex: 1; min-width: 0; }
+.plug-dev-name { font-size: 12px; font-weight: 600; color: var(--ink); }
+.plug-dev-name .muted { font-weight: 400; margin-left: 4px; font-family: Consolas, monospace; font-size: 11px; }
+.plug-dev-meta { font-size: 11px; color: var(--muted); word-break: break-word; }
+.rule-mgr { border: 1px solid var(--line); border-radius: 8px; background: var(--soft); padding: 2px 8px; max-height: 220px; overflow: auto; }
+.rule-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px dashed var(--line-2); }
+.rule-row:last-child { border-bottom: 0; }
+.rule-row.off .rule-name { color: var(--ink-2); }
+.rule-main { flex: 1 1 200px; min-width: 0; }
+.rule-name { font-size: 12px; font-weight: 600; color: var(--ink); word-break: break-word; }
+.rule-meta { font-size: 11px; color: var(--muted); word-break: break-word; line-height: 1.5; }
+.rule-acts { display: flex; gap: 5px; flex: 0 0 auto; }
+.rule-row.editing { gap: 5px; }
+.rule-edit-in { flex: 1 1 180px; min-width: 0; font-size: 12px; height: 28px; border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; background: var(--panel); color: var(--ink); }

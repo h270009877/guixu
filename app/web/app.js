@@ -1,4 +1,4 @@
-/* 归墟 v0.8.0 前端（原生 JS，无构建）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
+/* 归墟 v0.9.0 前端（原生 JS，无构建）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
 'use strict';
 
 const state = { libs: [], curLib: null, items: [], q: '', tag: '', tags: [], selected: null, item: null, logs: [], settings: { outbound_enabled: false }, view: 'workbench', wb: null, graph: null, summary: null, similar: null };
@@ -19,7 +19,9 @@ const ACTIONS = {
   note_capture_start: '文本入库', note_capture_done: '入库完成',
   backup_run: '运行备份', backup_run_failed: '备份失败', backup_verify: '校验备份',
   kbpack_export: '导出知识包', kbpack_import: '导入知识包',
-  sniff_start: '嗅探开始', sniff_done: '嗅探完成', sniff_failed: '嗅探失败', sniff_rule_save: '嗅探规则录入'
+  sniff_start: '嗅探开始', sniff_done: '嗅探完成', sniff_failed: '嗅探失败', sniff_rule_save: '嗅探规则录入',
+  sniff_rule_update: '修改站点规则', sniff_rule_delete: '删除站点规则',
+  plugin_pair_code: '生成配对码', plugin_pair: '插件配对', plugin_revoke: '撤销插件', plugin_capture: '插件采集'
 };
 const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
 const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
@@ -660,7 +662,7 @@ function openImportModal() {
   const outbound = !!(state.settings && state.settings.outbound_enabled);
   const gate = sensitive
     ? '<div class="warn-box">当前是敏感库：禁止任何出网抓取，请先切换到通用库再导入（本地新建 / 粘贴文本不受影响）。</div>'
-    : (outbound ? '' : '<div class="warn-box" id="impGate">「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后才会访问你提交的外部地址（可随时在设置里关闭；敏感库始终禁止出站）。</div>');
+    : (outbound ? '' : '<div class="warn-box" id="impGate">「出站网络请求」总开关当前为关闭状态。请先单独开启总开关（点右侧按钮只开启开关，不会自动开始抓取；开启后才会访问外部地址，可随时在设置里关闭；敏感库始终禁止出站）。<button class="btn small" id="impGateOn" type="button">开启出站网络请求</button></div>');
   modal(`<h2>导入网页 / 文档 <span class="muted" style="margin-left:0">先嗅探页面结构 → 确认采集范围 → 抓取入库</span></h2>
     <div class="field"><label class="lb" for="impUrls">链接（一行一条，最多 30 条；多行按批量队列顺序抓取）</label>
       <textarea id="impUrls" class="imp-urls" placeholder="https://…&#10;https://…/report.pdf" spellcheck="false"></textarea></div>
@@ -685,7 +687,7 @@ function openImportModal() {
     <div class="foot">
       <span class="imp-foot-note" id="impFootNote" hidden>「仅本次跳过」按勾选抓取但不写入规则库；右上角 × / 取消则不抓取、不存规则</span>
       <button class="btn" type="button" data-close>取消</button>
-      <button class="btn" id="impGo" type="button" ${sensitive ? 'disabled' : ''}>${sensitive ? '敏感库禁止抓取' : (outbound ? '抓取并入库' : '开启出站并抓取')}</button>
+      <button class="btn" id="impGo" type="button" ${sensitive ? 'disabled' : ''}>${sensitive ? '敏感库禁止抓取' : '抓取并入库'}</button>
       <button class="btn primary" id="impRuleGo" type="button" hidden ${sensitive ? 'disabled' : ''}>✓ 录入规则库并抓取</button>
     </div>`, 'imp-modal');
   const urlInput = $('#impUrls'); if (urlInput) urlInput.focus();
@@ -700,7 +702,7 @@ function openImportModal() {
   });
   /* ---------- 页面结构嗅探（采集前置环节：只读探测 → 结构预览 → 确认采集范围） ---------- */
   let sniffRes = null;
-  let goDefaultLabel = (sensitive ? '敏感库禁止抓取' : (outbound ? '抓取并入库' : '开启出站并抓取'));
+  let goDefaultLabel = (sensitive ? '敏感库禁止抓取' : '抓取并入库');
   const resetSniff = () => {
     sniffRes = null;
     const box = $('#sniffBox'); if (box) { box.hidden = true; box.innerHTML = ''; }
@@ -867,7 +869,7 @@ function openImportModal() {
     if (sensitive) { msg.className = 'imp-msg err'; msg.textContent = '当前是敏感库：禁止出网，无法嗅探外部页面'; return; }
     try {
       resetSniff();
-      await ensureOutbound(msg);
+      if (!(await ensureOutbound(msg))) return;
       msg.className = 'imp-msg'; msg.textContent = '正在嗅探页面结构（最长约 20 秒；不写入知识库）…';
       const d = await api('/sniff', { method: 'POST', timeout: 45000, body: JSON.stringify({ url: urls[0], library_id: state.curLib }) });
       sniffRes = d;
@@ -889,15 +891,24 @@ function openImportModal() {
       toast('嗅探失败：' + (e.message || '未知错误'));
     }
   });
+  /* R2（v0.9.0）：总开关只由用户显式点「开启出站网络请求」单独开启，不在嗅探 / 抓取时隐式开启 */
+  const gateBtn = $('#impGateOn');
+  if (gateBtn) gateBtn.onclick = () => once(gateBtn, async () => {
+    try {
+      const s = await api('/settings', { method: 'PATCH', body: JSON.stringify({ outbound_enabled: true }) });
+      state.settings = Object.assign({}, state.settings, s.settings || {});
+      const gt = $('#impGate'); if (gt) gt.hidden = true;
+      const msg = $('#impMsg');
+      if (msg) { msg.className = 'imp-msg'; msg.textContent = '已开启出站网络请求总开关（尚未开始抓取）；现在可以点「嗅探页面结构」或「抓取并入库」。'; }
+      toast('已开启出站网络请求总开关（只开开关，不自动抓取）');
+    } catch (e) { toast(e.message); }
+  });
   const ensureOutbound = async (msg) => {
-    if (state.settings.outbound_enabled) return;
-    msg.className = 'imp-msg'; msg.textContent = '正在开启出站网络请求总开关…';
-    const s = await api('/settings', { method: 'PATCH', body: JSON.stringify({ outbound_enabled: true }) });
-    state.settings = Object.assign({}, state.settings, s.settings || {});
-    goDefaultLabel = '抓取并入库';
-    const gt = $('#impGate'); if (gt) gt.hidden = true;
-    const go = $('#impGo'); if (go && !sniffRes) go.textContent = goDefaultLabel;
-    toast('出站网络请求已开启：仅访问你提交的地址，可在设置中随时关闭');
+    if (state.settings && state.settings.outbound_enabled) return true;
+    goDefaultLabel = sensitive ? '敏感库禁止抓取' : '抓取并入库';
+    if (msg) { msg.className = 'imp-msg err'; msg.textContent = '出站网络请求总开关未开启：请先点上方提示框里的「开启出站网络请求」（只开启开关，不会自动开始抓取），再点本按钮。'; }
+    const gt = $('#impGate'); if (gt) { try { gt.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 忽略 */ } }
+    return false;
   };
   const runCapture = async (alsoSaveRule) => {
     const urls = readUrls();
@@ -928,7 +939,7 @@ function openImportModal() {
       }
     }
     try {
-      await ensureOutbound(msg);
+      if (!(await ensureOutbound(msg))) return;
       const opts = collectOpts();
       if (urls.length === 1) {
         msg.className = 'imp-msg'; msg.textContent = '正在抓取并抽取内容（最长约 15 秒；PDF / Office 文档最长约 30 秒），请稍候…';
@@ -1170,6 +1181,167 @@ function renderAiModal() {
   if (bLBack) bLBack.onclick = () => { aiState.step = aiState.prevStep || 'pick'; renderAiModal(); };
 }
 
+/* ---------- 浏览器插件配对 / 站点规则库管理（v0.9.0） ---------- */
+let _ruleEditId = '';
+let _ruleList = [];
+
+function bindPluginSettings() {
+  _ruleEditId = '';
+  const pg = $('#pairGen');
+  if (pg) pg.onclick = () => once(pg, async () => {
+    try {
+      const d = await api('/plugin/pair-code', { method: 'POST', body: JSON.stringify({}) });
+      const box = $('#pairOut');
+      if (box) {
+        box.hidden = false;
+        box.innerHTML = `<div class="pair-code" id="pairCodeVal">${esc(String(d.code).split('').join(' '))}</div>
+          <div class="muted" style="margin:0">5 分钟内有效（至 ${esc(fmtTime(d.expires_at))}）· 只显示这一次；在插件弹窗里配对成功后立即失效</div>`;
+      }
+      toast('已生成配对码：' + d.code + '（6 位数字，5 分钟内有效）');
+    } catch (e) { toast(e.message); }
+  });
+}
+
+async function loadPluginDevices() {
+  const box = $('#devList');
+  if (!box) return;
+  try { renderPluginDevices(await api('/plugin/devices')); }
+  catch (e) { box.innerHTML = `<div class="muted" style="margin:4px 0">${esc(e.message)}</div>`; }
+}
+function renderPluginDevices(d) {
+  const box = $('#devList'), cnt = $('#devCount');
+  const rows = (d && d.devices) || [];
+  if (cnt) cnt.textContent = ` ${rows.length} 个`;
+  if (!box) return;
+  if (!rows.length) {
+    box.innerHTML = '<div class="muted" style="margin:4px 0">还没有配对设备：先生成配对码，在插件弹窗里填一次即可长期使用（可随时在这里撤销）。</div>';
+    return;
+  }
+  box.innerHTML = rows.map(x => `<div class="plug-dev">
+      <div class="plug-dev-main">
+        <div class="plug-dev-name">${esc(x.name || '浏览器插件')} <span class="muted">${esc(x.token_hint || '')}</span></div>
+        <div class="plug-dev-meta">配对于 ${esc(fmtTime(x.created_at))} · 最近使用 ${esc(fmtTime(x.last_seen_at))} · <code>${esc(x.device_id || '')}</code></div>
+      </div>
+      <button class="btn small danger" type="button" data-revoke="${esc(x.device_id || '')}">撤销</button>
+    </div>`).join('');
+  box.querySelectorAll('[data-revoke]').forEach(b => b.onclick = () => {
+    if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = '再点一次撤销'; return; }
+    once(b, async () => {
+      try {
+        await api('/plugin/devices/' + encodeURIComponent(b.dataset.revoke), { method: 'DELETE' });
+        toast('已撤销该设备：其插件令牌立即失效');
+        await loadPluginDevices();
+      } catch (e) { toast(e.message); b.dataset.arm = ''; b.textContent = '撤销'; }
+    });
+  });
+}
+
+function bindRuleManager() {
+  const box = $('#ruleMgr');
+  if (!box) return;
+  box.onclick = e => {
+    const b = e.target.closest('[data-ract]');
+    if (!b) return;
+    const row = b.closest('[data-rid]');
+    const rid = row ? row.dataset.rid : '';
+    const rule = _ruleList.find(x => x.rule_id === rid) || {};
+    const act = b.dataset.ract;
+    if (act === 'edit') {
+      _ruleEditId = rid;
+      renderWebRules({ rules: _ruleList });
+      const inp = $('#ruleEditIn');
+      if (inp) { inp.focus(); inp.select(); }
+      return;
+    }
+    if (act === 'cancel-edit') { _ruleEditId = ''; renderWebRules({ rules: _ruleList }); return; }
+    if (act === 'save-edit') {
+      const inp = $('#ruleEditIn');
+      const name = ((inp && inp.value) || '').trim();
+      if (!name) { toast('规则名称不能为空'); if (inp) inp.focus(); return; }
+      once(b, async () => {
+        try {
+          await api('/sniff/rules/' + encodeURIComponent(rid), { method: 'PATCH', body: JSON.stringify({ name }) });
+          _ruleEditId = '';
+          toast('站点规则已改名');
+          await loadWebRules();
+        } catch (e2) { toast(e2.message); }
+      });
+      return;
+    }
+    if (act === 'toggle') {
+      once(b, async () => {
+        try {
+          const d = await api('/sniff/rules/' + encodeURIComponent(rid), { method: 'PATCH', body: JSON.stringify({ enabled: !(rule.enabled !== false) }) });
+          toast(d.rule.enabled ? '规则已启用' : '规则已停用（不参与命中，规则保留）');
+          await loadWebRules();
+        } catch (e2) { toast(e2.message); }
+      });
+      return;
+    }
+    if (act === 'del') {
+      if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = '再点一次删除'; return; }
+      once(b, async () => {
+        try {
+          await api('/sniff/rules/' + encodeURIComponent(rid), { method: 'DELETE' });
+          if (_ruleEditId === rid) _ruleEditId = '';
+          toast('站点规则已删除');
+          await loadWebRules();
+        } catch (e2) { toast(e2.message); b.dataset.arm = ''; b.textContent = '删除'; }
+      });
+    }
+  };
+  box.onkeydown = e => {
+    if (!e.target || e.target.id !== 'ruleEditIn') return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const save = box.querySelector('[data-ract="save-edit"]');
+      if (save) save.click();
+    } else if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      _ruleEditId = ''; renderWebRules({ rules: _ruleList });
+    }
+  };
+}
+
+async function loadWebRules() {
+  const box = $('#ruleMgr');
+  if (!box) return;
+  try { renderWebRules(await api('/sniff/rules')); }
+  catch (e) { box.innerHTML = `<div class="muted" style="margin:4px 0">${esc(e.message)}</div>`; }
+}
+function renderWebRules(d) {
+  const box = $('#ruleMgr'), cnt = $('#ruleCount');
+  if (!box) return;
+  _ruleList = (d && d.rules) || [];
+  if (cnt) cnt.textContent = ` ${_ruleList.length} 条`;
+  if (!_ruleList.length) {
+    box.innerHTML = '<div class="muted" style="margin:4px 0">规则库为空：在「导入网页 → 嗅探页面结构」或浏览器插件弹窗里勾选模块时可保存为站点规则。</div>';
+    return;
+  }
+  box.innerHTML = _ruleList.map(r => {
+    if (_ruleEditId === r.rule_id) {
+      return `<div class="rule-row editing" data-rid="${esc(r.rule_id)}">
+        <input type="text" class="rule-edit-in" id="ruleEditIn" maxlength="80" value="${esc(r.name || '')}" autocomplete="off">
+        <button class="btn small primary" type="button" data-ract="save-edit">保存</button>
+        <button class="btn small" type="button" data-ract="cancel-edit">取消</button>
+      </div>`;
+    }
+    const off = r.enabled === false;
+    const meta = `站点 ${esc(r.site || '')} · 指纹 ${esc(r.structure_key || '—')} · 采用 ${r.adopted_count || 0}/${r.module_count || 0} · 用过 ${r.used_count || 0} 次${off ? ' · 已停用' : ''} · 更新 ${esc(fmtTime(r.updated_at))}`;
+    return `<div class="rule-row ${off ? 'off' : ''}" data-rid="${esc(r.rule_id)}">
+      <div class="rule-main">
+        <div class="rule-name">${esc(r.name || '')}${off ? ' <span class="type-chip">已停用</span>' : ''}${r.key_version === 1 ? ' <span class="type-chip" title="旧版指纹，不再命中；重新录入即可升级为 v2">旧版指纹</span>' : ''}</div>
+        <div class="rule-meta">${meta}</div>
+      </div>
+      <div class="rule-acts">
+        <button class="btn small" type="button" data-ract="edit">改名</button>
+        <button class="btn small" type="button" data-ract="toggle">${off ? '启用' : '停用'}</button>
+        <button class="btn small danger" type="button" data-ract="del">删除</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
 /* ---------- 设置 ---------- */
 function openSettingsModal() {
   const cur = state.libs.find(l => l.library_id === state.curLib) || {};
@@ -1197,6 +1369,20 @@ function openSettingsModal() {
     <div class="field"><label class="lb" for="aiKey">API Key ${ai.ai_api_key_set ? '（已配置，留空不修改）' : '（未配置）'}</label>
       <input type="password" id="aiKey" maxlength="300" autocomplete="off" placeholder="${ai.ai_api_key_set ? '已保存：' + esc(ai.ai_api_key_masked || '') + '（留空不改）' : 'sk-…'}"></div>
     <button class="btn small" id="aiSave" type="button">保存 AI 服务配置</button>
+    <hr>
+    <h3>浏览器插件 <span class="muted" style="font-weight:400">Chrome / Edge MV3 · 本机轻量采集入口</span></h3>
+    <div class="hint" style="margin-bottom:6px">安装：Chrome / Edge 打开扩展管理页 → 开启「开发者模式」→「加载已解压的扩展程序」→ 选择 <code>app/extension</code> 文件夹。插件只在本机通信（<code>127.0.0.1:8765</code>），点图标才读取当前页、不后台运行；出站总开关仍需在上方手动开启，插件不会自动开启。</div>
+    <div class="plug-pair">
+      <button class="btn small primary" id="pairGen" type="button">生成配对码</button>
+      <span class="muted" style="margin:0">6 位数字 · 5 分钟内有效 · 一次有效；在插件弹窗里填入即可配对</span>
+    </div>
+    <div id="pairOut" class="plug-pair-out" hidden></div>
+    <div class="plug-dev-head"><span>已配对设备</span><span class="muted" id="devCount"></span></div>
+    <div id="devList" class="plug-devs"><div class="muted" style="margin:4px 0">正在读取…</div></div>
+    <hr>
+    <h3>站点规则库 <span class="muted" style="font-weight:400" id="ruleCount"></span></h3>
+    <div class="hint" style="margin-bottom:6px">与导入弹窗「录入规则库」、浏览器插件共用同一份 <code>设置/嗅探规则库.json</code>；可改名 / 启停 / 删除。删除后下次遇到同结构页面会回到「嗅探 → 勾选」流程；停用后不参与命中（规则保留）。</div>
+    <div id="ruleMgr" class="rule-mgr"><div class="muted" style="margin:4px 0">正在读取规则…</div></div>
     <hr>
     <h3>备份中心（本地版本化备份）</h3>
     <div class="hint" style="margin-bottom:6px">备份写入数据目录 <code>备份/&lt;日期&gt;_vNNNN/</code>：<code>项目文件/</code> + <code>备份清单.json</code> + <code>校验清单.sha256</code> + <code>已校验.ok</code>（排除 备份/、临时/、索引/）。校验会回读复算每个文件的 sha256 与清单指纹。</div>
@@ -1253,6 +1439,10 @@ function openSettingsModal() {
     } catch (e) { toast(e.message); }
   });
   loadBackupList();
+  bindPluginSettings();
+  bindRuleManager();
+  loadPluginDevices();
+  loadWebRules();
   if ($('#bkRun')) $('#bkRun').onclick = () => runBackupNow($('#bkRun'));
   if ($('#bkVerify')) $('#bkVerify').onclick = () => verifyBackupVersion('');
   if ($('#bkOut')) $('#bkOut').onclick = e => { const b = e.target.closest('[data-bk-verify]'); if (b) verifyBackupVersion(b.dataset.bkVerify); };
@@ -1539,5 +1729,20 @@ function bind() {
 }
 (async function boot() {
   applyZoom(); bind();
-  try { await loadSettings(); await loadLibs(); await loadItems(); switchView('workbench'); } catch (e) { toast(e.message); }
+  try {
+    await loadSettings(); await loadLibs();
+    const qs = new URLSearchParams(location.search || '');
+    const wantLib = qs.get('lib');
+    if (wantLib && wantLib !== state.curLib) {
+      try {
+        await api('/libraries/current', { method: 'POST', body: JSON.stringify({ library_id: wantLib }) });
+        await loadLibs();
+      } catch (e) { toast('打开指定知识库失败：' + e.message); }
+    }
+    await loadItems();
+    switchView('workbench');
+    const wantItem = qs.get('item');
+    if (wantItem) { switchView('library'); await openItem(wantItem); }
+    if (qs.get('settings')) openSettingsModal();
+  } catch (e) { toast(e.message); }
 })();

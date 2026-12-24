@@ -135,7 +135,7 @@ def dump_md(fm, body):
     src = fm.get("source")
     if isinstance(src, dict) and src:
         lines.append("source:")
-        for k in ("kind", "label", "url", "site", "author", "published_at", "captured_at"):
+        for k in ("kind", "label", "url", "site", "author", "published_at", "captured_at", "via", "plugin_device"):
             if src.get(k) not in (None, ""):
                 lines.append(f"  {k}: {_yaml_scalar(src[k])}")
     wl = fm.get("whitelist")
@@ -989,7 +989,8 @@ class Core:
 
     @staticmethod
     def _norm_source(source):
-        """来源记录：{kind, label, url?, site?, author?, published_at?, captured_at?}。"""
+        """来源记录：{kind, label, url?, site?, author?, published_at?, captured_at?, via?, plugin_device?}。
+        via / plugin_device（v0.9.0）：非网页端静态抓取渠道（如 browser_plugin）与触发设备名。"""
         if source is None:
             return None
         if not isinstance(source, dict):
@@ -1008,7 +1009,7 @@ class Core:
         if not label:
             raise ApiError("bad_source", "source.label 必填", 400)
         out["label"] = label
-        for k in ("site", "author", "published_at", "captured_at"):
+        for k in ("site", "author", "published_at", "captured_at", "via", "plugin_device"):
             v = source.get(k)
             if v not in (None, ""):
                 out[k] = str(v).strip()[:120 if k in ("site", "author") else 40]

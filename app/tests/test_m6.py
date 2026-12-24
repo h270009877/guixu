@@ -61,11 +61,11 @@ def main():
     try:
         # ================= 版本与静态资源 =================
         h = c.get("/api/v1/health").json()
-        check("health 版本 0.8.0", h["version"] == "0.8.0", h)
+        check("health 版本 0.9.0", h["version"] == "0.9.0", h)
         idx_html = c.get("/").text
         js_txt = c.get("/app.js").text
         css_txt = c.get("/app.css").text
-        check("首页版本 v0.8.0 且含文本入库按钮", "v0.8.0" in idx_html and 'id="btnNote"' in idx_html, idx_html[:200])
+        check("首页版本 v0.9.0 且含文本入库按钮", "v0.9.0" in idx_html and 'id="btnNote"' in idx_html, idx_html[:200])
         check("app.js 含 M6 关键函数", all(k in js_txt for k in
               ("openNoteModal", "exportNoteHtml", "loadBackupList", "exportKbpack", "importKbpack", "note_capture_start")), "")
         check("app.css 含 v0.7 样式", ".bk-row" in css_txt and ".bk-out" in css_txt, "")
@@ -208,7 +208,7 @@ print("hello")
         check("本地图片内嵌 data URI", ("data:image/png;base64," in html) and nd["images"]["embedded"] == 1, nd.get("images"))
         check("外链图片保留外链并计数", 'src="https://example.com/pic.png"' in html and nd["images"]["external"] == 1, nd.get("images"))
         check("缺失图片显示占位并计数", "图片未随条目保存" in html and nd["images"]["broken"] == 1, nd.get("images"))
-        check("HTML 自包含无脚本且含版本页脚", "<script" not in html.lower() and "由 归墟 v0.8.0 导出" in html and "<style>" in html, "")
+        check("HTML 自包含无脚本且含版本页脚", "<script" not in html.lower() and "由 归墟 v0.9.0 导出" in html and "<style>" in html, "")
         check("HTML 含来源与原文链接", "测试来源" in html and "https://example.com/source" in html and "原文链接" in html, "")
 
         r = c.get("/api/v1/items/" + rich["id"] + "/note", params={"format": "pdf"})
@@ -252,7 +252,7 @@ print("hello")
         b1 = r.json()
         v1 = b1.get("backup_version", "")
         check("运行备份 201 且版本号格式", r.status_code == 201 and bool(re.match(r"^\d{4}-\d{2}-\d{2}_v0001$", v1)), b1)
-        check("备份摘要含文件数/字节/指纹", b1["backup"]["file_count"] >= 10 and b1["backup"]["total_bytes"] > 0 and str(b1["backup"]["fingerprint"]).startswith("sha256:") and b1["backup"]["app_version"] == "0.8.0", b1.get("backup"))
+        check("备份摘要含文件数/字节/指纹", b1["backup"]["file_count"] >= 10 and b1["backup"]["total_bytes"] > 0 and str(b1["backup"]["fingerprint"]).startswith("sha256:") and b1["backup"]["app_version"] == "0.9.0", b1.get("backup"))
         bdir = os.path.join(core.root, "备份", v1)
         check("版本目录结构：项目文件/ 备份清单/校验清单/已校验.ok",
               os.path.isdir(os.path.join(bdir, "项目文件")) and os.path.isfile(os.path.join(bdir, "备份清单.json"))
@@ -384,7 +384,7 @@ print("hello")
         names = zin.namelist()
         check("zip 含 manifest/README/data/items", "manifest.json" in names and "README.txt" in names and any(n.startswith("data/items/") for n in names), names[:6])
         man_pk = json.loads(zin.read("manifest.json").decode("utf-8"))
-        check("manifest schema/items_root 哈希链格式", man_pk["schema"] == "guixu.kbpack/1.0" and man_pk["app_version"] == "0.8.0"
+        check("manifest schema/items_root 哈希链格式", man_pk["schema"] == "guixu.kbpack/1.0" and man_pk["app_version"] == "0.9.0"
               and str(man_pk["items_root"]).startswith("sha256:") and len(man_pk["items_index"]) == expect_default, man_pk.get("items_root"))
         e0 = man_pk["items_index"][0]
         eb0 = zin.read(e0["entry_file"])

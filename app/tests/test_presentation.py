@@ -46,7 +46,7 @@ def main():
 
         # ---------- 版本 ----------
         h = c.get("/api/v1/health").json()
-        check("health 版本 >= 0.8.0", h["version"] == "0.8.0", h)
+        check("health 版本 0.9.0", h["version"] == "0.9.0", h)
 
         # ---------- 工作台 ----------
         wb = c.get("/api/v1/workbench").json()

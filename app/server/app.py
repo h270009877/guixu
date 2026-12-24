@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import config as C
 from core import ApiError, Core
-from routers import ai, backup, capture, compliance, egress, health, items, kbpack, libraries, logs, presentation, search, sniffer
+from routers import ai, backup, capture, compliance, egress, health, items, kbpack, libraries, logs, plugin, presentation, search, sniffer
 from routers import settings as settings_router
 
 MIME = {
@@ -73,6 +73,25 @@ def _origin_ok(request):
     return (op if op is not None else 80) == (hp if hp is not None else 80)
 
 
+def _is_extension_origin(request):
+    """浏览器扩展页面的 Origin（chrome-extension:// / moz-extension://）。"""
+    origin = request.headers.get("origin") or ""
+    if not origin:
+        return False
+    try:
+        u = urllib.parse.urlsplit(origin)
+    except ValueError:
+        return False
+    return u.scheme in ("chrome-extension", "moz-extension")
+
+
+# 允许扩展 Origin 直接写入的插件接口（全部由接口内的设备令牌鉴权；配对接口由一次性配对码保护）
+_PLUGIN_EXT_PATHS = {
+    "/api/v1/plugin/pair", "/api/v1/plugin/status", "/api/v1/plugin/precheck",
+    "/api/v1/plugin/capture", "/api/v1/plugin/capture-document",
+}
+
+
 def create_app(core: Core, cfg: C.RuntimeConfig | None = None) -> FastAPI:
     app = FastAPI(title="归墟本地服务", version=C.APP_VERSION,
                   docs_url=None, redoc_url=None, openapi_url=None)
@@ -84,7 +103,10 @@ def create_app(core: Core, cfg: C.RuntimeConfig | None = None) -> FastAPI:
         if not _host_ok(request):
             return _json_err(403, "bad_host", "拒绝未知 Host 的请求")
         if request.method not in ("GET", "HEAD", "OPTIONS") and not _origin_ok(request):
-            return _json_err(403, "bad_origin", "拒绝来自其它站点的写入请求")
+            path = request.url.path
+            ext_ok = _is_extension_origin(request) and (path in _PLUGIN_EXT_PATHS or path.startswith("/api/v1/plugin/rules/"))
+            if not ext_ok:
+                return _json_err(403, "bad_origin", "拒绝来自其它站点的写入请求")
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         return response
@@ -117,7 +139,7 @@ def create_app(core: Core, cfg: C.RuntimeConfig | None = None) -> FastAPI:
 
     for r in (health.router, libraries.router, items.router, search.router, egress.router,
               logs.router, settings_router.router, capture.router, compliance.router, ai.router,
-              presentation.router, backup.router, kbpack.router, sniffer.router):
+              presentation.router, backup.router, kbpack.router, sniffer.router, plugin.router):
         app.include_router(r)
 
     def _static_file(rel):

@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>归墟 · 浏览器采集插件 界面设计稿 v1.0</title>
+<style>
+:root{
+  --bg:#F4F4F2; --panel:#FFFFFF; --ink:#1B1B19; --ink2:#3A3936; --muted:#6F6E69;
+  --line:#E4E3DF; --line2:#EFEEEA; --soft:#F7F7F5;
+  --ochre:#7E6438; --ochre-bg:#F3EEE3; --brick:#8E5046; --brick-bg:#F5E9E6;
+  --font:"Microsoft YaHei UI","Segoe UI","PingFang SC",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.65 var(--font);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1400px;margin:0 auto;padding:26px 22px 64px}
+.muted{color:var(--muted)}
+
+/* ---------- 版头 ---------- */
+.board-head{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 26px 20px}
+.kicker{display:inline-block;font-size:12px;color:var(--ochre);background:var(--ochre-bg);padding:2px 10px;border-radius:999px;letter-spacing:.3px}
+h1{font-size:23px;margin:10px 0 6px;font-weight:600;letter-spacing:.4px}
+.sub{color:var(--ink2);font-size:13.5px;max-width:960px;margin:0}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.pill{font-size:12px;border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:3px 11px;color:var(--ink2)}
+.pill b{color:var(--ink);font-weight:600}
+
+/* ---------- 卡片区 ---------- */
+section.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 24px 24px;margin-top:16px}
+h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:8px;font-weight:600}
+h2 .n{width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;display:inline-grid;place-items:center;font-size:12px;flex:0 0 auto}
+.lead{margin:4px 0 16px;color:var(--muted);font-size:12.5px}
+
+/* ---------- 流程条 ---------- */
+.flow{display:flex;flex-direction:column;gap:9px;margin-top:4px}
+.flow-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.flow-split{display:flex;flex-direction:column;gap:8px;padding-left:16px;border-left:2px dashed var(--line);margin-left:9px}
+.fbar{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.step{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:8px 11px;font-size:12px;color:var(--ink2);max-width:240px;line-height:1.5}
+.step b{display:block;color:var(--ink);font-weight:600;font-size:12.5px}
+.step em{display:block;font-style:normal;font-size:11px;color:var(--muted);margin-top:1px}
+.arrow{color:var(--muted);font-size:15px;padding:0 1px}
+.bl{font-size:11px;padding:2px 9px;border-radius:999px;background:var(--soft);border:1px solid var(--line);color:var(--ink2);white-space:nowrap}
+.bl.hit{background:var(--ochre-bg);border-color:#E3D8C6;color:var(--ochre);font-weight:600}
+
+/* ---------- 工具栏图标三态 ---------- */
+.toolbar-demo{display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start;margin:18px 0 4px;padding-top:16px;border-top:1px dashed var(--line)}
+.tool-item{display:flex;flex-direction:column;align-items:center;gap:7px;width:140px;text-align:center;font-size:11.5px;color:var(--muted);line-height:1.45}
+.tool-ico{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;position:relative;font-size:16px;font-weight:600}
+.tool-ico.idle{background:var(--soft);border:1px solid var(--line);color:var(--ink2)}
+.tool-ico.on{background:var(--ink);color:#fff}
+.tool-ico .dot{position:absolute;right:-5px;bottom:-5px;min-width:17px;height:17px;padding:0 3px;border-radius:999px;font-size:10px;font-weight:600;display:grid;place-items:center;border:2px solid var(--panel);line-height:1}
+.dot.hit{background:var(--ochre-bg);color:var(--ochre)}
+.dot.new{background:var(--soft);color:var(--ink2);border-color:var(--panel)}
+.dot.bad{background:var(--brick-bg);color:var(--brick)}
+.tool-item b{color:var(--ink);font-weight:600;font-size:12px}
+
+/* ---------- 弹窗框 ---------- */
+.frames{display:flex;flex-wrap:wrap;gap:26px 24px;margin-top:6px;align-items:flex-start}
+.frame-col{width:392px;max-width:100%}
+.f-head{display:flex;align-items:baseline;gap:8px;margin:0 0 3px 2px;flex-wrap:wrap}
+.f-tag{font-size:11px;font-weight:600;color:#fff;background:var(--ink);padding:1px 7px;border-radius:4px;letter-spacing:.4px}
+.f-name{font-weight:600;font-size:13.5px}
+.f-desc{font-size:11.5px;color:var(--muted);margin:0 0 9px 2px;line-height:1.5}
+.popup{background:var(--panel);border:1px solid #D9D8D3;border-radius:12px;box-shadow:0 12px 26px rgba(27,27,25,.09);overflow:hidden;font-size:12.5px;color:var(--ink)}
+.pop-bar{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line2);background:#FCFCFB}
+.brandsq{width:20px;height:20px;border-radius:5px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:600;flex:0 0 auto}
+.pop-title{font-weight:600;font-size:12.5px;letter-spacing:.3px;white-space:nowrap}
+.pop-bar .sp{flex:1}
+.lib-sel{font-size:11.5px;color:var(--ink2);border:1px solid var(--line);border-radius:6px;padding:1px 16px 1px 7px;background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><path d='M0 0l4 5 4-5z' fill='%236F6E69'/></svg>") no-repeat right 5px center;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bpill{font-size:10.5px;border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:0 7px;line-height:17px;color:var(--muted);white-space:nowrap}
+.bpill.ok{background:var(--ochre-bg);border-color:#E3D8C6;color:var(--ochre)}
+.pop-x{color:var(--muted);font-size:14px;line-height:1;padding-left:1px}
+.pop-body{padding:12px 14px 14px}
+.pop-foot{display:flex;gap:7px;padding:10px 14px 12px;border-top:1px solid var(--line2);background:#FCFCFB}
+.foot-note{font-size:11px;color:var(--muted);padding:8px 14px 9px;border-top:1px solid var(--line2);background:#FCFCFB;display:flex;gap:8px;align-items:center;justify-content:space-between}
+
+/* ---------- 通用控件 ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:12.5px;white-space:nowrap;flex:0 0 auto}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink2)}
+.btn.block{width:100%;height:36px;font-size:13px;margin-top:12px}
+.btn.sm{height:26px;font-size:11.5px;padding:0 9px;border-radius:6px}
+.link{color:var(--ochre);font-size:11.5px;white-space:nowrap}
+.field{margin-top:10px}
+.lab{display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;color:var(--muted);margin-bottom:4px;gap:8px}
+.input{height:32px;border:1px solid var(--line);border-radius:7px;background:var(--soft);padding:0 10px;display:flex;align-items:center;font-size:12.5px;color:var(--ink)}
+.input .ph{color:#A9A8A3}
+.input.code{gap:2px;letter-spacing:4px;font-family:ui-monospace,Consolas,monospace}
+.input.code .ph{letter-spacing:1.5px;font-family:var(--font);font-size:12px}
+.ph4{font-size:13.5px;font-weight:600;margin:0 0 3px}
+.pp{font-size:12px;color:var(--ink2);margin:0 0 4px;line-height:1.6}
+.steps3{margin-top:12px;border:1px dashed var(--line);border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.steps3 div{display:flex;gap:7px;align-items:flex-start;font-size:11.5px;color:var(--ink2);line-height:1.5}
+.steps3 b{width:16px;height:16px;border-radius:50%;background:var(--soft);border:1px solid var(--line);font-size:10px;display:grid;place-items:center;flex:0 0 auto;margin-top:1px;color:var(--ink2)}
+
+/* ---------- 页面卡 / 规则卡 ---------- */
+.pagecard{display:flex;gap:9px;align-items:center;border:1px solid var(--line2);background:var(--soft);border-radius:9px;padding:8px 10px}
+.fav{width:30px;height:30px;border-radius:7px;background:var(--ochre-bg);color:var(--ochre);display:grid;place-items:center;font-weight:600;font-size:13px;flex:0 0 auto}
+.pg-main{min-width:0;flex:1}
+.pg-t{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-u{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rulebox{margin-top:10px;border:1px solid #E3D8C6;background:var(--ochre-bg);border-radius:10px;padding:10px 11px}
+.rh{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ochre);font-weight:600}
+.rname{font-size:13px;font-weight:600;margin:3px 0 5px;color:var(--ink)}
+.rmeta{font-size:11px;color:var(--ink2);line-height:1.55;word-break:break-word}
+.keptchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{font-size:10.5px;padding:1px 7px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink2);white-space:nowrap}
+.chip.att{color:var(--ochre);border-color:#DCCFB7}
+.ract{display:flex;gap:12px;margin-top:8px;align-items:center}
+.sec-h{font-size:11px;color:var(--muted);margin:12px 0 5px;display:flex;justify-content:space-between;align-items:baseline}
+
+/* ---------- 模块清单 ---------- */
+.mod-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.mod-head h4{margin:0;font-size:14px;font-weight:600;letter-spacing:.2px}
+.mod-head .sub2{font-size:11px;color:var(--muted);margin:3px 0 0;line-height:1.5}
+.mod-stats{display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--ink2);margin:9px 0 6px}
+.mod-stats .grow{flex:1}
+.mod-stats a{color:var(--ochre);text-decoration:none;font-size:11px}
+.mod-list{border:1px solid var(--line);border-radius:9px;overflow-y:auto;max-height:256px;background:#fff}
+.mod-list::-webkit-scrollbar{width:6px}
+.mod-list::-webkit-scrollbar-thumb{background:#E1E0DB;border-radius:3px}
+.mgroup-h{display:flex;align-items:center;gap:6px;padding:4px 10px;background:var(--soft);border-bottom:1px solid var(--line2);font-size:10.5px;color:var(--muted);position:sticky;top:0;z-index:1}
+.mgroup-h b{color:var(--ink2);font-weight:600}
+.mgroup-h .cnt{margin-left:auto}
+.mrow{display:flex;align-items:flex-start;gap:7px;padding:6px 10px;border-bottom:1px solid var(--line2);cursor:default;margin:0}
+.mrow:last-child{border-bottom:0}
+.mrow input{margin:2px 0 0;width:13px;height:13px;accent-color:var(--ink);flex:0 0 auto;cursor:pointer}
+.m-main{min-width:0;flex:1}
+.m-top{display:flex;align-items:center;gap:5px;min-width:0}
+.kbadge{font-size:10px;padding:0 5px;line-height:16px;height:16px;border-radius:4px;background:var(--soft);border:1px solid var(--line);color:var(--muted);flex:0 0 auto;white-space:nowrap}
+.m-title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.m-tag{font-size:10px;color:var(--ochre);background:var(--ochre-bg);border:1px solid #E3D8C6;border-radius:4px;padding:0 4px;line-height:15px;flex:0 0 auto;white-space:nowrap}
+.m-sum{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.mrow.off .m-title{color:var(--ink2);font-weight:500}
+.mrow.off .m-sum{color:#9A9994}
+.mrow.off{background:#FCFCFB}
+.sel{font-family:ui-monospace,Consolas,monospace;font-size:10px;color:#8A8984;background:var(--soft);border:1px solid var(--line2);padding:1px 4px;border-radius:4px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto;margin-top:1px}
+.savechk{display:flex;gap:7px;margin-top:10px;align-items:flex-start;font-size:12px;cursor:default}
+.savechk input{margin:3px 0 0;width:13px;height:13px;accent-color:var(--ink);flex:0 0 auto;cursor:pointer}
+.savechk b{font-weight:600;display:block;line-height:1.45}
+.savechk .sc-d{display:block;font-size:10.5px;color:var(--muted);line-height:1.5}
+
+/* ---------- 进度 / 回执 ---------- */
+.prog{display:flex;flex-direction:column;gap:10px;padding:2px 0 2px}
+.pstep{display:flex;gap:9px;align-items:flex-start}
+.pstep i{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:10px;flex:0 0 auto;margin-top:1px;border:1px solid var(--line);background:var(--soft);color:var(--muted)}
+.pstep.done i{background:var(--ochre-bg);border-color:#E3D8C6;color:var(--ochre);font-weight:700}
+.pstep.now i{border-color:var(--ink2);border-top-color:transparent;animation:spin 1s linear infinite}
+.pstep b{display:block;font-size:12.5px;font-weight:600;line-height:1.45}
+.pstep span{display:block;font-size:10.5px;color:var(--muted);line-height:1.45}
+.pstep.wait b{color:var(--muted);font-weight:500}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pbar{height:4px;border-radius:99px;background:var(--line2);margin:12px 0 2px;overflow:hidden}
+.pbar i{display:block;width:64%;height:100%;background:var(--ink);border-radius:99px}
+.done-wrap{text-align:center;padding:6px 2px 2px}
+.bigok{width:42px;height:42px;border-radius:50%;background:var(--ochre-bg);color:var(--ochre);display:grid;place-items:center;font-size:19px;font-weight:700;margin:0 auto 8px;border:1px solid #E3D8C6}
+.done-t{font-size:14px;font-weight:600}
+.done-title{font-size:12.5px;margin-top:3px;line-height:1.5}
+.done-title .muted{font-size:11px}
+.done-chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:9px}
+.done-chips .chip{background:var(--soft)}
+.done-chips .chip.att{background:#fff}
+.ruleok{margin-top:11px;font-size:11px;color:var(--ochre);background:var(--ochre-bg);border:1px solid #E3D8C6;border-radius:7px;padding:6px 9px;text-align:left;line-height:1.5}
+.ma{display:flex;gap:7px;justify-content:center;margin-top:12px}
+.auto-note{font-size:10.5px;color:var(--muted);margin-top:8px}
+
+/* ---------- 说明小字 ---------- */
+.annot{margin:10px 2px 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.annot li{font-size:11.5px;color:var(--ink2);line-height:1.55;padding-left:12px;position:relative}
+.annot li::before{content:"";position:absolute;left:2px;top:7px;width:4px;height:4px;border-radius:50%;background:#C9C8C3}
+.annot b{font-weight:600}
+code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--soft);border:1px solid var(--line2);padding:0 4px;border-radius:4px;word-break:break-word}
+
+/* ---------- 异常卡片 ---------- */
+.alerts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px 14px;margin-top:4px}
+.alert{border:1px solid var(--line);border-left:3px solid var(--brick);border-radius:9px;padding:9px 11px 8px;background:#fff}
+.alert.warn{border-left-color:var(--ochre)}
+.alert.info{border-left-color:#B9B8B2}
+.al-t{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;margin-bottom:2px}
+.al-ic{width:15px;height:15px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;background:var(--brick-bg);color:var(--brick);flex:0 0 auto}
+.alert.warn .al-ic{background:var(--ochre-bg);color:var(--ochre)}
+.alert.info .al-ic{background:var(--soft);color:var(--ink2);border:1px solid var(--line)}
+.al-m{font-size:11.5px;color:var(--ink2);line-height:1.55}
+.al-m .muted{font-size:11px}
+.al-a{display:flex;flex-wrap:wrap;gap:10px;margin-top:5px;font-size:11px;color:var(--ochre)}
+
+/* ---------- 规则管理（可选） ---------- */
+.rr{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line2)}
+.rr:last-child{border-bottom:0}
+.rr .rr-main{flex:1;min-width:0}
+.rr .rr-name{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rr .rr-meta{font-size:10.5px;color:var(--muted);margin-top:1px}
+.rr .rr-act{display:flex;gap:9px;font-size:11px;flex:0 0 auto;padding-top:2px}
+.tagline{font-size:11px;color:var(--ochre);background:var(--ochre-bg);border:1px solid #E3D8C6;border-radius:5px;padding:0 6px;line-height:17px;display:inline-block}
+
+/* ---------- 确认清单 ---------- */
+.checks{margin:4px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.checks li{display:flex;gap:9px;font-size:12.5px;color:var(--ink2);line-height:1.6;border:1px solid var(--line2);border-radius:9px;padding:8px 11px;background:#FCFCFB}
+.checks .cn{width:19px;height:19px;border-radius:50%;background:var(--ink);color:#fff;font-size:11px;display:grid;place-items:center;flex:0 0 auto;margin-top:1px}
+.checks b{color:var(--ink);font-weight:600}
+.checks .rec{color:var(--ochre);font-weight:600}
+.foot{color:var(--muted);font-size:11.5px;margin-top:16px;text-align:center}
+@media (max-width:900px){.wrap{padding:14px 12px 44px}.frame-col{width:100%}}
+@media print{body{background:#fff}.popup{box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===================== 版头 ===================== -->
+  <div class="board-head">
+    <span class="kicker">设计稿 · 已确认并实现（v0.9.0 · M6.7，2026-12-25）</span>
+    <h1>浏览器采集插件 · 界面设计 v1.0</h1>
+    <p class="sub">面向 Chrome / Edge（Manifest V3）的<b>轻量本机采集入口</b>：只有你点击图标时才读取当前标签页 → 先按「站点 + 页面结构指纹」查规则库 → <b>命中就一键按规则采集入库</b>；<b>没命中就嗅探 + 勾选模块</b>，顺手把这次勾选保存为站点规则，下次同结构页面直接命中。</p>
+    <div class="pills">
+      <span class="pill">基线 <b>M6.7 · v0.9.0</b></span>
+      <span class="pill">形态 <b>Chrome / Edge 弹窗（约 390px）</b></span>
+      <span class="pill">通信 <b>仅本机 127.0.0.1:8765</b></span>
+      <span class="pill">权限 <b>activeTab + scripting + storage</b></span>
+      <span class="pill">依赖新增 <b>配对令牌 + 14 个本机接口（plugin 11 + /sniff/rules 3）</b></span>
+      <span class="pill">实现 <b>app/extension/ · test_plugin.py 140 项</b></span>
+    </div>
+  </div>
+
+  <!-- ===================== 1. 整体流程 ===================== -->
+  <section class="card" id="s1">
+    <h2><span class="n">1</span>它在浏览器里的样子 · 整体流程</h2>
+    <p class="lead">工具栏只多一个图标（用「归」字标，不常驻页面、不后台运行）；点一下才弹窗。</p>
+
+    <div class="flow">
+      <div class="flow-row">
+        <div class="step"><b>① 点击插件图标</b><em>只读当前标签页（activeTab 授权）</em></div>
+        <span class="arrow">→</span>
+        <div class="step"><b>② 读取当前页 HTML</b><em>浏览器已渲染的版本（动态内容、已展开的评论都能拿到）</em></div>
+        <span class="arrow">→</span>
+        <div class="step"><b>③ 本机预检</b><em>按「站点 + 结构指纹」查规则库，并判断能否采集</em></div>
+      </div>
+      <div class="flow-split">
+        <div class="fbar">
+          <span class="bl hit">命中规则</span>
+          <span class="arrow">→</span>
+          <div class="step"><b>④A 规则卡</b><em>显示规则名与将采集的模块</em></div>
+          <span class="arrow">→</span>
+          <div class="step"><b>按规则一键采集</b><em>只取规则采用的模块</em></div>
+        </div>
+        <div class="fbar">
+          <span class="bl">未命中</span>
+          <span class="arrow">→</span>
+          <div class="step"><b>④B 模块勾选</b><em>默认值已勾好，可逐项改</em></div>
+          <span class="arrow">→</span>
+          <div class="step"><b>✓ 保存为站点规则</b><em>可取消；保存后下次同结构直接命中</em></div>
+        </div>
+      </div>
+      <div class="flow-row">
+        <span class="bl">两条路都一样</span>
+        <span class="arrow">→</span>
+        <div class="step"><b>⑤ 写入当前知识库并回执</b><em>标题 / 字数 / 图片 / 用时；重复链接会询问</em></div>
+      </div>
+    </div>
+
+    <div class="toolbar-demo">
+      <div class="tool-item">
+        <div class="tool-ico idle">归</div>
+        <div><b>常态</b><br>未点击时无徽标，不读取任何页面</div>
+      </div>
+      <div class="tool-item">
+        <div class="tool-ico on">归<span class="dot hit">✓</span></div>
+        <div><b>已命中规则</b><br>点开可直接一键采集</div>
+      </div>
+      <div class="tool-item">
+        <div class="tool-ico on">归<span class="dot new">＋</span></div>
+        <div><b>新页面 / 新结构</b><br>需要嗅探并勾选一次模块</div>
+      </div>
+      <div class="tool-item">
+        <div class="tool-ico on">归<span class="dot bad">!</span></div>
+        <div><b>出问题了</b><br>未连接 / 敏感库 / 规则失效等，点开看原因</div>
+      </div>
+      <div class="tool-item" style="width:auto;max-width:270px;text-align:left;align-items:flex-start">
+        <div style="font-size:11.5px;color:var(--muted);line-height:1.6">徽标只在该标签页<b>点击后</b>出现并随预检结果更新（✓ 命中 / ＋ 需嗅探 / ! 异常），不向所有网页注入常驻脚本。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 2. 核心界面 ===================== -->
+  <section class="card" id="s2">
+    <h2><span class="n">2</span>弹窗的 5 个核心界面（正常流程）</h2>
+    <p class="lead">同一套暖白 / 墨黑视觉：主按钮近黑、浅赭色表示「命中 / 成功 / 已保存」、砖红表示「禁止 / 出错」。</p>
+
+    <div class="frames">
+
+      <!-- A 首次配对 -->
+      <div class="frame-col">
+        <div class="f-head"><span class="f-tag">A</span><span class="f-name">首次配对（只出现一次）</span></div>
+        <p class="f-desc">连上电脑上的归墟，并选默认写入哪个知识库。</p>
+        <div class="popup">
+          <div class="pop-bar"><span class="brandsq">归</span><span class="pop-title">归墟 · 网页采集</span><span class="sp"></span><span class="bpill">未连接</span><span class="pop-x">×</span></div>
+          <div class="pop-body">
+            <h4 class="ph4">连接本机归墟</h4>
+            <p class="pp">把插件和你电脑上的归墟连起来。只在本机通信（127.0.0.1），内容不会传到任何外部服务器。</p>
+            <div class="field">
+              <div class="lab"><span>服务地址</span><span>默认即可</span></div>
+              <div class="input">http://127.0.0.1:8765</div>
+            </div>
+            <div class="field">
+              <div class="lab"><span>配对码（6 位数字）</span><span class="link">在哪找？</span></div>
+              <div class="input code"><span class="ph">6 位数字</span></div>
+            </div>
+            <button class="btn primary block" type="button">连接并配对</button>
+            <div class="steps3">
+              <div><b>1</b><span>打开归墟网页端，点右上角「设置」</span></div>
+              <div><b>2</b><span>找到「浏览器插件」→ 点「生成配对码」</span></div>
+              <div><b>3</b><span>5 分钟内把 6 位数字填到上面，配对成功即长期有效</span></div>
+            </div>
+          </div>
+          <div class="foot-note"><span>● 无需账号 · 令牌只存在浏览器本机</span><span>v1.0</span></div>
+        </div>
+        <ul class="annot">
+          <li>不让人填 token / 端口以外的技术项；配对码可以在归墟设置里<b>随时撤销</b>。</li>
+          <li>配对成功后这个界面不再出现；之后在下拉里切换知识库即可。</li>
+        </ul>
+      </div>
+
+      <!-- B 命中规则 -->
+      <div class="frame-col">
+        <div class="f-head"><span class="f-tag">B</span><span class="f-name">已命中规则 → 一键采集</span></div>
+        <p class="f-desc">最常见的主态：规则库认得这个站点和模板，直接采。</p>
+        <div class="popup">
+          <div class="pop-bar"><span class="brandsq">归</span><span class="pop-title">归墟 · 网页采集</span><span class="sp"></span><span class="lib-sel">我的资料库</span><span class="pop-x">×</span></div>
+          <div class="pop-body">
+            <div class="pagecard">
+              <div class="fav">示</div>
+              <div class="pg-main">
+                <div class="pg-t">2026 年本地知识管理趋势观察</div>
+                <div class="pg-u">example.com/tech/article-2026</div>
+              </div>
+              <span class="bpill ok">已命中</span>
+            </div>
+            <div class="rulebox">
+              <div class="rh">✓ 已命中站点规则</div>
+              <div class="rname">示例科技网-图文正文提取</div>
+              <div class="rmeta">结构指纹 7f3a9c21 · 采用 7 / 排除 7 · 用过 12 次</div>
+              <div class="keptchips">
+                <span class="chip">标题</span>
+                <span class="chip">正文段落</span>
+                <span class="chip">图片 ×4</span>
+                <span class="chip att">内嵌 PDF ×1</span>
+                <span class="chip">表格 ×1</span>
+                <span class="chip">+2</span>
+              </div>
+              <div class="ract"><span class="link">修改规则</span><span class="link">查看全部模块</span></div>
+            </div>
+            <button class="btn primary block" type="button">按规则采集入库</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+              <span class="link">调整本次勾选（不改规则）</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--muted)"><span style="width:6px;height:6px;border-radius:50%;background:var(--ochre)"></span>出站已开启</span>
+            </div>
+          </div>
+          <div class="foot-note"><span>采集时不会再次访问网站（直接用当前页已渲染内容）</span></div>
+        </div>
+        <ul class="annot">
+          <li><b>一眼三件事</b>：采什么页面、用的哪条规则、点哪里开始。</li>
+          <li>「调整本次勾选」只对这一次生效，不改规则；「修改规则」才会写回规则库并提示覆盖。</li>
+          <li>「内嵌 PDF / Markdown」类模块按之前确认的规则默认采用，所以这里带浅赭色标记。</li>
+        </ul>
+      </div>
+
+      <!-- C 未命中 → 模块勾选 -->
+      <div class="frame-col">
+        <div class="f-head"><span class="f-tag">C</span><span class="f-name">未命中 → 模块勾选（主态 2）</span></div>
+        <p class="f-desc">新站点 / 新模板：嗅探出页面结构，每个模块（含子块）都能单独勾。</p>
+        <div class="popup">
+          <div class="pop-bar"><span class="brandsq">归</span><span class="pop-title">归墟 · 网页采集</span><span class="sp"></span><span class="lib-sel">我的资料库</span><span class="pop-x">×</span></div>
+          <div class="pop-body">
+            <div class="mod-head">
+              <h4>检测到新页面结构</h4>
+              <span class="bpill">未命中规则</span>
+            </div>
+            <p class="sub2">没找到该页面的采集规则（新站点或新模板）· 请确认要入库的模块</p>
+            <div class="mod-stats">
+              <span>已采用 <b id="cKeep" style="color:var(--ochre)">7</b> · 排除 <b id="cExcl">7</b></span>
+              <span class="grow"></span>
+              <a href="javascript:void(0)" id="cAll">全选</a>
+              <a href="javascript:void(0)" id="cReset">恢复默认</a>
+            </div>
+            <div class="mod-list" id="modList">
+              <div class="mgroup-h"><b>① 页头</b><span class="cnt">2 个 · 默认排除</span></div>
+              <label class="mrow off"><input type="checkbox" data-def="0"><div class="m-main"><div class="m-top"><span class="kbadge">导航</span><span class="m-title">站点导航</span></div><div class="m-sum">12 个链接 · 默认排除</div></div><code class="sel">header.site-nav</code></label>
+              <label class="mrow off"><input type="checkbox" data-def="0"><div class="m-main"><div class="m-top"><span class="kbadge">表单</span><span class="m-title">站内搜索</span></div><div class="m-sum">1 个输入框 · 默认排除</div></div><code class="sel">header form</code></label>
+
+              <div class="mgroup-h"><b>② 资料主体</b><span class="cnt">8 个 · 7 个默认采用</span></div>
+              <label class="mrow"><input type="checkbox" checked data-def="1"><div class="m-main"><div class="m-top"><span class="kbadge">标题</span><span class="m-title">页面标题</span><span class="m-tag">H1</span></div><div class="m-sum">主标题 · 约 18 字</div></div><code class="sel">h1.post-title</code></label>
+              <label class="mrow"><input type="checkbox" checked data-def="1"><div class="m-main"><div class="m-top"><span class="kbadge">正文</span><span class="m-title">正文段落</span></div><div class="m-sum">5 段 · 约 1,240 字</div></div><code class="sel">article.post-body</code></label>
+              <label class="mrow"><input type="checkbox" checked data-def="1"><div class="m-main"><div class="m-top"><span class="kbadge">图片</span><span class="m-title">文中配图</span><span class="m-tag">×4</span></div><div class="m-sum">4 张 · 可本地化到 附件/assets/</div></div><code class="sel">article img</code></label>
+              <label class="mrow"><input type="checkbox" checked data-def="1"><div class="m-main"><div class="m-top"><span class="kbadge">附件</span><span class="m-title">年度报告.pdf</span><span class="m-tag">内嵌 PDF</span></div><div class="m-sum">抓取时一并下载并抽取文字 · 默认采用</div></div><code class="sel">a[href$=".pdf"]</code></label>
+              <label class="mrow"><input type="checkbox" checked data-def="1"><div class="m-main"><div class="m-top"><span class="kbadge">Markdown</span><span class="m-title">更新日志片段</span><span class="m-tag">内嵌 Markdown</span></div><div class="m-sum">Markdown 语法内容块 · 默认采用</div></div><code class="sel">pre.md-block</code></label>
+              <label class="mrow"><input type="checkbox" checked data-def="1"><div class="m-main"><div class="m-top"><span class="kbadge">表格</span><span class="m-title">季度数据表</span></div><div class="m-sum">3 行 × 4 列 · 转 Markdown 表格</div></div><code class="sel">article table</code></label>
+              <label class="mrow off"><input type="checkbox" data-def="0"><div class="m-main"><div class="m-top"><span class="kbadge">卡片</span><span class="m-title">延伸阅读卡片</span></div><div class="m-sum">6 条链接 · 默认排除</div></div><code class="sel">.read-more</code></label>
+              <label class="mrow"><input type="checkbox" checked data-def="1"><div class="m-main"><div class="m-top"><span class="kbadge">引用</span><span class="m-title">文末声明</span></div><div class="m-sum">2 行 · 约 46 字</div></div><code class="sel">.post-note</code></label>
+
+              <div class="mgroup-h"><b>③ 互动与推荐</b><span class="cnt">2 个 · 默认排除</span></div>
+              <label class="mrow off"><input type="checkbox" data-def="0"><div class="m-main"><div class="m-top"><span class="kbadge">评论</span><span class="m-title">评论区</span></div><div class="m-sum">8 条评论 · 默认排除</div></div><code class="sel">#comments</code></label>
+              <label class="mrow off"><input type="checkbox" data-def="0"><div class="m-main"><div class="m-top"><span class="kbadge">卡片</span><span class="m-title">相关推荐</span></div><div class="m-sum">6 条链接 · 默认排除</div></div><code class="sel">.related-list</code></label>
+
+              <div class="mgroup-h"><b>④ 侧栏</b><span class="cnt">1 个 · 默认排除</span></div>
+              <label class="mrow off"><input type="checkbox" data-def="0"><div class="m-main"><div class="m-top"><span class="kbadge">侧栏</span><span class="m-title">侧栏</span></div><div class="m-sum">链接 9 个 · 约 320 字 · 默认排除</div></div><code class="sel">aside.side</code></label>
+
+              <div class="mgroup-h"><b>⑤ 页脚</b><span class="cnt">1 个 · 默认排除</span></div>
+              <label class="mrow off"><input type="checkbox" data-def="0"><div class="m-main"><div class="m-top"><span class="kbadge">页脚</span><span class="m-title">页脚</span></div><div class="m-sum">版权与备案 · 默认排除</div></div><code class="sel">footer</code></label>
+            </div>
+
+            <div class="field">
+              <div class="lab"><span>规则名称</span><span>自动命名，可修改</span></div>
+              <div class="input">示例科技网-图文正文提取</div>
+            </div>
+            <label class="savechk">
+              <input type="checkbox" checked id="saveRule">
+              <span><b>同时保存为站点规则</b><span class="sc-d">下次遇到相同结构的页面，点图标即可一键采集</span></span>
+            </label>
+          </div>
+          <div class="pop-foot">
+            <button class="btn ghost" type="button">取消</button>
+            <button class="btn primary" type="button" style="flex:1" id="goBtn">✓ 保存规则并抓取入库</button>
+          </div>
+          <div class="foot-note"><span>取消勾选「保存为站点规则」→ 按钮变为「仅本次抓取（不存规则）」</span></div>
+        </div>
+        <ul class="annot">
+          <li>和网页端弹窗是<b>同一套模块清单</b>（分组 / 默认采用排除 / 每项可单独勾 / 内嵌 PDF·Markdown 默认勾上），窄弹窗里分组标题吸顶、列表内滚动。</li>
+          <li>默认排除项灰显但仍可勾；「全选 / 恢复默认」一键调整（上面可以点着玩，统计会实时变化）。</li>
+          <li>底部只留两个按钮，把网页端三按钮里的「仅本次跳过」收进复选框，弹窗更清爽。</li>
+        </ul>
+      </div>
+
+      <!-- D 采集中 -->
+      <div class="frame-col">
+        <div class="f-head"><span class="f-tag">D</span><span class="f-name">采集中（透明进度）</span></div>
+        <p class="f-desc">通常 1–3 秒；步骤可见，用户知道在等什么。</p>
+        <div class="popup">
+          <div class="pop-bar"><span class="brandsq">归</span><span class="pop-title">归墟 · 网页采集</span><span class="sp"></span><span class="lib-sel">我的资料库</span><span class="pop-x">×</span></div>
+          <div class="pop-body">
+            <div class="prog">
+              <div class="pstep done"><i>✓</i><div><b>读取页面结构</b><span>14 个模块，采用 7 个</span></div></div>
+              <div class="pstep done"><i>✓</i><div><b>按模块抽取正文</b><span>生成 3,240 字 Markdown</span></div></div>
+              <div class="pstep now"><i></i><div><b>下载并本地化图片 2 / 4</b><span>保存到 附件/assets/</span></div></div>
+              <div class="pstep wait"><i></i><div><b>写入知识库</b><span>我的资料库 · 未分类</span></div></div>
+            </div>
+            <div class="pbar"><i></i></div>
+          </div>
+          <div class="foot-note"><span>正在按规则采集，请不要关闭弹窗…</span></div>
+        </div>
+        <ul class="annot">
+          <li>下载图片 / 内嵌 PDF 失败不会卡死：跳过并在完成回执里提示「N 张图片保留原链接」。</li>
+          <li>这期间重开弹窗会直接回到当前进度，不会重复发起采集。</li>
+        </ul>
+      </div>
+
+      <!-- E 成功回执 -->
+      <div class="frame-col">
+        <div class="f-head"><span class="f-tag">E</span><span class="f-name">采集成功（回执与去向）</span></div>
+        <p class="f-desc">一眼确认「进去了、进了哪、存没存规则」。</p>
+        <div class="popup">
+          <div class="pop-bar"><span class="brandsq">归</span><span class="pop-title">归墟 · 网页采集</span><span class="sp"></span><span class="lib-sel">我的资料库</span><span class="pop-x">×</span></div>
+          <div class="pop-body">
+            <div class="done-wrap">
+              <div class="bigok">✓</div>
+              <div class="done-t">已采集入库</div>
+              <div class="done-title">2026 年本地知识管理趋势观察 <span class="muted">· 示例科技网</span></div>
+              <div class="done-chips">
+                <span class="chip">正文 3,240 字</span>
+                <span class="chip">图片 4 张</span>
+                <span class="chip att">内嵌 PDF 1 份</span>
+                <span class="chip">用时 1.6 秒</span>
+              </div>
+              <div class="ruleok">✓ 已保存规则「示例科技网-图文正文提取」· 下次同结构页面点图标即可一键采集</div>
+              <div class="ma">
+                <button class="btn primary" type="button">打开条目查看</button>
+                <button class="btn" type="button">完成</button>
+              </div>
+              <div class="auto-note">3 秒后自动收起 · 条目位置：我的资料库 / 未分类</div>
+            </div>
+          </div>
+        </div>
+        <ul class="annot">
+          <li>如果点的是「仅本次抓取（不存规则）」，那条浅赭色提示不会出现。</li>
+          <li>「打开条目查看」直接跳到归墟网页端对应条目（本机地址带 item_id）。</li>
+        </ul>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ===================== 3. 异常与边界态 ===================== -->
+  <section class="card" id="s3">
+    <h2><span class="n">3</span>异常与边界态（都在弹窗内就地提示，不弹浏览器原生 alert）</h2>
+    <p class="lead">每条都会给「原因 + 下一步怎么办」；能一键跳去处理的就给按钮。</p>
+    <div class="alerts">
+
+      <div class="alert">
+        <div class="al-t"><span class="al-ic">!</span>连不上本机归墟服务</div>
+        <div class="al-m">无法连接 <code>127.0.0.1:8765</code>（服务未启动，或端口不是默认的 8765）。<br><span class="muted">请先启动归墟网页端；改过端口的话到「设置 → 浏览器插件」里改服务地址。</span></div>
+        <div class="al-a"><span>重试连接</span><span>修改服务地址</span><span>怎么启动？</span></div>
+      </div>
+
+      <div class="alert warn">
+        <div class="al-t"><span class="al-ic">!</span>出站网络请求总开关未开启</div>
+        <div class="al-m">采集需要先打开总开关；<span class="muted">插件不会偷偷替你打开（网页端旧行为会隐式开启，这里改为显式确认）。</span></div>
+        <div class="al-a"><span>去归墟设置开启</span><span>暂不采集</span></div>
+      </div>
+
+      <div class="alert">
+        <div class="al-t"><span class="al-ic">×</span>敏感库禁止出网采集</div>
+        <div class="al-m">当前知识库「私密资料」是敏感库，不能采集外部网页。<br><span class="muted">请切到通用库再试，或把正文复制后用归墟的「文本入库」。</span></div>
+        <div class="al-a"><span>切换知识库</span></div>
+      </div>
+
+      <div class="alert warn">
+        <div class="al-t"><span class="al-ic">!</span>规则与当前页面结构不一致（网站改版了）</div>
+        <div class="al-m">旧规则指纹 <code>7f3a9c21</code>，当前页面是 <code>2b8e1d40</code>；规则自动失效而不是硬套。<br><span class="muted">重新嗅探并更新这条规则即可。</span></div>
+        <div class="al-a"><span>重新嗅探并更新规则</span><span>仅本次手动勾选</span></div>
+      </div>
+
+      <div class="alert info">
+        <div class="al-t"><span class="al-ic">i</span>该链接已在知识库里</div>
+        <div class="al-m">2 小时前已入库：「2026 年本地知识管理趋势观察」。<br><span class="muted">默认不重复新建，避免同一篇文章存两份。</span></div>
+        <div class="al-a"><span>打开已有条目</span><span>仍然新建一条</span><span>取消</span></div>
+      </div>
+
+      <div class="alert info">
+        <div class="al-t"><span class="al-ic">i</span>当前是 PDF / 文档，不是网页</div>
+        <div class="al-m">这类页面不需要勾选模块，可直接按文档方式采集入库（与网页端「导入网页」一致）。</div>
+        <div class="al-a"><span>直接采集文档</span></div>
+      </div>
+
+      <div class="alert warn">
+        <div class="al-t"><span class="al-ic">!</span>没抽到足够正文（登录墙 / 懒加载 / 反爬）</div>
+        <div class="al-m">页面看起来是空壳或内容太少。<br><span class="muted">先在页面上滚到底等内容加载完再点重试；还不行就用归墟「文本入库」粘贴正文。</span></div>
+        <div class="al-a"><span>重试</span><span>复制正文去文本入库</span></div>
+      </div>
+
+      <div class="alert info">
+        <div class="al-t"><span class="al-ic">i</span>此页面不允许读取</div>
+        <div class="al-m">浏览器限制插件读取 <code>chrome://</code>、扩展商店、本地文件等页面。请切到普通 http / https 网页再点图标。</div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ===================== 4. 可选：规则管理 ===================== -->
+  <section class="card" id="s4">
+    <h2><span class="n">4</span>可选（P2）：本站点规则管理 <span class="tagline" style="font-weight:400">已实现（v0.9.0：/plugin/rules + 设置页 / 弹窗规则管理）</span></h2>
+    <p class="lead">v1 可以先不做；但如果希望「规则记错了能删、能改名」，建议一起补上——顺带把上一轮遗留的规则管理（B1）也一起解决。</p>
+    <div class="frames">
+      <div class="frame-col">
+        <div class="f-head"><span class="f-tag">F</span><span class="f-name">「规则」小面板（从命中卡点「修改规则 / 全部规则」进入）</span></div>
+        <div class="popup">
+          <div class="pop-bar"><span class="brandsq">归</span><span class="pop-title">站点规则 · 示例科技网</span><span class="sp"></span><span class="bpill">3 条</span><span class="pop-x">×</span></div>
+          <div class="pop-body" style="padding:4px 6px 6px">
+            <div class="rr">
+              <div class="rr-main"><div class="rr-name">示例科技网-图文正文提取</div><div class="rr-meta">指纹 7f3a9c21 · 采用 7/14 · 用过 12 次 · 2 天前更新</div></div>
+              <div class="rr-act"><span class="link">改名</span><span class="link">删除</span></div>
+            </div>
+            <div class="rr">
+              <div class="rr-main"><div class="rr-name">示例科技网-纯文本提取</div><div class="rr-meta">指纹 c41d09be · 采用 3/9 · 用过 2 次 · 上周更新</div></div>
+              <div class="rr-act"><span class="link">改名</span><span class="link">删除</span></div>
+            </div>
+            <div class="rr">
+              <div class="rr-main"><div class="rr-name">示例科技网-图集提取</div><div class="rr-meta">指纹 5e77a2f0 · 采用 4/8 · 用过 1 次 · 上月更新</div></div>
+              <div class="rr-act"><span class="link">改名</span><span class="link">删除</span></div>
+            </div>
+          </div>
+          <div class="foot-note"><span>删除后下次遇到该结构会回到「嗅探 → 勾选」流程</span></div>
+        </div>
+      </div>
+      <div class="frame-col" style="flex:1;min-width:300px;max-width:640px">
+        <div class="f-head"><span class="f-name" style="font-size:13px">这一块对应要补的东西</span></div>
+        <ul class="annot" style="margin-top:8px">
+          <li><b>后端</b>：<code>GET /api/v1/sniff/rules?site=…</code>（列出规则，可只按站点过滤）、<code>PATCH /api/v1/sniff/rules/{rule_id}</code>（改名 / 启停）、<code>DELETE /api/v1/sniff/rules/{rule_id}</code>（删除）、以及插件专用的配对与预检接口。</li>
+          <li><b>网页端设置页</b>：「设置 → 浏览器插件」区块：生成配对码、已配对设备列表、撤销、服务端口说明。和这里的弹窗共用规则库，改哪边都生效。</li>
+          <li><b>不做</b>：规则云端同步、跨设备共享。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 5. 确认清单 ===================== -->
+  <section class="card" id="s5">
+    <h2><span class="n">5</span>你拍板的 7 件事（已全部确认并落地为 v0.9.0 · M6.7）</h2>
+    <p class="lead">下列为设计阶段给出的 7 项建议与你的确认结果；代码已按确认项实现，详见 README「浏览器采集插件（M6.7，v0.9.0）」与 <code>00_策划与规范/归墟知识库_决策记录_v1.0.md</code> 附录。</p>
+    <ol class="checks">
+      <li><span class="cn">1</span><div><b>定位与范围</b>：做「点击当前页才工作的轻量本机采集入口」，不做后台自动爬取、批量标签页、全站订阅。之前《决策记录》里「34 不做浏览器扩展」按修订记一条，避免文档打架。<span class="rec">✓ 已确认：按此定位（插件只做「入口 + 眼睛」）</span></div></li>
+      <li><span class="cn">2</span><div><b>规则命中判定</b>：现在结构指纹把所有模块（含页头/侧栏/评论/推荐位）都算进去，同模板页面只要少一个推荐位就不命中。建议改成<b>只用「资料主体默认采用的模块骨架」算指纹</b>，同模板命中率会明显更高；代价是现有规则（测试时 1 条量级）失效需重建。<span class="rec">✓ 已确认：改（结构指纹 v2：仅 main 默认采用模块骨架；旧规则保留不命中）</span></div></li>
+      <li><span class="cn">3</span><div><b>未命中时的按钮形态</b>：弹窗窄，建议用「☑ 同时保存为站点规则 + 单个主按钮」（取消勾选即仅本次抓取）；网页端弹窗保持原三按钮不变。若你更想两边一致做成「取消 / 仅本次跳过 / ✓ 录入规则库并抓取」三按钮也可以。<span class="rec">✓ 已确认：弹窗内复选框式（单项主按钮）</span></div></li>
+      <li><span class="cn">4</span><div><b>出站总开关</b>：插件里<b>不自动开启</b>，关闭时提示「去归墟设置开启」；敏感库始终禁止采集。<span class="rec">✓ 已确认：不自动开启，并已修复网页端隐式开启旧行为 R2</span></div></li>
+      <li><span class="cn">5</span><div><b>平台与安装</b>：v1 只做 Chrome / Edge（同一套 Manifest V3 代码），以「开发者模式加载解压文件夹」方式使用，不上商店；Firefox 以后再说。<span class="rec">✓ 已确认：仅 Chrome / Edge，开发者模式加载解压文件夹，不上商店；Firefox 以后再说</span></div></li>
+      <li><span class="cn">6</span><div><b>是否顺带做规则管理</b>（第 4 节 F 面板 + 后端列表 / 改名 / 删除接口 + 网页端「设置 → 浏览器插件」配对区块）。会多一些工作量，但不做的话规则记错只能手改 JSON。<span class="rec">✓ 已确认：一起做（规则管理 + 网页端设置页配对 / 规则面板）</span></div></li>
+      <li><span class="cn">7</span><div><b>版本号</b>：这次新增内容不小（插件 + 配对 + 若干本机接口），建议把软件版本从 0.8.0 升到 <b>0.9.0</b>，同步更新首页、配置、7 处测试断言和文档；不升也可以。<span class="rec">✓ 已确认：升 v0.9.0（APP_VERSION 0.9.0 / SERVER_VERSION Guixu/0.9）</span></div></li>
+    </ol>
+  </section>
+
+  <div class="foot">归墟知识库 · 本地优先 · 数据只留在你的电脑上 —— 界面设计稿 v1.0（2026-12-25 定稿；v0.9.0 · M6.7 已实现）</div>
+</div>
+
+<script>
+(function () {
+  var list = document.getElementById('modList');
+  if (!list) return;
+  var boxes = Array.prototype.slice.call(list.querySelectorAll('input[type="checkbox"]'));
+  var keep = document.getElementById('cKeep');
+  var excl = document.getElementById('cExcl');
+  var saveRule = document.getElementById('saveRule');
+  var goBtn = document.getElementById('goBtn');
+  function refresh() {
+    var k = 0;
+    boxes.forEach(function (b) {
+      var row = b.closest('.mrow');
+      if (row) row.classList.toggle('off', !b.checked);
+      if (b.checked) k++;
+    });
+    keep.textContent = k;
+    excl.textContent = boxes.length - k;
+    if (saveRule && goBtn) {
+      goBtn.textContent = saveRule.checked ? '✓ 保存规则并抓取入库' : '仅本次抓取（不存规则）';
+    }
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', refresh); });
+  var all = document.getElementById('cAll');
+  if (all) all.addEventListener('click', function () { boxes.forEach(function (b) { b.checked = true; }); refresh(); });
+  var rst = document.getElementById('cReset');
+  if (rst) rst.addEventListener('click', function () { boxes.forEach(function (b) { b.checked = b.getAttribute('data-def') === '1'; }); refresh(); });
+  if (saveRule) saveRule.addEventListener('change', refresh);
+  refresh();
+})();
+</script>
+</body>
+</html>

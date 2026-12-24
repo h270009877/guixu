@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.8 · 页面模块清单 + 按勾选抓取 + 站点嗅探规则库 自动化测试。
+"""归墟 v0.9.0 · 页面模块清单 + 按勾选抓取 + 站点嗅探规则库 自动化测试。
 
 不联网：本机起夹具站点（127.0.0.1 随机端口），覆盖
   模块清单（分组 / 默认采用 / 默认排除 / 逐项可勾 / 内嵌 PDF 与 Markdown 默认采用 / 结构指纹）·
@@ -129,7 +129,7 @@ def main():
 
         # ---------- 0) 基础与前端入口 ----------
         h = c.get("/api/v1/health").json()
-        check("health 版本 0.8.0", h.get("version") == "0.8.0", h.get("version"))
+        check("health 版本 0.9.0", h.get("version") == "0.9.0", h.get("version"))
         web = os.path.normpath(os.path.join(SERVER, "..", "web"))
         js_txt = open(os.path.join(web, "app.js"), encoding="utf-8").read()
         css_txt = open(os.path.join(web, "app.css"), encoding="utf-8").read()

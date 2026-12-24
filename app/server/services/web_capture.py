@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.8.0 · 外部采集（M3：多类型文档 / 图片本地化 / 同 URL 去重 / 批量队列 / 混合内容按章节拆分；M6.6：按嗅探模块勾选抽取 + 文档附件）。
+"""归墟 v0.9.0 · 外部采集（M3：多类型文档 / 图片本地化 / 同 URL 去重 / 批量队列 / 混合内容按章节拆分；M6.6：按嗅探模块勾选抽取 + 文档附件；M6.7：入库段抽成共享函数供浏览器插件复用）。
 
 流程（对齐《外部采集与混合内容拆分设计方案》§7.2 / §7.4 / §8 / §9 的 M3 子集）：
   1. URL 归一化（补协议、去 utm_* 跟踪参数、去片段）
@@ -52,7 +52,7 @@ except ImportError:
 
 UA_TOKEN = "Guixu"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-      "Chrome/126.0 Safari/537.36 Guixu/0.8")
+      "Chrome/126.0 Safari/537.36 Guixu/0.9")
 ACCEPT = "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.5"
 ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.6"
 HTML_CONTENT_TYPES = ("text/html", "application/xhtml+xml")
@@ -1009,6 +1009,126 @@ def _extract_by_modules(page, module_ids, allow_private=False):
 
 # ---------------- 入库编排 ----------------
 
+def _commit_web_capture(core, page, article, module_report, *, lib_id, category=None, topic=None,
+                        tags=None, on_duplicate="skip", localize_images=True, split_sections=False,
+                        sniff_ref=None, allow_private=False, render_mode="static",
+                        source_via="web_capture", extra_capture=None, device=None):
+    """把一个已抽取好的页面/文档写入知识库（抓取与浏览器渲染采集共用：快照、图片本地化、章节拆分、日志）。"""
+    captured_at = page.fetched_at
+    extras = {}
+    if page.kind == "html":
+        rel_snapshot = "扩展/原始页面.html"
+        extras[rel_snapshot] = page.html
+    else:
+        rel_snapshot = "扩展/原始文件." + KIND_EXT.get(page.kind, "bin")
+        extras[rel_snapshot] = page.raw
+    rel_meta = "扩展/抓取信息.json"
+
+    # 正文图片本地化（仅 HTML）
+    images_report = None
+    if page.kind == "html" and localize_images:
+        article.markdown, img_extras, images_report = localize_markdown_images(
+            article.markdown, page.final_url, allow_private=allow_private)
+        extras.update(img_extras)
+        article.char_count = len(article.markdown)
+
+    # 混合内容按章节拆分
+    elements = None
+    if split_sections and page.kind == "html":
+        els = split_sections_markdown(article.markdown)
+        if els:
+            elements = els
+
+    body = build_body(page, article)
+    capture_meta = {
+        "schema_version": "1.0",
+        "url": page.url,
+        "final_url": page.final_url,
+        "url_host": (urlsplit(page.url).hostname or ""),
+        "http_status": page.status,
+        "content_type": page.content_type,
+        "page_kind": page.kind,
+        "encoding_used": page.encoding,
+        "redirects": page.redirects,
+        "fetched_at": captured_at,
+        "elapsed_ms": page.elapsed_ms,
+        "bytes": page.raw_bytes,
+        "html_sha256": page.html_sha256,
+        "title": article.title,
+        "site": article.site,
+        "author": article.author,
+        "published_at": article.date,
+        "description": article.description,
+        "char_count": article.char_count,
+        "extractor": article.extractor,
+        "doc_meta": article.meta or {},
+        "images": images_report,
+        "elements": [{"order": i, "type": e["type"], "title": e["title"]} for i, e in enumerate(elements or [], 1)],
+        "options": {"on_duplicate": on_duplicate, "localize_images": bool(localize_images),
+                    "split_sections": bool(split_sections)},
+        "user_agent": UA,
+        "snapshot_file": rel_snapshot,
+        "render_mode": render_mode,
+        "capture_via": source_via,
+        "sniff_id": sniff_ref,
+        "modules": module_report,
+    }
+    if extra_capture:
+        capture_meta.update(extra_capture)
+    source = {"kind": "url", "label": page.final_url[:120], "url": page.final_url,
+              "site": article.site, "captured_at": captured_at}
+    if source_via != "web_capture":
+        source["via"] = source_via
+    if device and device.get("device_id"):
+        source["plugin_device"] = device.get("name") or device.get("device_id")
+    if article.author:
+        source["author"] = article.author
+    if article.date:
+        source["published_at"] = article.date
+
+    cat = (category.strip() if isinstance(category, str) else "") or DEFAULT_CATEGORY
+    top = (topic.strip() if isinstance(topic, str) else "") or (article.site or DEFAULT_TOPIC)
+
+    host = urlsplit(page.url).hostname or ""
+    with core.lock:
+        item = core.create_item(
+            lib_id, article.title, body, cat, top, tags, type="web", source=source,
+            extras={**extras, rel_meta: json.dumps(capture_meta, ensure_ascii=False, indent=2) + "\n"},
+            event_action="capture",
+            event_detail={"url": page.final_url, "http_status": page.status, "bytes": page.raw_bytes,
+                          "html_sha256": page.html_sha256, "extractor": article.extractor,
+                          "captured_at": captured_at, "page_kind": page.kind,
+                          "render_mode": render_mode,
+                          "images_localized": (images_report or {}).get("localized", 0),
+                          "elements": len(elements or []), "sniff_id": sniff_ref,
+                          "modules_selected": len((module_report or {}).get("selected") or []) if module_report else 0,
+                          "structure_key": (module_report or {}).get("structure_key")},
+            elements=elements,
+        )
+        if images_report and images_report.get("total"):
+            core.log("asset_localize", f"正文图片本地化：成功 {images_report['localized']} / 共 {images_report['total']}",
+                     {"item_id": item["id"], "total": images_report["total"], "localized": images_report["localized"],
+                      "failed": len(images_report.get("failed") or [])})
+        core.log("web_fetch_done",
+                 f"抓取完成：{host}（{page.raw_bytes / 1024:.0f} KB，{page.elapsed_ms} ms，"
+                 f"{'正文 ' + str(article.char_count) + ' 字' if page.kind == 'html' else KIND_LABEL.get(page.kind, page.kind)}）",
+                 {"url_host": host, "url": page.url, "final_url": page.final_url, "ok": True, "status": page.status,
+                  "page_type": "article" if page.kind == "html" else page.kind, "render_mode": render_mode,
+                  "bytes": page.raw_bytes, "elapsed_ms": page.elapsed_ms, "chars": article.char_count,
+                  "extractor": article.extractor,
+                  "images_localized": (images_report or {}).get("localized", 0),
+                  "elements": len(elements or []), "sniff_id": sniff_ref,
+                  "modules_selected": len((module_report or {}).get("selected") or []) if module_report else 0,
+                  "structure_key": (module_report or {}).get("structure_key")})
+        core.log("import_commit", f"网页抓取入库：「{article.title}」 ← {host}",
+                 {"item_id": item["id"], "library_id": lib_id, "url_host": host,
+                  "source_url": page.final_url, "via": source_via, "page_kind": page.kind})
+    return {"ok": True, "status": "created", "item": item,
+            "capture": {**capture_meta, "snapshot_file": rel_snapshot, "meta_file": rel_meta},
+            "images": images_report, "elements": item.get("elements") or [],
+            "modules": module_report}
+
+
 def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, tags=None,
                 on_duplicate="skip", localize_images=True, split_sections=False, sniff_id=None,
                 module_ids=None):
@@ -1085,109 +1205,10 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
                      {"url_host": host, "url": norm, "ok": False, "error": e.code, "elapsed_ms": elapsed})
         raise
 
-    captured_at = page.fetched_at
-    extras = {}
-    if page.kind == "html":
-        rel_snapshot = "扩展/原始页面.html"
-        extras[rel_snapshot] = page.html
-    else:
-        rel_snapshot = "扩展/原始文件." + KIND_EXT.get(page.kind, "bin")
-        extras[rel_snapshot] = page.raw
-    rel_meta = "扩展/抓取信息.json"
-
-    # ③ 正文图片本地化（仅 HTML）
-    images_report = None
-    if page.kind == "html" and localize_images:
-        article.markdown, img_extras, images_report = localize_markdown_images(article.markdown, page.final_url,
-                                                                               allow_private=allow_private)
-        extras.update(img_extras)
-        article.char_count = len(article.markdown)
-
-    # ④ 混合内容按章节拆分
-    elements = None
-    if split_sections and page.kind == "html":
-        els = split_sections_markdown(article.markdown)
-        if els:
-            elements = els
-
-    body = build_body(page, article)
-    capture_meta = {
-        "schema_version": "1.0",
-        "url": norm,
-        "final_url": page.final_url,
-        "url_host": host,
-        "http_status": page.status,
-        "content_type": page.content_type,
-        "page_kind": page.kind,
-        "encoding_used": page.encoding,
-        "redirects": page.redirects,
-        "fetched_at": captured_at,
-        "elapsed_ms": page.elapsed_ms,
-        "bytes": page.raw_bytes,
-        "html_sha256": page.html_sha256,
-        "title": article.title,
-        "site": article.site,
-        "author": article.author,
-        "published_at": article.date,
-        "description": article.description,
-        "char_count": article.char_count,
-        "extractor": article.extractor,
-        "doc_meta": article.meta or {},
-        "images": images_report,
-        "elements": [{"order": i, "type": e["type"], "title": e["title"]} for i, e in enumerate(elements or [], 1)],
-        "options": {"on_duplicate": on_duplicate, "localize_images": bool(localize_images),
-                    "split_sections": bool(split_sections)},
-        "user_agent": UA,
-        "snapshot_file": rel_snapshot,
-        "sniff_id": sniff_ref,
-        "modules": module_report,
-    }
-    source = {"kind": "url", "label": page.final_url[:120], "url": page.final_url,
-              "site": article.site, "captured_at": captured_at}
-    if article.author:
-        source["author"] = article.author
-    if article.date:
-        source["published_at"] = article.date
-
-    cat = (category.strip() if isinstance(category, str) else "") or DEFAULT_CATEGORY
-    top = (topic.strip() if isinstance(topic, str) else "") or (article.site or DEFAULT_TOPIC)
-
-    with core.lock:
-        item = core.create_item(
-            lib_id, article.title, body, cat, top, tags, type="web", source=source,
-            extras={**extras, rel_meta: json.dumps(capture_meta, ensure_ascii=False, indent=2) + "\n"},
-            event_action="capture",
-            event_detail={"url": page.final_url, "http_status": page.status, "bytes": page.raw_bytes,
-                          "html_sha256": page.html_sha256, "extractor": article.extractor,
-                          "captured_at": captured_at, "page_kind": page.kind,
-                          "images_localized": (images_report or {}).get("localized", 0),
-                          "elements": len(elements or []), "sniff_id": sniff_ref,
-                          "modules_selected": len((module_report or {}).get("selected") or []) if module_report else 0,
-                          "structure_key": (module_report or {}).get("structure_key")},
-            elements=elements,
-        )
-        if images_report and images_report.get("total"):
-            core.log("asset_localize", f"正文图片本地化：成功 {images_report['localized']} / 共 {images_report['total']}",
-                     {"item_id": item["id"], "total": images_report["total"], "localized": images_report["localized"],
-                      "failed": len(images_report.get("failed") or [])})
-        core.log("web_fetch_done",
-                 f"抓取完成：{host}（{page.raw_bytes / 1024:.0f} KB，{page.elapsed_ms} ms，"
-                 f"{'正文 ' + str(article.char_count) + ' 字' if page.kind == 'html' else KIND_LABEL.get(page.kind, page.kind)}）",
-                 {"url_host": host, "url": norm, "final_url": page.final_url, "ok": True, "status": page.status,
-                  "page_type": "article" if page.kind == "html" else page.kind, "render_mode": "static",
-                  "bytes": page.raw_bytes, "elapsed_ms": page.elapsed_ms, "chars": article.char_count,
-                  "extractor": article.extractor,
-                  "images_localized": (images_report or {}).get("localized", 0),
-                  "elements": len(elements or []), "sniff_id": sniff_ref,
-                  "modules_selected": len((module_report or {}).get("selected") or []) if module_report else 0,
-                  "structure_key": (module_report or {}).get("structure_key")})
-        core.log("import_commit", f"网页抓取入库：「{article.title}」 ← {host}",
-                 {"item_id": item["id"], "library_id": lib_id, "url_host": host,
-                  "source_url": page.final_url, "via": "web_capture", "page_kind": page.kind})
-    return {"ok": True, "status": "created", "item": item,
-            "capture": {**capture_meta, "snapshot_file": rel_snapshot, "meta_file": rel_meta},
-            "images": images_report, "elements": item.get("elements") or [],
-            "modules": module_report}
+    return _commit_web_capture(
+        core, page, article, module_report, lib_id=lib_id, category=category, topic=topic, tags=tags,
+        on_duplicate=on_duplicate, localize_images=localize_images, split_sections=split_sections,
+        sniff_ref=sniff_ref, allow_private=allow_private, render_mode="static", source_via="web_capture")
 
 
 def parse_url_list(urls, max_urls=MAX_BATCH_URLS):

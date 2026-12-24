@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.8.0（M6.6）· 页面结构模块化（嗅探结果 → 可勾选的「资料模块」→ 按模块抽取 Markdown）。
+"""归墟 v0.9.0 · 页面结构模块化（嗅探结果 → 可勾选的「资料模块」→ 按模块抽取 Markdown；M6.6 起，v0.9.0 升结构指纹 v2）。
 
 职责：
   1. collect(html, final_url)  把页面切成有序模块（页头 / 资料主体 / 互动与推荐 / 侧栏 / 页脚），
@@ -26,6 +26,7 @@ except ImportError:                                    # pragma: no cover - 环�
 
 MODULES_SCHEMA = "guixu.modules/1.0"
 MAX_MODULES = 40
+STRUCTURE_KEY_VERSION = 2   # v2（v0.9.0）：只用「资料主体（main）且默认采用」的模块骨架 + 版本前缀，不含页头/侧栏/评论/推荐位
 
 _HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 _SKIP_TAGS = {"script", "style", "noscript", "template", "svg", "canvas", "head", "meta", "link",
@@ -365,6 +366,7 @@ class Collected:
         return {
             "schema": MODULES_SCHEMA,
             "structure_key": self.structure_key,
+            "structure_key_version": STRUCTURE_KEY_VERSION,
             "site": self.site_key,
             "site_name": self.meta.get("site_name") or "",
             "site_label": self.meta.get("site_label") or "",
@@ -900,19 +902,20 @@ def collect(html, final_url):
             count=max(1, links), chars=_nonws(_txt(footer_el)), images=len(footer_el.xpath(".//img")),
             default_keep=False, reason="页脚 / 版权（默认排除）")
 
-    # 稳定 id 与骨架指纹
+    # 兜底：完全没有模块时至少给出一个「整页文字」模块（先补齐再算编号与结构指纹）
+    if not modules:
+        add("main", "text", "整页文字", [content_root], summary=_clip(_txt(content_root), 60) or "整页内容",
+            chars=_nonws(_txt(content_root)), default_keep=True)
+
+    # 稳定 id 与骨架指纹（v2）：只取「资料主体 + 默认采用」的模块；页头 / 侧栏 / 评论 / 推荐位缺失或改版不影响命中
     skeleton = []
     for i, m in enumerate(modules, 1):
         m["id"] = f"m{i:02d}"
-        skeleton.append(f"{m['group']}:{m['kind']}:{m['tag']}")
-    structure_key = hashlib.sha256(("|".join(skeleton)).encode("utf-8")).hexdigest()[:16] if modules else ""
-    collected = Collected(modules, base, meta, site_key, structure_key)
-    # 兜底：完全没有模块时至少给出一个「整页文字」模块
-    if not collected.modules:
-        add("main", "text", "整页文字", [content_root], summary=_clip(_txt(content_root), 60) or "整页内容",
-            chars=_nonws(_txt(content_root)), default_keep=True)
-        collected = Collected(modules, base, meta, site_key, structure_key)
-    return collected
+        if m["group"] == "main" and m.get("default_keep"):
+            skeleton.append(f"{m['group']}:{m['kind']}:{m['tag']}")
+    structure_key = (hashlib.sha256(("v2|" + "|".join(skeleton)).encode("utf-8")).hexdigest()[:16]
+                     if skeleton else "")
+    return Collected(modules, base, meta, site_key, structure_key)
 
 
 def suggest_rule_name(items, site_label=""):

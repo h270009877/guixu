@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.8 · 页面结构嗅探路由（采集前置环节；结果可被其他模块复用）。"""
+"""归墟 v0.9.0 · 页面结构嗅探与规则管理路由（采集前置环节；结果可被其他模块复用）。"""
 from fastapi import APIRouter, Body, Depends, Query
 
 from config import RuntimeConfig
 from core import Core
 from deps import get_cfg, get_core, parse_limit
+from services.sniff_rules import delete_rule, update_rule
 from services.sniffer import get_sniff, list_sniffs, save_sniff_rule, sniff_url
+from services import sniff_rules
 
 router = APIRouter(prefix="/api/v1/sniff", tags=["sniff"])
 
@@ -28,6 +30,30 @@ def sniff_rule_save_endpoint(payload: dict | None = Body(default=None), core: Co
     b = payload or {}
     return save_sniff_rule(core, sniff_id=b.get("sniff_id"), name=b.get("name"),
                            adopted=b.get("adopted"), excluded=b.get("excluded"))
+
+
+@router.get("/rules")
+def sniff_rules_list(site: str | None = Query(default=None, description="只列出该站点（site key）的规则"),
+                     q: str | None = Query(default=None, description="按规则名 / 站点关键字过滤"),
+                     core: Core = Depends(get_core)):
+    """站点规则库列表（v0.9.0）：按更新时间倒序；可 ?site= 精确过滤、?q= 模糊搜索。"""
+    rows = sniff_rules.list_rules_public(core, site=site, q=q)
+    return {"ok": True, "count": len(rows), "rules": rows}
+
+
+@router.patch("/rules/{rule_id}")
+def sniff_rule_patch(rule_id: str, payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """修改站点规则：改名 / 启停（body: {name?, enabled?}）。"""
+    b = payload or {}
+    rule, total = update_rule(core, rule_id, name=b.get("name"), enabled=b.get("enabled"))
+    return {"ok": True, "rule": rule, "rules_count": total}
+
+
+@router.delete("/rules/{rule_id}")
+def sniff_rule_delete(rule_id: str, core: Core = Depends(get_core)):
+    """删除站点规则（下次遇到该结构会回到「嗅探 → 勾选」流程）。"""
+    rule, total = delete_rule(core, rule_id)
+    return {"ok": True, "deleted": True, "rule": rule, "rules_count": total}
 
 
 @router.get("/history")

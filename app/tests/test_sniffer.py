@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.8 · 页面结构嗅探器自动化测试（采集前置环节）。
+"""归墟 v0.9.0 · 页面结构嗅探器自动化测试（采集前置环节）。
 
 不联网：本机起一个「夹具站点」（127.0.0.1 随机端口），覆盖
   页面类型判定（文章 / 图集 / 商品 / 列表 / 表单 / 视频）· 布局与区块顺序 · 导航结构 ·
@@ -215,11 +215,11 @@ def main():
 
         # ---------- 0) 版本与前端入口 ----------
         h = c.get("/api/v1/health").json()
-        check("health 版本 0.8.0", h["version"] == "0.8.0", h.get("version"))
+        check("health 版本 0.9.0", h["version"] == "0.9.0", h.get("version"))
         idx_html = open(os.path.join(SERVER, "..", "web", "index.html"), encoding="utf-8").read()
         js_txt = open(os.path.join(SERVER, "..", "web", "app.js"), encoding="utf-8").read()
         css_txt = open(os.path.join(SERVER, "..", "web", "app.css"), encoding="utf-8").read()
-        check("首页版本 v0.8.0", "v0.8.0" in idx_html, idx_html[:120])
+        check("首页版本 v0.9.0", "v0.9.0" in idx_html, idx_html[:120])
         check("前端含嗅探入口与预览渲染",
               all(k in js_txt for k in ('id="impSniff"', "sniffBox", "/sniff", "snLocalize", "snSplit", "renderSniff", "结构预览图")), "")
         check("前端含嗅探日志动作中文名", all(k in js_txt for k in ("sniff_start: '嗅探开始'", "sniff_done: '嗅探完成'", "sniff_failed: '嗅探失败'")), "")
@@ -245,7 +245,7 @@ def main():
         check("嗅探编号格式 sn_YYYYMMDD_HHMMSS_xxxxxx", bool(re.match(r"^sn_\d{8}_\d{6}_[0-9a-f]{6}$", sid)), sid)
         check("记录 url / final_url / host / app_version / http_status",
               d.get("url") == base + "/article" and d.get("final_url") == base + "/article"
-              and d.get("url_host") == "127.0.0.1" and d.get("app_version") == "0.8.0" and d.get("http_status") == 200, d.get("url"))
+              and d.get("url_host") == "127.0.0.1" and d.get("app_version") == "0.9.0" and d.get("http_status") == 200, d.get("url"))
         check("标题取 <title>", d.get("title") == "结构嗅探测试文章：镜面小家电白底图验收", d.get("title"))
         meta = d.get("meta") or {}
         check("meta：description/og_type/site_name/author",

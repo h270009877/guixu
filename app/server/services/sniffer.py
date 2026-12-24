@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.8 · 页面结构嗅探器（「收集页面资料」流程的前置环节）。
+"""归墟 v0.9.0 · 页面结构嗅探器（「收集页面资料」流程的前置环节）。
 
 对用户提交的网址做一次「只读探测」：抓取 HTML → 用 lxml 解析 → 输出页面类型、整体布局、
 主要内容区块、导航结构与资料分布（文字 / 图片 / 媒体 / 链接 / 表单 / 脚本），并生成
@@ -1547,7 +1547,8 @@ def _apply_rule(core, mod_pub, norm_url="", final_url=""):
         mod_pub["kept"] = kept
         mod_pub["excluded"] = len(items) - kept
         info.update({"matched": True, "rule_id": rule.get("rule_id"), "name": rule.get("name"),
-                     "adopted": sorted(adopted), "updated_at": rule.get("updated_at") or ""})
+                     "adopted": sorted(adopted), "updated_at": rule.get("updated_at") or "",
+                     "used_count": int(rule.get("used_count") or 0)})
     return info
 
 
@@ -1604,6 +1605,7 @@ def save_sniff_rule(core, sniff_id, name=None, adopted=None, excluded=None):
         structure_key=mods.get("structure_key") or "", page_type={"key": pt.get("key"), "label": pt.get("label")},
         adopted=adopted_, excluded=excluded_, module_count=len(ids),
         example_url=rec.get("final_url") or rec.get("url") or "",
+        key_version=page_modules.STRUCTURE_KEY_VERSION,
     )
     return {"ok": True, "rule": rule, "replaced": replaced, "rules_count": total,
             "adopted": adopted_, "excluded": excluded_, "name": rule.get("name")}
