@@ -65,6 +65,13 @@ def set_security_level(item_id: str, payload: dict | None = Body(default=None), 
         return {"ok": True, "item": core.set_security_level(item_id, b.get("level"), confirm=bool(b.get("confirm")))}
 
 
+@router.get("/{item_id}/events")
+def item_events(item_id: str, core: Core = Depends(get_core)):
+    """条目自身的操作日志（哈希链事件，只读；前端详情「操作日志」页签）。"""
+    with core.lock:
+        return {"events": core.item_events(item_id)}
+
+
 @router.get("/{item_id}/export")
 def export_item(item_id: str, format: str = Query(default="md"), core: Core = Depends(get_core)):
     with core.lock:

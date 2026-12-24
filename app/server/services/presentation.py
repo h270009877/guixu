@@ -945,6 +945,32 @@ def workbench(core, library_id=None):
             summaries += 1
     st = core.stats()
     lib_items = [it for it in items]
+    # v5 工作台（界面 1:1 复刻所需真实统计；只读，不触发过期标记写入）
+    sum_states = {"draft": 0, "confirmed": 0, "stale": 0, "failed": 0, "none": 0}
+    for it in items:
+        try:
+            _folder, mdp, _recp = _summary_files(core, it["id"])
+            status = "none"
+            if os.path.isfile(mdp):
+                try:
+                    with open(mdp, "r", encoding="utf-8") as _f:
+                        sfm, _ = _parse_summary_md(_f.read())
+                    status = sfm.get("status") or "draft"
+                except Exception:
+                    status = "failed"
+            sum_states[status if status in sum_states else "draft"] += 1
+        except Exception:
+            sum_states["none"] += 1
+    type_counts = {}
+    for it in items:
+        t = it.get("type") or "note"
+        type_counts[t] = type_counts.get(t, 0) + 1
+    prot_items = [it for it in items if it.get("protected")]
+    wl_active = sum(1 for it in prot_items if (it.get("whitelist") or {}).get("state") == "active")
+    wl_other = len(prot_items) - wl_active
+    sens_n = sum(1 for it in items if it.get("security_level") in ("private", "confidential"))
+    pending_n = sum_states["draft"] + sum_states["stale"]
+    with_sum_n = sum_states["draft"] + sum_states["confirmed"] + sum_states["stale"]
     return {"ok": True, "greeting": _greeting(), "at": now.isoformat(),
             "date_text": now.strftime("%Y年%m月%d日") + " 星期" + "一二三四五六日"[now.weekday()],
             "library": {"id": lib_id, "name": entry.get("name") if entry else None,
@@ -952,9 +978,17 @@ def workbench(core, library_id=None):
             "stats": {"items_in_library": len(lib_items), "items_total": st.get("items", 0),
                       "libraries": st.get("libraries", 0), "elements": st.get("elements", 0),
                       "tags": ti["unique_tags"], "summaries": summaries,
-                      "protected": sum(1 for it in items if it.get("protected"))},
+                      "protected": len(prot_items),
+                      "protected_active": wl_active, "protected_other": wl_other,
+                      "sensitive_items": sens_n,
+                      "summary_draft": sum_states["draft"], "summary_stale": sum_states["stale"],
+                      "summary_confirmed": sum_states["confirmed"], "summary_pending": pending_n,
+                      "with_summary": with_sum_n},
+            "summary_states": sum_states,
+            "type_counts": type_counts,
             "recent": [{"id": it["id"], "title": it["title"], "category": it.get("category") or "",
                         "topic": it.get("topic") or "", "tags": it.get("tags") or [],
+                        "type": it.get("type") or "note",
                         "security_level": it.get("security_level", "public"),
                         "protected": bool(it.get("protected")), "updated": it.get("updated")}
                        for it in recent],

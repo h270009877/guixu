@@ -861,6 +861,18 @@ class Core:
                             evs.append(None)
         return evs, p
 
+    def item_events(self, item_id):
+        """M6.8：条目自身的操作日志（哈希链事件，只读）。"""
+        folder = self._path_of(item_id)
+        evs, _p = self._events(folder)
+        out = []
+        for e in evs:
+            if isinstance(e, dict):
+                out.append({"seq": e.get("seq"), "at": e.get("at"), "actor": e.get("actor"),
+                            "action": e.get("action"), "detail": e.get("detail") or {},
+                            "event_hash": e.get("event_hash")})
+        return out
+
     def _item_event(self, folder, action, detail=None):
         fields = {"action": action}
         if detail is not None:

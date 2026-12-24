@@ -1,7 +1,23 @@
-/* 归墟 v0.9.0 前端（原生 JS，无构建；界面 v5 对齐：左侧栏 + 圆角窗口 + 胶囊搜索）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
+/* 归墟 v0.9.0 前端（原生 JS，无构建；界面 1:1 复刻 原型 v5.0：宽侧栏 + 圆角窗口 + 胶囊搜索 + 工作台 hm-* / 列表 list-row / 详情 detail-inner + 五页签）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
 'use strict';
 
-const state = { libs: [], curLib: null, items: [], q: '', tag: '', tags: [], selected: null, item: null, logs: [], settings: { outbound_enabled: false }, view: 'workbench', wb: null, graph: null, summary: null, similar: null };
+const state = { libs: [], curLib: null, items: [], allItems: [], q: '', tag: '', cat: '', secFilter: '', onlyWl: false, tags: [], selected: null, checked: [], item: null, logs: [], settings: { outbound_enabled: false }, view: 'home', wb: null, graph: null, summary: null, similar: null, detailTab: 'summary', itemEvents: null, sort: 'updated', homeAiQ: '' };
+/* 类型映射（与原型 v5.0 TYPES 一致：图标 / 标签） */
+const TYPES = {
+  md:   { label: 'Markdown', short: 'MD',   icon: 'i-hash' },
+  note: { label: '笔记',     short: 'NOTE', icon: 'i-note' },
+  web:  { label: '网页剪藏', short: 'WEB',  icon: 'i-globe' },
+  pdf:  { label: 'PDF',      short: 'PDF',  icon: 'i-doc' },
+  json: { label: '结构化',   short: 'JSON', icon: 'i-code' }
+};
+const CATS = ['设计规范', '提示词库', '项目资料', '客户与报价', '阅读剪藏', '未分类'];
+const SEC_DESC = {
+  public: '默认级别：可正常检索、总结与白名单出站；不附加额外密级提示。',
+  internal: '仅提示、不拦截：智能分析与上下文包附加「内部资料」密级提示。',
+  private: '私密：自动归入敏感库（禁止导出与出网）；由公开/内部上调需弹窗确认。',
+  confidential: '机密：最高保护级别；自动归入敏感库并自动加入受保护白名单（需弹窗确认）。'
+};
+const EV_LABEL = { create: '创建条目', edit: '编辑条目', read: '阅读', summary_generate: '生成总结页', summary_confirm: '确认/撤回总结', summary_edit: '编辑总结', summary_remove: '移除总结页', summary_stale: '总结过期', whitelist_set: '加入白名单', whitelist_clear: '移出白名单', security_change: '切换密级', delete: '移入回收站', restore: '还原', move: '移动' };
 const ACTIONS = {
   app_start: '启动', vault_open: '打开库', library_create: '新建库', library_switch: '切换库',
   library_egress_change: '出站策略', item_create: '新建条目', item_edit: '编辑条目', item_move: '移动条目', search: '检索',
@@ -72,8 +88,20 @@ function wlDot(wl) {
 }
 function secBadge(lvl, short) {
   const k = SEC[lvl] ? lvl : 'public';
-  return `<span class="sec-badge ${k}">${esc(short ? SEC[k] : ('密级：' + SEC[k]))}</span>`;
+  return `<span class="sec-badge lv-${k}${short ? ' sm' : ''}">${esc(short ? SEC[k] : ('密级：' + SEC[k]))}</span>`;
 }
+function shortDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso).slice(0, 10);
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function typeOf(t) { return TYPES[t] || TYPES.note; }
+function typeIc(t, cls) { const T = typeOf(t); return `<span class="type-ic ${cls || ''}"><svg class="ic"><use href="#${T.icon}"></use></svg></span>`; }
+function curLibObj() { return (state.libs || []).find(l => l.library_id === state.curLib) || {}; }
+function plainChars(s) { return String(s || '').replace(/\s/g, '').length; }
+function chunkCount(s) { return Math.max(1, Math.ceil(String(s || '').length / 500)); }
 function hl(text) {
   let out = esc(text || '');
   out = out.replace(/⟦/g, '<mark>').replace(/⟧/g, '</mark>');
@@ -85,16 +113,18 @@ async function loadLibs() {
   const d = await api('/libraries');
   state.libs = d.libraries; state.curLib = d.current_library_id;
   const sel = $('#libSelect');
-  sel.innerHTML = state.libs.map(l => `<option value="${esc(l.library_id)}" ${l.library_id === state.curLib ? 'selected' : ''}>${esc(l.name)}（${l.item_count}）</option>`).join('');
-  const cur = state.libs.find(l => l.library_id === state.curLib);
+  sel.innerHTML = state.libs.map(l => `<option value="${esc(l.library_id)}" ${l.library_id === state.curLib ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
+  const cur = curLibObj();
   const badge = $('#libBadge');
-  if (!cur) { badge.className = 'badge neutral'; badge.textContent = '无库'; return; }
+  if (!cur) { badge.className = 'lib-badge'; badge.textContent = '无库'; return; }
   if (cur.mode === 'sensitive') {
-    badge.className = 'badge warn'; badge.textContent = cur.verified ? '敏感库 · 禁止出网' : '按敏感处理（策略异常）';
+    badge.className = 'lib-badge sens'; badge.textContent = cur.verified ? '敏感库 · 禁止出网' : '按敏感处理（策略异常）';
   } else {
-    badge.className = 'badge neutral'; badge.textContent = '通用库';
+    badge.className = 'lib-badge'; badge.textContent = '通用库';
   }
   badge.title = `出站策略代次 ${cur.generation}，校验${cur.verified ? '通过' : '未通过：' + cur.reason}`;
+  const chip = $('#localChip');
+  if (chip) chip.classList.toggle('sens', cur.mode === 'sensitive');
   renderSideStore();
 }
 
@@ -106,67 +136,113 @@ async function loadSettings() {
 }
 
 async function loadItems() {
-  state.q = ''; state.tag = '';
+  state.q = ''; state.tag = ''; state.cat = ''; state.secFilter = ''; state.onlyWl = false;
+  if (state.view === 'inbox') state.cat = '未分类';
   const qInput = $('#qInput'); if (qInput) qInput.value = '';
+  const clr = $('#gclear'); if (clr) clr.hidden = true;
   const [d, tg] = await Promise.all([
     api('/items?library_id=' + encodeURIComponent(state.curLib || '')),
     api('/tags?library_id=' + encodeURIComponent(state.curLib || '')).catch(() => ({ tags: [] }))
   ]);
-  state.items = d.items;
+  state.allItems = d.items;
   state.tags = tg.tags || [];
-  $('#listTitle').textContent = '全部知识';
-  $('#listCount').textContent = ` ${state.items.length} 条`;
-  renderTagBar();
+  applyItemFilter();
+  $('#listTitle').textContent = state.view === 'inbox' ? '收件箱' : '全部知识';
+  renderListFilters();
   renderList();
   updateShell();
 }
-function renderTagBar() {
-  const bar = $('#tagBar');
-  if (!bar) return;
-  const tags = (state.tags || []).slice(0, 14);
-  if (!tags.length) { bar.innerHTML = ''; bar.style.display = 'none'; return; }
-  bar.style.display = '';
-  bar.innerHTML = `<span class="tag-bar-lb">标签</span>` + tags.map(t => `<button type="button" class="tag-chip ${state.tag && state.tag.toLowerCase() === String(t.tag).toLowerCase() ? 'on' : ''}" data-tag="${esc(t.tag)}">${esc(t.tag)}<i>${esc(t.count)}</i></button>`).join('') + (state.tag ? '<button type="button" class="tag-chip clear" data-tag="">清除筛选</button>' : '');
+function applyItemFilter() {
+  let list = (state.allItems || []).slice();
+  if (state.onlyWl) list = list.filter(it => (it.whitelist && it.whitelist.state !== 'unmarked') || it.protected);
+  if (state.cat) list = list.filter(it => (it.category || '未分类') === state.cat);
+  if (state.secFilter) list = list.filter(it => (it.security_level || 'public') === state.secFilter);
+  if (state.tag) list = list.filter(it => (it.tags || []).some(t => String(t).toLowerCase() === state.tag.toLowerCase()));
+  const dir = state.sort === 'title' ? 1 : -1;
+  if (state.sort === 'title') list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh'));
+  else { const k = state.sort === 'created' ? 'created' : 'updated'; list.sort((a, b) => String(b[k] || '').localeCompare(String(a[k] || '')) * 1); }
+  state.items = list;
+  const n = list.length, total = (state.allItems || []).length;
+  $('#listCount').textContent = `共 ${n} 篇`;
+  const foot = $('#listFoot');
+  if (foot) foot.innerHTML = `<span>已显示 ${n} 条${n !== total ? ' / 共 ' + total + ' 篇' : ''} · 仅本机</span><span>白名单 ${(state.allItems || []).filter(it => it.whitelist && it.whitelist.state === 'active').length} 篇</span>`;
+}
+/* 列表顶部筛选行（原型 v5.0：仅看白名单 + 保密级别下拉 + 标签 chips） */
+function renderListFilters() {
+  const box = $('#listFilters');
+  if (!box) return;
+  if (state.q) { box.innerHTML = ''; return; }
+  const lv = state.secFilter || '';
+  const opts = [['', '保密级别'], ['public', '公开'], ['internal', '内部'], ['private', '私密'], ['confidential', '机密']];
+  let h = `<button class="chip-toggle${state.onlyWl ? ' on' : ''}" data-action="onlywl" type="button" title="只显示白名单生效的条目">仅看白名单</button>`;
+  h += `<label class="v5-secf${lv ? ' on' : ''}" title="按保密级别筛选"><svg class="ic"><use href="#i-shield"></use></svg><select id="v5SecFilter" aria-label="按保密级别筛选">` +
+    opts.map(o => `<option value="${o[0]}"${o[0] === lv ? ' selected' : ''}>${o[1]}</option>`).join('') + '</select></label>';
+  const tc = {};
+  (state.allItems || []).forEach(it => (it.tags || []).forEach(t => { tc[t] = (tc[t] || 0) + 1; }));
+  const tags = Object.keys(tc).sort((a, b) => tc[b] - tc[a] || a.localeCompare(b, 'zh')).slice(0, 8);
+  if (tags.length) {
+    h += '<div class="v5-chips">' + tags.map(t => `<button class="v5-chip${state.tag && String(state.tag).toLowerCase() === String(t).toLowerCase() ? ' on' : ''}" data-action="tag" data-tag="${esc(t)}" type="button">#${esc(t)}<i>${tc[t]}</i></button>`).join('') + '</div>';
+  }
+  box.innerHTML = h;
+  const sf = $('#v5SecFilter');
+  if (sf) sf.onchange = () => { state.secFilter = sf.value; applyItemFilter(); renderListFilters(); renderList(); };
 }
 async function filterByTag(tag) {
-  if (!tag) { await loadItems(); return; }
+  if (!tag) { state.tag = ''; applyItemFilter(); renderListFilters(); renderList(); updateShell(); return; }
+  ensureLibraryView();
   state.tag = tag; state.q = '';
-  const d = await api('/items?library_id=' + encodeURIComponent(state.curLib || '') + '&tag=' + encodeURIComponent(tag));
-  state.items = d.items;
+  try {
+    const d = await api('/items?library_id=' + encodeURIComponent(state.curLib || '') + '&tag=' + encodeURIComponent(tag));
+    state.allItems = d.items;
+  } catch (e) { /* 退回本地过滤 */ }
+  state.tag = tag;
+  applyItemFilter();
   $('#listTitle').textContent = `标签「${tag}」`;
-  $('#listCount').textContent = ` ${state.items.length} 条`;
-  renderTagBar();
+  renderListFilters();
   renderList();
   updateShell();
 }
 async function doSearch(q) {
   ensureLibraryView();
-  state.q = q; state.tag = '';
+  state.q = q; state.tag = ''; state.cat = '';
   const d = await api('/search?q=' + encodeURIComponent(q) + '&library_id=' + encodeURIComponent(state.curLib || ''));
   state.items = d.results.map(r => ({ ...r, _search: true }));
   $('#listTitle').textContent = `搜索「${q}」`;
-  $('#listCount').textContent = ` ${d.hits} 条命中`;
+  $('#listCount').textContent = `共 ${state.items.length} 条`;
+  renderListFilters();
   renderList();
   updateShell();
 }
 function renderList() {
   const box = $('#list');
+  if (!box) return;
   if (!state.items.length) {
-    box.innerHTML = `<div class="empty" style="height:auto;padding:28px 12px">${state.q ? '没有命中，换个词试试' : '这个库还没有条目'}</div>`;
+    box.innerHTML = `<div class="empty"><div class="em-ic"><svg class="ic"><use href="#i-book"></use></svg></div><h3>${state.q ? '没有命中' : state.onlyWl ? '没有受保护的条目' : '这个库还没有条目'}</h3><p>${state.q ? '换个词试试，或清空搜索查看全部' : '点左下角「导入资料」或「新建条目」开始收集'}</p></div>`;
     return;
   }
   box.innerHTML = state.items.map(it => {
     const wl = it.whitelist || { state: 'unmarked' };
-    const snip = it._search ? `<div class="snip">${hl(it.snippet)}</div>` : '';
-    const cat = [it.category || '收件箱', it.topic].filter(Boolean).join(' / ');
-    const sec = (it.security_level && it.security_level !== 'public') ? ` <span class="sec-mini ${it.security_level}">${esc(SEC[it.security_level])}</span>` : '';
-    const el = it.kind === 'element' ? `<div class="el-tag">元素 · ${esc(EL_TYPE[it.el_type] || it.el_type || '文字')} <span class="muted">· 归属「${esc(it.parent_title || '')}」</span></div>` : '';
-    return `<button class="item-card ${it.id === state.selected ? 'active' : ''}" data-id="${esc(it.id)}" type="button">
-      <div class="t">${wlDot(wl)}<span class="tx">${esc(it.title)}</span>${sec}</div>
-      ${el}
-      <div class="m"><span>${esc(cat)}</span><span>·</span><span>v${esc(it.version)}</span><span>·</span><span>${esc(fmtTime(it.updated))}</span></div>
-      ${snip}
-    </button>`;
+    const on = it.id === state.selected;
+    const chk = (state.checked || []).includes(it.id);
+    let wlHtml = '';
+    if (wl.state === 'active') wlHtml = '<span class="li-wl active" title="白名单 · 生效">白名单</span>';
+    else if (wl.state === 'stale') wlHtml = '<span class="li-wl stale" title="白名单 · 已失效">白名单·已失效</span>';
+    else if (wl.state === 'pending') wlHtml = '<span class="li-wl pending" title="白名单 · 待复核">白名单·待复核</span>';
+    else if (wl.state === 'blocked') wlHtml = '<span class="li-wl blocked" title="白名单 · 已拦截">白名单·拦截</span>';
+    const sec = (it.security_level && it.security_level !== 'public') ? `<span class="li-tag" title="保密级别">密级·${esc(SEC[it.security_level] || it.security_level)}</span>` : '';
+    const flags = it.kind === 'element' ? '<span class="mini-flag">元素</span>' : '';
+    const tags = (it.tags || []).slice(0, 2).map(t => `<span class="li-tag">#${esc(t)}</span>`).join('') + ((it.tags || []).length > 2 ? '<span class="li-tag more">+' + ((it.tags || []).length - 2) + '</span>' : '');
+    const snip = it._search ? hl(it.snippet || '') : esc(it.snippet || '');
+    const T = typeOf(it.type);
+    const selCls = (wl.state === 'unmarked') ? '' : '';
+    return `<div class="list-row" role="listitem">
+      <button class="li-check${chk ? ' on' : ''}" type="button" data-action="sel" data-id="${esc(it.id)}" title="选择以批量标记白名单" aria-label="选择"><svg class="ic"><use href="#i-check"></use></svg></button>
+      <button class="list-item${on ? ' active' : ''}${selCls}" type="button" data-action="open" data-id="${esc(it.id)}">
+        <div class="li-top">${typeIc(it.type)}<span class="li-title">${esc(it.title)}</span></div>
+        ${snip ? `<p class="li-snippet">${snip}</p>` : ''}
+        <div class="li-meta">${wlHtml}${flags}${sec}${tags}<span class="li-date">${esc(shortDate(it.updated || it.created))}</span></div>
+      </button>
+    </div>`;
   }).join('');
 }
 
@@ -175,205 +251,368 @@ async function openItem(id) {
   try {
     const d = await api('/items/' + encodeURIComponent(id));
     state.item = d.item; state.selected = id;
+    state.summary = null; state.similar = null; state.itemEvents = null;
+    state.detailTab = 'body';
     renderDetail();
-    document.querySelectorAll('.item-card').forEach(el => el.classList.toggle('active', el.dataset.id === id));
+    document.querySelectorAll('.list-row .list-item').forEach(el => el.classList.toggle('active', el.dataset.id === id));
+    const pane = $('#detailPane'); if (pane) pane.scrollTop = 0;
+    loadSummary(id); loadSimilar(id);
   } catch (e) { toast(e.message); }
 }
 
+/* ---------- 详情：Markdown 渲染 / 结构化数据 / 页签 ---------- */
+function mdInline(t) {
+  return t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+}
+function mdToHtml(md) {
+  const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = []; let i = 0; const para = [];
+  const flushP = () => { if (para.length) { out.push('<p>' + mdInline(esc(para.join(' '))) + '</p>'); para.length = 0; } };
+  while (i < lines.length) {
+    const ln = lines[i];
+    if (/^```/.test(ln)) { flushP(); const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; } i++; out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>'); continue; }
+    if (/^\s*$/.test(ln)) { flushP(); i++; continue; }
+    if (/^#{1,4}\s+/.test(ln)) { flushP(); const lvl = Math.max(2, Math.min(4, ln.match(/^#+/)[0].length)); const tx = ln.replace(/^#{1,4}\s+/, ''); out.push('<h' + lvl + '>' + mdInline(esc(tx)) + '</h' + lvl + '>'); i++; continue; }
+    if (/^\s*[-*]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push('<li>' + mdInline(esc(lines[i].replace(/^\s*[-*]\s+/, ''))) + '</li>'); i++; } out.push('<ul>' + items.join('') + '</ul>'); continue; }
+    if (/^\s*\d+[.)]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { items.push('<li>' + mdInline(esc(lines[i].replace(/^\s*\d+[.)]\s+/, ''))) + '</li>'); i++; } out.push('<ol>' + items.join('') + '</ol>'); continue; }
+    if (/^>\s?/.test(ln)) { flushP(); const buf = []; while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, '')); i++; } out.push('<blockquote><p>' + mdInline(esc(buf.join(' '))) + '</p></blockquote>'); continue; }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { flushP(); out.push('<hr>'); i++; continue; }
+    if (/^\s*\|.*\|\s*$/.test(ln) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      flushP();
+      const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => mdInline(esc(c.trim())));
+      const head = cells(ln); i += 2; const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(cells(lines[i])); i++; }
+      out.push('<table><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
+      continue;
+    }
+    para.push(ln.trim()); i++;
+  }
+  flushP();
+  return out.join('\n');
+}
+const SUM_ST = { draft: ['draft', '草稿'], confirmed: ['ok', '已确认'], stale: ['stale', '已过期'], failed: ['fail', '失败'] };
+const REL_TEXT = { prerequisite: '前置依据', complement: '互补', contrast: '可对照', same_topic: '同主题', related: '相关' };
+function itemJson(it) {
+  return { id: it.id, title: it.title, type: it.type, category: it.category, topic: it.topic, tags: it.tags || [],
+    version: it.version, security_level: it.security_level, protected: !!it.protected,
+    whitelist: { state: (it.whitelist || {}).state || 'unmarked', mark_id: (it.whitelist || {}).mark_id || null },
+    source: it.source || null, created: it.created, updated: it.updated, content_hash: it.content_hash,
+    library: it.library_name, folder: it.folder };
+}
+function copyText(text, okMsg) {
+  const done = () => toast(okMsg || '已复制');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，请手动选择复制'); }
+  ta.remove();
+}
+async function refreshItems() {
+  const [d, tg] = await Promise.all([
+    api('/items?library_id=' + encodeURIComponent(state.curLib || '')),
+    api('/tags?library_id=' + encodeURIComponent(state.curLib || '')).catch(() => ({ tags: [] }))
+  ]);
+  state.allItems = d.items; state.tags = tg.tags || [];
+  if (state.q) {
+    state.items = state.allItems.filter(it => String(it.title || '').toLowerCase().includes(String(state.q).toLowerCase()));
+    $('#listCount').textContent = `共 ${state.items.length} 条`;
+  } else { applyItemFilter(); renderListFilters(); }
+  renderList(); renderSideStore();
+}
+async function patchItem(fields, okMsg) {
+  const it = state.item; if (!it) return;
+  try {
+    const d = await api('/items/' + encodeURIComponent(it.id), { method: 'PATCH', body: JSON.stringify(fields) });
+    state.item = d.item;
+    await refreshItems();
+    renderDetail();
+    if (okMsg) toast(okMsg);
+  } catch (e) { toast(e.message); }
+}
 function renderDetail() {
   const it = state.item, box = $('#detail');
-  if (!it) { box.innerHTML = '<div class="empty">从左侧选择一条知识，或用顶栏搜索</div>'; return; }
+  if (!it) { box.innerHTML = '<div class="detail-empty"><svg class="ic"><use href="#i-book"></use></svg><span>从左侧选一篇资料开始阅读</span></div>'; return; }
+  const T = typeOf(it.type);
   const wl = it.whitelist || { state: 'unmarked' };
   const lvl = it.security_level || 'public';
-  const stateText = WL_TEXT[wl.state] || wl.state;
-  const badgeCls = wl.state === 'active' ? 'ok' : (wl.state === 'stale' || wl.state === 'pending') ? 'warn' : 'neutral';
-  const prot = !!it.protected;
-  const wlBtn = prot
-    ? `<button class="btn small" id="btnWl" type="button">${wl.state === 'active' ? '刷新保护标记' : '重新确认保护'}</button>`
-    : `<button class="btn small" id="btnWl" type="button">加入白名单（受保护）</button>`;
-  const src = (it.source && it.source.url) ? it.source : null;
-  const srcHtml = src ? `<div class="source-line">来源：<a href="${esc(src.url)}" target="_blank" rel="noopener noreferrer">${esc(src.label || src.url)}</a>${src.site ? ' · ' + esc(src.site) : ''}${src.author ? ' · ' + esc(src.author) : ''}${src.published_at ? ' · 发布于 ' + esc(src.published_at) : ''}${src.captured_at ? ' · 抓取于 ' + esc(fmtTime(src.captured_at)) : ''}</div>` : '';
-  box.innerHTML = `<article class="detail">
-    <h1>${esc(it.title)}</h1>
-    <div class="meta">
-      <span>${esc(it.library_name)}${it.library_mode === 'sensitive' ? '（敏感库）' : ''}</span>
-      <span>${esc(it.category || '收件箱')} / ${esc(it.topic || '通用')}</span>
-      <span>v${esc(it.version)}</span><span>更新 ${esc(fmtTime(it.updated))}</span>
-      ${secBadge(lvl)}
-      ${it.type === 'web' ? '<span class="type-chip">网页剪藏 · 已存档原始页面</span>' : ''}
-      ${(it.elements && it.elements.length) ? `<span class="type-chip">混合内容 · ${it.elements.length} 个元素</span>` : ''}
-      ${prot ? '<span class="type-chip protect">受保护 · 禁止导出</span>' : ''}
-      <span><code>${esc(it.id)}</code></span>
-    </div>
-    ${srcHtml}
-    <div class="tags">${(it.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('') || '<span class="muted" style="margin:0">无标签</span>'}</div>
-    <div class="actions">
-      <button class="btn small" id="btnEdit" type="button">编辑</button>
-      ${wlBtn}
-      ${prot ? '<button class="btn small danger" id="btnWlClear" type="button">移出白名单…</button>' : ''}
-      <button class="btn small" id="btnExport" type="button" ${it.export_blocked ? `disabled title="${esc(it.export_blocked_reason === 'protected_whitelist' ? '受保护条目禁止导出，请先移出白名单' : '敏感库条目禁止导出')}"` : ''}>导出 Markdown</button>
-      <button class="btn small" id="btnNoteExport" type="button" ${it.export_blocked ? `disabled title="${esc(it.export_blocked_reason === 'protected_whitelist' ? '受保护条目禁止导出，请先移出白名单' : '敏感库条目禁止导出')}"` : ''}>导出图文笔记</button>
-      <button class="btn small" id="btnEgress" type="button">出站资格自检</button>
-    </div>
-    <div class="panel">
-      <div class="ph">保密级别 ${secBadge(lvl)}</div>
-      <div class="pbody">
-        <p>公开 / 内部：仅提示、不拦截；私密 / 机密：<b>自动归入敏感库</b>（禁止导出与出网）；<b>机密</b>自动加入受保护白名单。</p>
-        <div class="sec-opts" id="secOpts">
-          ${['public', 'internal', 'private', 'confidential'].map(k => `<button class="sec-opt ${k} ${k === lvl ? 'on' : ''}" data-sec="${k}" type="button">${SEC[k]}</button>`).join('')}
-        </div>
-        <p class="muted" style="margin-left:0">${lvl === 'private' ? '私密：已归入敏感库，禁止导出与出网。' : lvl === 'confidential' ? '机密：已归入敏感库并自动加入受保护白名单（禁止导出、不接受外部 AI 引用与分析）。' : lvl === 'internal' ? '内部：仅提示、不拦截；发送给外部 AI 前会附加「内部资料」提示。' : '公开：无额外提示。'}</p>
+  const chars = plainChars(it.body);
+  const chunks = (it.elements && it.elements.length) ? it.elements.length : chunkCount(it.body);
+  const srcLabel = it.source ? (it.source.label || it.source.site || it.source.url || '网页') : '手记';
+  const cat = it.category || '未分类';
+  const catList = Array.from(new Set([cat].concat(CATS).filter(Boolean)));
+  const tags = (it.tags || []).map(t => `<span class="tag-chip">#${esc(t)}<button type="button" data-action="untag" data-tag="${esc(t)}" title="移除标签">×</button></span>`).join('');
+  const WLB = { active: ['active', '白名单 · 受软件保护'], stale: ['stale', '白名单 · 已失效'], pending: ['pending', '白名单 · 待复核'], blocked: ['blocked', '白名单 · 拦截'], unmarked: ['', '未加入白名单'] };
+  const wb = WLB[wl.state] || WLB.unmarked;
+  let wlTxt, wlActs;
+  if (wl.state === 'active') {
+    wlTxt = `受软件保护：禁止导出，不接受外部 AI 引用与分析 · 用途：智能分析、总结页外部引擎${wl.mark_id ? ' · 标记号 ' + esc(wl.mark_id) : ''}${wl.marked_at ? ' · ' + esc(fmtTime(wl.marked_at)) : ''}`;
+    wlActs = '<button class="btn btn-ghost sm" id="btnWlClear" type="button">移出白名单</button>';
+  } else if (wl.state === 'stale') {
+    wlTxt = '内容在标记后被修改：白名单标记已失效（仍视为受保护），请重新确认或移出白名单。';
+    wlActs = '<button class="btn btn-soft sm" id="btnWl" type="button">重新确认保护</button><button class="btn btn-ghost sm" id="btnWlClear" type="button">移出白名单</button>';
+  } else if (wl.state === 'pending') {
+    wlTxt = '标记未经软件写入或事件链不完整，保护不生效；请重新标记。';
+    wlActs = '<button class="btn btn-soft sm" id="btnWl" type="button">重新标记</button><button class="btn btn-ghost sm" id="btnWlClear" type="button">移出</button>';
+  } else {
+    wlTxt = '未加入白名单：可导出、可被外部 AI 引用（需通用库 + 出站总开关开启）。加入后禁止导出、不被外部 AI 引用与分析。';
+    wlActs = '<button class="btn btn-ghost sm" id="btnWl" type="button">加入白名单</button>';
+  }
+  const secOpts = ['public', 'internal', 'private', 'confidential'].map(k => `<button type="button" class="sec-opt lv-${k}${k === lvl ? ' on' : ''}" data-sec="${k}" title="${esc(SEC_DESC[k])}" aria-pressed="${k === lvl}">${SEC[k]}</button>`).join('');
+  const tab = state.detailTab || 'summary';
+  const tabs = [['summary', '总结', '<span class="mono-n" id="tabSumBadge"></span>'], ['body', '正文', ''], ['json', '结构化数据', '<span class="mono-n">JSON</span>'], ['ver', '版本', `<span class="mono-n">${esc(it.version || 1)}</span>`], ['log', '操作日志', '<span class="mono-n" id="tabLogN"></span>']];
+  box.innerHTML = `
+    <div class="detail-top">
+      <div class="crumbs"><span>${esc(it.library_name || '知识库')}</span><i>›</i><span>${esc(cat)}</span><i>›</i><span class="cur">${esc(it.title)}</span></div>
+      <div class="detail-actions">
+        <button class="btn btn-soft sm" id="btnCtx" type="button" title="复制为 AI 上下文：打包成 AI 可直接读取的格式"><svg class="ic"><use href="#i-sparkle"></use></svg><span class="btn-tx">复制为 AI 上下文</span></button>
+        <button class="icon-btn" id="btnExport" type="button" title="导出为 Markdown 文件"${it.export_blocked ? ' disabled style="opacity:.4;cursor:not-allowed"' : ''}><svg class="ic"><use href="#i-download"></use></svg></button>
+        <button class="icon-btn" id="btnNoteExport" type="button" title="导出图文笔记（自包含 HTML）"${it.export_blocked ? ' disabled style="opacity:.4;cursor:not-allowed"' : ''}><svg class="ic"><use href="#i-note"></use></svg></button>
+        <button class="icon-btn" id="btnEdit" type="button" title="编辑标题 / 主题 / 正文"><svg class="ic"><use href="#i-pencil"></use></svg></button>
+        <button class="icon-btn" id="btnEgress" type="button" title="出站资格自检（本地判定）"><svg class="ic"><use href="#i-shield"></use></svg></button>
       </div>
     </div>
-    <div class="panel">
-      <div class="ph">白名单（受软件保护） <span class="badge ${badgeCls}">${esc(stateText)}</span></div>
-      <div class="pbody">
-        <p>受保护 = <b>禁止导出</b>、<b>不被外部 AI 引用与分析</b>（智能分析 / 总结页外部引擎都不引用）。标记不升版本、不改内容指纹，只追加治理事件。</p>
-        <p>标记编号：${wl.mark_id ? `<code>${esc(wl.mark_id)}</code>` : '—'}　绑定内容指纹：${wl.bound_content_hash ? `<code>${esc(String(wl.bound_content_hash).slice(0, 22))}…</code>` : '—'}</p>
-        <p class="muted" style="margin-left:0">绑定当前内容指纹：正文或标题 / 标签 / 分类一改即失效（stale），此时仍视为受保护，直到重新确认或移出。移出白名单须选择新的保密级别（默认「内部」）。</p>
-        <div id="egressOut"></div>
+    <div class="detail-inner">
+      <h1 class="doc-title" id="docTitle">${esc(it.title)}</h1>
+      <div class="doc-meta">
+        <span class="badge" style="color:#4A4A45;background:#EFEFEA">${esc(T.label)}</span>
+        <span class="meta-cat">分类 <span class="sel-wrap"><select id="metaCat" aria-label="分类">${catList.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span></span>
+        <span class="sep">·</span><span>主题 <b class="src">${esc(it.topic || '通用')}</b></span>
+        <span class="sep">·</span><span>来源 <b class="src">${esc(srcLabel)}</b></span>
+        <span class="sep">·</span><span>导入 ${esc(String(it.created || it.updated || '').slice(0, 10))}</span>
+        <span class="sep">·</span><span>${chars} 字 · ${chunks} 个分块</span>
+        ${(it.elements && it.elements.length) ? '<span class="sep">·</span><span>混合内容 · ' + it.elements.length + ' 个元素</span>' : ''}
+        ${it.export_blocked ? '<span class="sep">·</span><span class="type-chip protect">' + (wl.protected ? '受保护 · 禁止导出' : '敏感库 · 禁止导出') + '</span>' : ''}
       </div>
-    </div>
-    ${(it.elements && it.elements.length) ? `<div class="panel">
-      <div class="ph">混合内容元素（${it.elements.length}） <span class="badge neutral">按 ${esc((it.composition && it.composition.split_by) || 'section')} 拆分</span></div>
-      <div class="pbody">
-        <p>正文按章节拆为独立元素（各自带 <code>内容.md</code> / <code>版本/</code> / <code>操作日志.jsonl</code>），存放在该条目的 <code>元素/</code> 目录；元素可被全文检索独立命中。</p>
-        <div class="el-list">${it.elements.map(e => `<div class="el-row"><span class="el-ord">${esc(e.order)}</span><span class="type-chip">${esc(EL_TYPE[e.type] || e.type)}</span><span class="el-title">${esc(e.title)}</span><code>${esc(e.el_id)}</code><span class="muted el-path">${esc(e.path)}</span></div>`).join('')}</div>
+      <div class="tag-row">${tags}<input class="tag-input" id="tagInput" type="text" placeholder="＋ 标签，回车" maxlength="14" autocomplete="off"></div>
+      <div class="doc-path">存放位置 <code>data/${esc(it.folder || '')}/</code> · 条目 ID <code>${esc(it.id)}</code></div>
+      <div class="wl-row"><span class="wl-badge ${wb[0]}">${wb[1]}</span><div class="wl-txt">${wlTxt}</div><div class="wl-acts">${wlActs}</div></div>
+      <div class="sec-row" id="v5SecRow" data-v5sec-item="${esc(it.id)}">
+        <span class="sec-ic"><svg class="ic"><use href="#i-shield"></use></svg></span>
+        <div class="sec-tx"><div class="sec-t"><b>保密级别</b><span class="sec-badge lv-${esc(lvl)}">${esc(SEC[lvl] || lvl)}</span>${it.library_mode === 'sensitive' ? '<span class="sec-inlib">敏感库 · 禁止出网</span>' : ''}</div><span class="sec-desc">${esc(SEC_DESC[lvl] || '')}</span></div>
+        <div class="sec-opts" id="secOpts" role="group" aria-label="保密级别">${secOpts}</div>
       </div>
-    </div>` : ''}
-    <div id="summaryPanel"></div>
-    <div id="similarPanel"></div>
-    <pre class="body-text">${esc(it.body)}</pre>
-  </article>`;
-  $('#btnWl').onclick = openWlModal;
+      <div id="sumBarSlot"></div>
+      <div class="detail-tabs" id="detailTabs" role="tablist">
+        ${tabs.map(([k, label, extra]) => `<button class="dtab${k === tab ? ' active' : ''}" type="button" role="tab" data-tab="${k}">${label}${extra}</button>`).join('')}
+      </div>
+      <div class="tab-body" id="tabBody"></div>
+      <div id="egressOut"></div>
+    </div>`;
+  paintSumBar();
+  renderTabBody();
+  // —— 绑定 ——
+  const catSel = $('#metaCat');
+  if (catSel) catSel.onchange = () => patchItem({ category: catSel.value }, '已修改分类');
+  const tagIn = $('#tagInput');
+  if (tagIn) tagIn.onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const parts = tagIn.value.split(/[,，、\s]+/).map(x => x.replace(/^#/, '').trim()).filter(Boolean);
+    if (!parts.length) return;
+    const cur = (it.tags || []).slice();
+    parts.forEach(p => { if (!cur.includes(p)) cur.push(p); });
+    patchItem({ tags: cur }, '已添加标签');
+  };
+  box.querySelectorAll('[data-action="untag"]').forEach(b => b.onclick = () => {
+    const t = b.dataset.tag;
+    patchItem({ tags: (it.tags || []).filter(x => x !== t) }, '已移除标签 #' + t);
+  });
+  const bindWl = () => { if ($('#btnWl')) $('#btnWl').onclick = openWlModal; if ($('#btnWlClear')) $('#btnWlClear').onclick = openUnprotectModal; };
+  bindWl();
   if ($('#btnEdit')) $('#btnEdit').onclick = openEditModal;
-  if ($('#btnWlClear')) $('#btnWlClear').onclick = openUnprotectModal;
-  if ($('#btnExport') && !it.export_blocked) $('#btnExport').onclick = exportItem;
-  if ($('#btnNoteExport') && !it.export_blocked) $('#btnNoteExport').onclick = exportNoteHtml;
-  $('#btnEgress').onclick = runEgressCheck;
-  document.querySelectorAll('#secOpts .sec-opt').forEach(b => b.onclick = () => changeSec(b.dataset.sec));
-  state.summary = null; state.similar = null;
-  loadSummary(it.id); loadSimilar(it.id);
+  if ($('#btnExport')) $('#btnExport').onclick = () => { if (!it.export_blocked) exportItem(); };
+  if ($('#btnNoteExport')) $('#btnNoteExport').onclick = () => { if (!it.export_blocked) exportNoteHtml(); };
+  if ($('#btnCtx')) $('#btnCtx').onclick = async () => { try { const d = await api('/items/' + encodeURIComponent(it.id) + '/export?format=md'); copyText(d.content, '已复制 AI 上下文（Markdown 全文）'); } catch (e) { toast(e.message); } };
+  if ($('#btnEgress')) $('#btnEgress').onclick = runEgressCheck;
+  box.querySelectorAll('#secOpts .sec-opt').forEach(b => b.onclick = () => changeSec(b.dataset.sec));
+  box.querySelectorAll('#detailTabs .dtab').forEach(b => b.onclick = () => switchDetailTab(b.dataset.tab));
+}
+function switchDetailTab(k) {
+  state.detailTab = k;
+  document.querySelectorAll('#detailTabs .dtab').forEach(b => b.classList.toggle('active', b.dataset.tab === k));
+  renderTabBody();
+}
+function paintSumBar() {
+  const slot = $('#sumBarSlot'); const s = state.summary;
+  const badge = $('#tabSumBadge');
+  if (!slot) return;
+  if (!s || !s.present || !s.parse_ok) { slot.innerHTML = ''; if (badge) badge.textContent = s && s.present ? '解析失败' : '未生成'; return; }
+  const stt = s.status || 'draft';
+  const info = SUM_ST[stt] || SUM_ST.draft;
+  const one = ((s.summary && s.summary.structured) || {}).one_liner || '';
+  slot.innerHTML = `<div class="sum-bar"><span class="sb-lb">总结</span><span class="sb-tx"><b>一句话：</b>${esc(one)}</span><span class="sum-badge ${info[0]}">${info[1]}</span><button class="link-mini" type="button" id="sumBarGo">查看总结页 →</button></div>`;
+  const go = $('#sumBarGo'); if (go) go.onclick = () => switchDetailTab('summary');
+  if (badge) badge.textContent = info[1];
+}
+function renderTabBody() {
+  const box = $('#tabBody'); const it = state.item; if (!box || !it) return;
+  const tab = state.detailTab || 'summary';
+  if (tab === 'summary') {
+    box.innerHTML = '<div id="summaryPanel"><div class="detail-loading">正在读取总结页…</div></div><div id="similarPanel"></div>';
+    paintSummaryTab();
+    paintSimilar();
+    return;
+  }
+  if (tab === 'body') {
+    let inner = '<article class="md">' + mdToHtml(it.body || '') + '</article>';
+    if (it.elements && it.elements.length) {
+      inner += `<section class="md-pool"><div class="mp-head"><div><h3>混合内容元素（${it.elements.length}）</h3><p>正文按章节拆为独立元素（各自带 内容.md / 版本/ / 操作日志.jsonl），可被全文检索独立命中</p></div></div><div class="el-list">` +
+        it.elements.map(e => `<div class="el-row"><span class="el-ord">${esc(e.order)}</span><span class="type-chip">${esc(EL_TYPE[e.type] || e.type)}</span><span class="el-title">${esc(e.title)}</span><code>${esc(e.el_id)}</code></div>`).join('') + '</div></section>';
+    }
+    if (it.source && it.source.url) inner += `<div class="doc-path" style="margin-top:12px">来源链接：<a href="${esc(it.source.url)}" target="_blank" rel="noopener noreferrer" style="color:#8B5A26;word-break:break-all">${esc(it.source.url)}</a>${it.source.site ? ' · ' + esc(it.source.site) : ''}${it.source.captured_at ? ' · 抓取于 ' + esc(fmtTime(it.source.captured_at)) : ''}</div>`;
+    box.innerHTML = inner; return;
+  }
+  if (tab === 'json') {
+    const txt = JSON.stringify(itemJson(it), null, 2);
+    box.innerHTML = `<div class="code-panel"><div class="cp-head"><span>${esc(it.id)} · frontmatter.json</span><button class="cp-copy" type="button" id="jsonCopy">复制</button></div><pre class="json-pre">${esc(txt)}</pre></div><p class="code-note">以上为条目的结构化元信息（YAML 头 + 清单）；正文以 Markdown 保存在 <code>正文.md</code>。</p>`;
+    const b = $('#jsonCopy'); if (b) b.onclick = () => copyText(txt, '已复制结构化数据 JSON');
+    return;
+  }
+  if (tab === 'ver') {
+    const v = it.version || 1;
+    box.innerHTML = `<div class="ver-list"><div class="ver-item cur"><span class="ver-dot"></span><div><div class="ver-top">v${esc(v)} <span class="ver-now">当前版本</span><span class="ver-time">${esc(fmtTime(it.updated))}</span></div><div class="ver-note">当前正文 ${plainChars(it.body)} 字 · 内容指纹 <code>${esc(String(it.content_hash || '').slice(0, 24))}…</code></div></div></div></div><p class="code-note">每次保存都会在条目的 <code>版本/</code> 目录写一份完整快照（<code>v0001.md</code>、<code>v0002.md</code> …）；历史版本不参与默认检索。</p>`;
+    return;
+  }
+  if (tab === 'log') {
+    if (!state.itemEvents) {
+      box.innerHTML = '<div class="detail-loading">正在读取条目操作日志…</div>';
+      api('/items/' + encodeURIComponent(it.id) + '/events').then(d => {
+        state.itemEvents = d.events || [];
+        const n = $('#tabLogN'); if (n) n.textContent = String(state.itemEvents.length);
+        if (state.detailTab === 'log' && state.item && state.item.id === it.id) renderTabBody();
+      }).catch(e => { box.innerHTML = `<div class="detail-loading">读取失败：${esc(e.message)}</div>`; });
+      return;
+    }
+    const evs = state.itemEvents.slice().reverse();
+    if (!evs.length) { box.innerHTML = '<div class="detail-loading">该条目暂无操作日志</div>'; return; }
+    box.innerHTML = `<div class="ev-list">${evs.map(e => `<div class="ev-row"><span class="ev-seq">#${esc(e.seq)}</span><span class="ev-act">${esc(EV_LABEL[e.action] || e.action)}</span><span class="ev-time">${esc(fmtTime(e.at))}</span><code class="ev-hash" title="${esc(e.event_hash || '')}">${esc(String(e.event_hash || '').slice(0, 18))}…</code></div>`).join('')}</div><p class="code-note">以上事件来自条目自身的 <code>操作日志.jsonl</code>（哈希链，只追加不修改）。</p>`;
+  }
 }
 
-/* ---------- 总结页（M5：E0 本地规则抽取） ---------- */
+/* ---------- 总结页（M5：E0 本地规则抽取；界面按原型 .sum-* 结构） ---------- */
 async function loadSummary(id) {
   try {
     const s = await api('/items/' + encodeURIComponent(id) + '/summary');
     if (!state.item || state.item.id !== id) return;
-    state.summary = s; renderSummaryPanel(s);
+    state.summary = s;
+    paintSummaryTab(); paintSumBar();
   } catch (e) {
     const box = $('#summaryPanel');
-    if (box) box.innerHTML = `<div class="panel"><div class="ph">总结页</div><div class="pbody">${esc(e.message || '读取总结页失败')}</div></div>`;
+    if (box) box.innerHTML = `<div class="sum-empty">读取总结页失败：${esc(e.message || '')}</div>`;
   }
 }
-function renderSummaryPanel(s) {
-  const box = $('#summaryPanel');
-  if (!box) return;
-  const it = state.item;
-  const fail = !s.present || !s.parse_ok;
-  let inner = '';
+function paintSummaryTab() {
+  const box = $('#summaryPanel'); if (!box) return;
+  const s = state.summary, it = state.item; if (!it) return;
+  if (!s) { box.innerHTML = '<div class="detail-loading">正在读取总结页…</div>'; return; }
   if (!s.present) {
-    inner = `<p>尚未生成总结页。点「生成总结」由<b>本地规则引擎 E0</b> 抽取（不联网、零依赖、确定性可复现）：生成 <code>总结.md</code>（固定七段 + 引用依据）与 <code>扩展/总结记录.json</code>，并在 <code>清单.json</code> 登记 <code>summary</code> 块。</p>
-      <div class="row"><button class="btn small primary" id="sumGen" type="button">生成总结（规则抽取 E0）</button></div>`;
-    box.innerHTML = `<div class="panel sum-panel"><div class="ph">总结页 <span class="badge neutral">未生成</span></div><div class="pbody">${inner}</div></div>`;
-    bindSummary(s); return;
+    box.innerHTML = `<div class="sum-wrap"><div class="sum-empty">尚未生成总结页。点「生成总结」由<b>本地规则引擎 E0</b> 抽取（不联网、零依赖、确定性可复现）：生成 <code>总结.md</code>（固定七段 + 引用依据）与 <code>扩展/总结记录.json</code>，并在 <code>清单.json</code> 登记 summary 块。<div><button class="btn btn-primary sm" id="sumGen" type="button">生成总结（规则抽取 E0）</button></div></div></div>`;
+    bindSummary(s); paintSumBar(); return;
   }
   if (!s.parse_ok) {
-    inner = `<div class="warn-box">总结页格式无法解析：${esc(s.parse_error || '格式异常')}。原文件未被覆盖，可重新生成修复。</div>
-      ${s.md_text ? `<pre class="sum-raw">${esc(s.md_text)}</pre>` : ''}
-      <div class="row"><button class="btn small primary" id="sumGen" type="button">重新生成总结</button>
-      <button class="btn small danger" id="sumRemove" type="button">移除损坏的总结页</button></div>`;
-    box.innerHTML = `<div class="panel sum-panel"><div class="ph">总结页 <span class="badge warn">格式无法解析</span></div><div class="pbody">${inner}</div></div>`;
-    bindSummary(s); return;
+    box.innerHTML = `<div class="sum-wrap"><div class="sum-head"><div><h2>总结：${esc(it.title)}</h2><div class="sum-meta">格式无法解析：${esc(s.parse_error || '格式异常')} · 原文件未被覆盖，可重新生成修复</div></div></div><div class="sum-note warn">总结页格式无法解析，请重新生成或移除损坏的总结页。</div>${s.md_text ? `<pre class="sum-raw">${esc(s.md_text)}</pre>` : ''}<div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary sm" id="sumGen" type="button">重新生成总结</button><button class="btn btn-ghost sm" id="sumRemove" type="button">移除损坏的总结页</button></div></div>`;
+    bindSummary(s); paintSumBar(); return;
   }
   const st = (s.summary && s.summary.structured) || {};
   const meta = (s.summary && s.summary.meta) || {};
-  const badgeCls = s.status === 'confirmed' ? 'ok' : s.status === 'stale' ? 'warn' : 'neutral';
-  const listHtml = (arr, fmt) => (arr && arr.length) ? arr.map(fmt).join('') : '<div class="muted" style="margin:2px 0">（无）</div>';
-  const refs = x => (x.refs || []).length ? `<span class="sum-ref">${esc((x.refs || []).join(' '))}</span>` : '';
-  inner = `
-    <blockquote class="sum-one">${esc(st.one_liner || '')}</blockquote>
-    ${s.stale ? '<div class="warn-box" style="margin:4px 0 8px">正文在生成后被修改：此总结已过期（stale），内容仍是旧版。建议点「重新生成」；旧版会先归档到 <code>扩展/总结历史/</code>。</div>' : ''}
-    <div class="sum-sec"><div class="sum-h">内容概要</div><p>${esc(st.overview || '')}</p></div>
-    <div class="sum-sec"><div class="sum-h">核心观点</div><ul>${listHtml(st.viewpoints, x => `<li>${esc(x.text || x)}${refs(x)}</li>`)}</ul></div>
-    <div class="sum-sec"><div class="sum-h">关键概念</div><ul>${listHtml(st.concepts, x => `<li><b>${esc(x.term || '')}</b>：${esc(x.definition || '')}${refs(x)}</li>`)}</ul></div>
-    <div class="sum-sec"><div class="sum-h">重要结论</div><ul>${listHtml(st.conclusions, x => `<li>${esc(x.text || x)}${refs(x)}</li>`)}</ul></div>
-    <div class="sum-sec"><div class="sum-h">可执行要点 <span class="muted">勾选即时回写 总结.md（user_edited=true）</span></div>
-      ${(st.actions && st.actions.length) ? `<div class="sum-acts">${st.actions.map((a, i) => `<label class="sum-act"><input type="checkbox" class="sum-act-cb" data-idx="${i}" ${a.done ? 'checked' : ''}> <span class="${a.done ? 'done' : ''}">${esc(a.text || '')}</span>${refs(a)}</label>`).join('')}</div>` : '<div class="muted" style="margin:2px 0">（原文未给出明确的清单 / 祈使句要点）</div>'}
+  const stt = s.status || 'draft';
+  const info = SUM_ST[stt] || SUM_ST.draft;
+  const refBtn = x => (x.refs || []).length ? `<button class="sum-cite" type="button" title="引用块：${esc((x.refs || []).join(' '))}">${esc((x.refs || []).join(' '))}</button>` : '';
+  const vp = (st.viewpoints || []).map(x => `<li>${esc(x.text || x)}${refBtn(x)}</li>`).join('');
+  const cp = (st.concepts || []).map(x => `<li><b>${esc(x.term || '')}</b>：${esc(x.definition || '')}${refBtn(x)}</li>`).join('');
+  const cn = (st.conclusions || []).map(x => `<li>${esc(x.text || x)}${refBtn(x)}</li>`).join('');
+  const acts = st.actions || [];
+  const actDone = acts.filter(a => a.done).length;
+  const sc = (st.scenarios || []).map(x => `<li><b>${esc(x.title || '')}</b>：${esc(x.how || '')}</li>`).join('');
+  const rel = (st.related || []).map(r => `<button class="sum-rel" type="button" data-rel-id="${esc(r.item_id)}"><div class="sr-top"><span>${esc(r.title || r.item_id)}</span><span class="sr-tag">${esc(REL_TEXT[r.relation] || r.relation || '相关')}</span></div><div class="sr-meta">${esc(r.item_id)}</div>${r.why ? `<div class="sr-why">${esc(r.why)}</div>` : ''}</button>`).join('');
+  const cov = meta.coverage || {};
+  box.innerHTML = `<div class="sum-wrap">
+    <div class="sum-head">
+      <div><h2>总结：${esc(it.title)}</h2>
+        <div class="sum-meta">总结 v${esc(meta.summary_version || 1)} · 基于正文 v${esc(meta.source_version || it.version || 1)} · ${esc((meta.engine && (meta.engine.name || meta.engine.id)) || '规则抽取 E0')} · 生成于 ${esc(fmtTime(meta.generated_at))}${meta.user_edited ? ' · 已人工编辑' : ''}</div></div>
+      <div class="sum-h-r"><span class="sum-badge ${info[0]}">${info[1]}</span>
+        ${stt === 'confirmed' ? '<button class="btn btn-ghost sm" id="sumUnconfirm" type="button">撤回确认</button>' : '<button class="btn btn-ghost sm" id="sumConfirm" type="button">确认总结</button>'}
+        <button class="btn btn-ghost sm" id="sumGen" type="button">${s.stale ? '重新生成' : '重新生成'}</button>
+        <button class="btn btn-ghost sm" id="sumRemove" type="button">移除</button></div>
     </div>
-    <div class="sum-sec"><div class="sum-h">应用场景</div><ul>${listHtml(st.scenarios, x => `<li><b>${esc(x.title || '')}</b>：${esc(x.how || '')}</li>`)}</ul></div>
-    <div class="sum-sec"><div class="sum-h">关联提示</div>${(st.related && st.related.length) ? `<div class="sum-rel">${st.related.map(r => `<button type="button" class="sum-rel-row" data-rel-id="${esc(r.item_id)}"><span class="sum-rel-t">${esc(r.title || r.item_id)}</span><span class="type-chip">${esc(r.relation === 'same_topic' ? '同主题' : r.relation === 'related' ? '相关' : (r.relation || '相关'))}</span><span class="muted">${esc(r.why || '')}</span></button>`).join('')}</div>` : '<div class="muted" style="margin:2px 0">（暂无可关联条目）</div>'}</div>
-    <details class="sum-detail"><summary>查看 总结.md 全文与生成信息（v${esc(meta.summary_version)} · r${esc(meta.revision)}${s.md_checksum_ok ? '' : ' · 记录校验不一致，已按文件重新解析'}）</summary>
-      <div class="muted" style="margin:4px 0">引擎：${esc((meta.engine && meta.engine.name) || '规则抽取 E0')} · 模板：${esc((meta.template && meta.template.id) || 'generic')} · 基于正文 v${esc(meta.source_version)} · 生成于 ${esc(fmtTime(meta.generated_at))}${meta.user_edited ? ' · 已人工编辑' : ''}</div>
-      <pre class="sum-raw">${esc((s.summary && s.summary.markdown) || '')}</pre>
-    </details>
-    <div class="row">
-      <button class="btn small primary" id="sumGen" type="button">${s.stale ? '重新生成（先归档旧版）' : '重新生成'}</button>
-      ${s.status === 'confirmed' ? '<button class="btn small" id="sumUnconfirm" type="button">撤回确认</button>' : '<button class="btn small" id="sumConfirm" type="button">确认总结</button>'}
-      <button class="btn small danger" id="sumRemove" type="button">移除总结页…</button>
-    </div>`;
-  box.innerHTML = `<div class="panel sum-panel"><div class="ph">总结页 <span class="badge ${badgeCls}">${esc(s.status_label || s.status)}</span><span class="muted">v${esc(meta.summary_version)} · 第 ${esc(meta.revision)} 次写入 · 规则抽取 E0（本地零网络）</span></div><div class="pbody">${inner}</div></div>`;
+    ${s.stale ? '<div class="sum-note warn">正文在生成后被修改：此总结已过期（stale），内容仍是旧版。建议点「重新生成」；旧版会先归档到 <code>扩展/总结历史/</code>。</div>' : ''}
+    <div class="sum-grid">
+      <div class="sum-main">
+        <p class="sum-oneliner"><span class="lb">一句话</span>${esc(st.one_liner || '（未提取到一句话总结）')}</p>
+        <section class="sum-sec"><h3>一、内容概要</h3><p>${esc(st.overview || '（无内容概要）')}</p></section>
+        <section class="sum-sec"><h3>二、重点提炼</h3>
+          <h4>2.1 核心观点</h4>${vp ? `<ul class="sum-list">${vp}</ul>` : '<p class="sum-gen">（原文未识别到明确观点句）</p>'}
+          <h4>2.2 关键概念</h4>${cp ? `<ul class="sum-list">${cp}</ul>` : '<p class="sum-gen">（原文未识别到定义型概念）</p>'}
+          <h4>2.3 重要结论</h4>${cn ? `<ul class="sum-list">${cn}</ul>` : '<p class="sum-gen">（原文未识别到明确结论）</p>'}
+          <h4>2.4 可执行要点<span class="sum-count" id="sumActCount">${actDone}/${acts.length}</span></h4>
+          ${acts.length ? `<div class="sum-acts">${acts.map((a, i) => `<button class="sum-chk${a.done ? ' on' : ''}" type="button" data-idx="${i}"><span class="box"><svg class="ic"><use href="#i-check"></use></svg></span><span class="tx">${esc(a.text || '')}</span></button>`).join('')}</div>` : '<p class="sum-gen">（原文未给出明确的清单 / 祈使句要点）</p>'}
+        </section>
+        <section class="sum-sec"><h3>三、应用场景</h3>${sc ? `<ul class="sum-list">${sc}</ul>` : '<p class="sum-gen">（未识别到应用场景）</p>'}</section>
+        <section class="sum-sec"><h3>四、关联提示</h3>${rel ? `<div class="sum-rel-list">${rel}</div>` : '<p class="sum-gen">（暂无可关联条目）</p>'}</section>
+      </div>
+      <aside class="sum-side">
+        <div class="ss-blk"><div class="sum-meta">覆盖 ${esc(cov.chunks_used != null ? cov.chunks_used : '—')} / ${esc(cov.chunks_total != null ? cov.chunks_total : '—')} 块 · 读取 ${esc(cov.chars_read != null ? cov.chars_read : '—')} 字</div></div>
+        <div class="ss-blk"><div class="sum-meta">模板 ${esc((meta.template && meta.template.id) || 'generic')}</div></div>
+        <div class="ss-blk"><button class="link-mini" type="button" id="sumRawToggle">查看 总结.md 全文</button></div>
+      </aside>
+    </div>
+    <div id="sumRawBox" hidden><pre class="sum-raw">${esc((s.summary && s.summary.markdown) || '')}</pre></div>
+  </div>`;
   bindSummary(s);
+  paintSumBar();
 }
 function bindSummary(s) {
   const it = state.item;
   if (!it) return;
   const post = (body, okMsg) => api('/items/' + encodeURIComponent(it.id) + '/summary', { method: 'POST', body: JSON.stringify(body) })
-    .then(d => { state.summary = d; renderSummaryPanel(d); if (okMsg !== null) toast(okMsg || '已更新'); return d; });
+    .then(d => { state.summary = d; paintSummaryTab(); paintSumBar(); if (okMsg !== null) toast(okMsg || '已更新'); return d; });
   const bGen = $('#sumGen');
   if (bGen) bGen.onclick = () => once(bGen, async () => {
     try {
       const d = await post({ action: 'generate' }, null);
       const v = (d.summary && d.summary.meta) ? 'v' + d.summary.meta.summary_version : '';
       toast('总结页已生成' + (v ? '：' + v + '（规则抽取 E0）' : ''));
-      loadWorkbench(true);
+      loadWorkbench(true); refreshItems();
     } catch (e) { toast(e.message); }
   });
   const bC = $('#sumConfirm');
-  if (bC) bC.onclick = () => once(bC, async () => { try { await post({ action: 'confirm' }, '已确认总结'); } catch (e) { toast(e.message); } });
+  if (bC) bC.onclick = () => once(bC, async () => { try { await post({ action: 'confirm' }, '已确认总结'); loadWorkbench(true); refreshItems(); } catch (e) { toast(e.message); } });
   const bU = $('#sumUnconfirm');
-  if (bU) bU.onclick = () => once(bU, async () => { try { await post({ action: 'unconfirm' }, '已撤回确认'); } catch (e) { toast(e.message); } });
+  if (bU) bU.onclick = () => once(bU, async () => { try { await post({ action: 'unconfirm' }, '已撤回确认'); loadWorkbench(true); refreshItems(); } catch (e) { toast(e.message); } });
   const bR = $('#sumRemove');
   if (bR) bR.onclick = () => confirmBox('移除总结页', '将删除 总结.md、扩展/总结记录.json 与 扩展/总结历史/，并清除 清单.json 的 summary 登记；不会改动正文，也不会降低正文版本。确认移除？', '确认移除', async () => {
     try {
       const d = await api('/items/' + encodeURIComponent(it.id) + '/summary', { method: 'DELETE' });
-      state.summary = d; renderSummaryPanel(d); toast('总结页已移除（正文未改动）'); loadWorkbench(true);
+      state.summary = d; paintSummaryTab(); paintSumBar(); toast('总结页已移除（正文未改动）'); loadWorkbench(true); refreshItems();
     } catch (e) { toast(e.message); }
   });
-  document.querySelectorAll('.sum-act-cb').forEach(cb => cb.onchange = async () => {
-    const idx = parseInt(cb.dataset.idx, 10);
-    try {
-      await post({ action: 'toggle_action', index: idx }, cb.checked ? '已勾选要点' : '已取消勾选');
-    } catch (e) { cb.checked = !cb.checked; toast(e.message); }
-  });
-  document.querySelectorAll('.sum-rel-row').forEach(b => b.onclick = () => openItem(b.dataset.relId));
+  document.querySelectorAll('.sum-chk').forEach(b => b.onclick = () => once(b, async () => {
+    const idx = parseInt(b.dataset.idx, 10);
+    try { await post({ action: 'toggle_action', index: idx }, '已更新可执行要点'); } catch (e) { toast(e.message); }
+  }));
+  document.querySelectorAll('.sum-rel[data-rel-id]').forEach(b => b.onclick = () => openItem(b.dataset.relId));
+  const rawT = $('#sumRawToggle');
+  if (rawT) rawT.onclick = () => { const rb = $('#sumRawBox'); if (rb) rb.hidden = !rb.hidden; };
 }
 
-/* ---------- 相似推荐（M5） ---------- */
+/* ---------- 相似推荐（M5；渲染在总结页签下方，原型 .sum-rel 样式） ---------- */
 async function loadSimilar(id) {
   try {
     const d = await api('/items/' + encodeURIComponent(id) + '/similar?limit=5');
     if (!state.item || state.item.id !== id) return;
-    state.similar = d; renderSimilarPanel(d);
-  } catch (e) { const box = $('#similarPanel'); if (box) box.innerHTML = ''; }
+    state.similar = d; paintSimilar();
+  } catch (e) { state.similar = null; }
 }
-function renderSimilarPanel(d) {
-  const box = $('#similarPanel');
-  if (!box) return;
-  const rows = (d.similar || []).map(x => `<button type="button" class="sim-row" data-sim-id="${esc(x.id)}">
-      <span class="sim-main"><span class="sim-t">${esc(x.title)}</span>${x.protected ? '<span class="type-chip protect">受保护</span>' : ''}</span>
-      <span class="sim-why">${esc(x.reason || '')}${x.tags && x.tags.length ? ' · ' + esc(x.tags.slice(0, 3).join('、')) : ''}</span>
-      <span class="sim-score" title="TF-IDF 余弦相似度">${esc(x.similarity)}%</span>
-    </button>`).join('');
-  box.innerHTML = `<div class="panel sim-panel">
-    <div class="ph">相似推荐 <span class="badge neutral">同库 · TF-IDF 余弦 · 本地计算</span></div>
-    <div class="pbody">
-      ${rows ? `<div class="sim-list">${rows}</div>` : '<div class="muted" style="margin:2px 0">同库暂无足够相似的条目</div>'}
-      <div class="hint">共比较 ${esc(d.total_candidates || 0)} 条同库候选；点击可跳转查看。相似推荐不发任何网络请求。</div>
-    </div>
-  </div>`;
-  document.querySelectorAll('.sim-row').forEach(b => b.onclick = () => openItem(b.dataset.simId));
+function renderSimilarPanel(d) { state.similar = d; paintSimilar(); }
+function paintSimilar() {
+  const box = $('#similarPanel'); if (!box) return;
+  const d = state.similar; if (!d) { box.innerHTML = ''; return; }
+  const rows = (d.similar || []).map(x => `<button class="sum-rel" type="button" data-sim-id="${esc(x.id)}"><div class="sr-top"><span>${esc(x.title)}</span><span class="sr-tag" title="TF-IDF 余弦相似度">${esc(x.similarity)}%</span></div><div class="sr-meta">${esc(x.reason || '相似推荐')}${x.tags && x.tags.length ? ' · ' + esc(x.tags.slice(0, 3).join('、')) : ''}</div></button>`).join('');
+  box.innerHTML = rows ? `<section class="sum-sec"><h3>相似推荐 <span class="sum-count">同库 ${esc(d.total_candidates || 0)} 条候选 · TF-IDF 本地计算</span></h3><div class="sum-rel-list">${rows}</div></section>` : '';
+  box.querySelectorAll('.sum-rel[data-sim-id]').forEach(b => b.onclick = () => openItem(b.dataset.simId));
 }
 
 async function changeSec(level) {
@@ -668,6 +907,7 @@ function openImportModal() {
     ? '<div class="warn-box">当前是敏感库：禁止任何出网抓取，请先切换到通用库再导入（本地新建 / 粘贴文本不受影响）。</div>'
     : (outbound ? '' : '<div class="warn-box" id="impGate">「出站网络请求」总开关当前为关闭状态。请先单独开启总开关（点右侧按钮只开启开关，不会自动开始抓取；开启后才会访问外部地址，可随时在设置里关闭；敏感库始终禁止出站）。<button class="btn small" id="impGateOn" type="button">开启出站网络请求</button></div>');
   modal(`<h2>导入网页 / 文档 <span class="muted" style="margin-left:0">先嗅探页面结构 → 确认采集范围 → 抓取入库</span></h2>
+    <div class="hint" style="margin:0 0 8px">不抓网页？<button class="link-mini" type="button" id="impNew">新建空白条目</button> · <button class="link-mini" type="button" id="impNote">文本入库（剪贴板摘录 / AI 问答结果）</button></div>
     <div class="field"><label class="lb" for="impUrls">链接（一行一条，最多 30 条；多行按批量队列顺序抓取）</label>
       <textarea id="impUrls" class="imp-urls" placeholder="https://…&#10;https://…/report.pdf" spellcheck="false"></textarea></div>
     <div class="sniff-bar">
@@ -694,6 +934,8 @@ function openImportModal() {
       <button class="btn" id="impGo" type="button" ${sensitive ? 'disabled' : ''}>${sensitive ? '敏感库禁止抓取' : '抓取并入库'}</button>
       <button class="btn primary" id="impRuleGo" type="button" hidden ${sensitive ? 'disabled' : ''}>✓ 录入规则库并抓取</button>
     </div>`, 'imp-modal');
+  if ($('#impNew')) $('#impNew').onclick = () => { closeModal(); openNewModal(); };
+  if ($('#impNote')) $('#impNote').onclick = () => { closeModal(); openNoteModal(); };
   const urlInput = $('#impUrls'); if (urlInput) urlInput.focus();
   const readUrls = () => ($('#impUrls').value || '').split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
   const collectOpts = () => ({
@@ -1008,7 +1250,9 @@ const AI_PROVIDER = { deepseek: 'DeepSeek', openai_compatible: 'OpenAI 兼容接
 let aiState = null;
 
 async function openAiModal() {
-  aiState = { step: 'pick', status: null, cand: null, picked: new Set(), direction: '', confirm: null, result: null, ledger: null, prevStep: 'pick', busy: false, err: '' };
+  const pre = (state.checked || []).slice();
+  aiState = { step: 'pick', status: null, cand: null, picked: new Set(), direction: (state.homeAiQ || '').trim(), confirm: null, result: null, ledger: null, prevStep: 'pick', busy: false, err: '', pre };
+  state.homeAiQ = '';
   renderAiModal();
   await aiRefresh();
 }
@@ -1020,6 +1264,7 @@ async function aiRefresh() {
     ]);
     aiState.status = st; aiState.cand = cd; aiState.err = '';
     const okIds = new Set((cd.candidates || []).filter(c => c.selectable).map(c => c.id));
+    if (aiState.pre && aiState.pre.length) { aiState.pre.forEach(id => { if (okIds.has(id)) aiState.picked.add(id); }); aiState.pre = null; }
     aiState.picked = new Set([...aiState.picked].filter(id => okIds.has(id)));
   } catch (e) { aiState.err = e.message || '读取 AI 状态失败'; }
   renderAiModal();
@@ -1581,42 +1826,95 @@ function applyZoom() {
 }
 
 /* ---------- 工作台（M5：问候 / 统计 / 最近条目 / 热门标签 / 关键词关系谱） ---------- */
+/* ---------- 侧栏 / 外壳（原型 v5.0：本地存储卡 + 导航计数 + 分类入口 + 工作台 hm-* / 图谱） ---------- */
 function renderSideStore() {
-  const cur = (state.libs || []).find(l => l.library_id === state.curLib) || {};
-  const nameEl = $('#sideLibName'), metaEl = $('#sideLibMeta'), kindEl = $('#sideLibKind'), nc = $('#navCount');
-  if (nameEl) { nameEl.textContent = cur.name || '—'; nameEl.title = cur.name || ''; }
+  const cur = curLibObj();
+  const libs = state.libs || [];
+  const all = state.allItems || [];
+  const total = all.length;
+  const stt = (state.wb && state.wb.stats) || {};
+  const sumN = stt.with_summary != null ? stt.with_summary : 0;
+  const pct = total ? Math.round(sumN / total * 100) : 0;
+  const top = $('#sideStoreTop'), bar = $('#sideStoreBar'), meta = $('#sideLibMeta');
+  if (top) top.textContent = `${total} 篇 · ${libs.length} 库`;
+  if (bar) bar.style.width = Math.max(6, pct) + '%';
+  if (meta) meta.textContent = `摘要 ${sumN} / ${total} · 仅存本机`;
+  const nameEl = $('#sideLibName'), kindEl = $('#sideLibKind');
   const sens = cur.mode === 'sensitive';
-  const n = (state.items || []).length;
-  if (kindEl) { kindEl.textContent = sens ? '敏感库' : '通用库'; kindEl.className = 'v5n-store-kind' + (sens ? ' sens' : ''); }
-  if (metaEl) metaEl.textContent = `${n} 条条目 · 数据仅在本机`;
-  if (nc) nc.textContent = String(n);
+  if (nameEl) nameEl.textContent = cur.name || '—';
+  if (kindEl) kindEl.textContent = sens ? '敏感库' : '通用库';
+  const store = $('#sideStore'); if (store) store.title = `本地存储 · 当前库：${cur.name || '—'}（${sens ? '敏感库' : '通用库'}）`;
+  const nc = $('#navCount'); if (nc) nc.textContent = String(total);
+  const inbox = all.filter(it => !it.category || it.category === '未分类').length;
+  const ic = $('#inboxCount'); if (ic) { ic.textContent = String(inbox); ic.hidden = !inbox; }
+  const aiLock = $('#aiLock'); if (aiLock) aiLock.hidden = !sens;
+  renderSideCats();
+}
+function renderSideCats() {
+  const sep = $('#catSep'), box = $('#sideCats'); if (!sep || !box) return;
+  const show = state.view === 'library' && !state.q && !state.onlyWl;
+  if (!show) { sep.hidden = true; box.hidden = true; box.innerHTML = ''; return; }
+  const all = state.allItems || [];
+  const counts = {};
+  all.forEach(it => { const c = it.category || '未分类'; counts[c] = (counts[c] || 0) + 1; });
+  const cats = CATS.filter(c => counts[c]);
+  if (!cats.length) { sep.hidden = true; box.hidden = true; box.innerHTML = ''; return; }
+  const allOn = !state.cat && !state.tag && !state.secFilter;
+  let h = '<div class="v5n-grp">分类</div>';
+  h += `<button class="v5n-cat${allOn ? ' on' : ''}" type="button" data-cat="" title="全部资料"><span class="v5n-cat-tx">全部</span><span class="v5n-count">${all.length}</span></button>`;
+  h += cats.map(c => `<button class="v5n-cat${state.cat === c ? ' on' : ''}" type="button" data-cat="${esc(c)}" title="分类：${esc(c)}"><span class="v5n-cat-tx">${esc(c)}</span><span class="v5n-count">${counts[c]}</span></button>`).join('');
+  sep.hidden = false; box.hidden = false; box.innerHTML = h;
 }
 function updateShell() {
-  const wb = state.view === 'workbench';
-  const cur = (state.libs || []).find(l => l.library_id === state.curLib) || {};
+  const v = state.view;
+  const cur = curLibObj();
   const t = $('#v5Title'), sub = $('#v5Sub');
-  if (t) t.textContent = wb ? '工作台' : (state.q ? '搜索结果' : (state.tag ? '标签筛选' : '全部知识'));
-  if (sub) sub.textContent = wb ? '本地知识库 · 全部在你这台电脑上'
-    : `${cur.name || '知识库'} · ${(state.items || []).length} 条 · ${state.q ? '搜索「' + state.q + '」' : state.tag ? '标签「' + state.tag + '」' : '本地存储'}`;
-  const bh = $('#btnHome'), ba = $('#btnAll');
-  if (bh) bh.classList.toggle('on', wb);
-  if (ba) ba.classList.toggle('on', !wb);
+  const wb = state.wb;
+  const pend = (wb && wb.stats && wb.stats.summary_pending) || 0;
+  if (v === 'home') {
+    if (t) t.textContent = '工作台';
+    if (sub) sub.textContent = (wb && wb.greeting) ? `${wb.greeting}，${pend > 0 ? '今天有 ' + pend + ' 条总结待确认' : '今天还没有待确认的总结'}` : '本地知识库 · 全部在你这台电脑上';
+  } else if (v === 'graph') {
+    if (t) t.textContent = '关键词图谱';
+    if (sub) sub.textContent = `${cur.name || '知识库'} · 标签 + 标题关键词共现 · 本地计算`;
+  } else {
+    if (t) t.textContent = state.q ? '搜索结果' : state.view === 'inbox' ? '收件箱' : state.tag ? '标签筛选' : state.cat ? state.cat : '全部知识';
+    if (sub) sub.textContent = `${cur.name || '知识库'} · ${(state.items || []).length} 条${state.q ? ' · 搜索「' + state.q + '」' : state.tag ? ' · 标签「' + state.tag + '」' : ' · 本地存储'}`;
+  }
+  const mark = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle('on', !!on); };
+  mark('btnHome', v === 'home');
+  mark('btnAll', v === 'library');
+  mark('btnInbox', v === 'inbox');
+  mark('btnGraph', v === 'graph');
+  document.querySelectorAll('#sideNav .v5n-item[data-view]').forEach(b => {
+    if (['btnHome', 'btnAll', 'btnInbox', 'btnGraph'].includes(b.id)) return;
+    b.classList.remove('on');
+  });
   renderSideStore();
 }
+function setWorkspaceMode() {
+  const ws = $('#workspace'); if (!ws) return;
+  ws.classList.toggle('home-mode', state.view === 'home');
+  ws.classList.toggle('graph-mode', state.view === 'graph');
+  const showList = state.view === 'library' || state.view === 'inbox';
+  const lp = $('#listPane'), dp = $('#detailPane'), hw = $('#homeWrap'), gw = $('#graphWrap');
+  if (lp) lp.hidden = !showList;
+  if (dp) dp.hidden = !showList;
+  if (hw) hw.hidden = state.view !== 'home';
+  if (gw) gw.hidden = state.view !== 'graph';
+}
 function ensureLibraryView() {
-  if (state.view === 'library') return;
+  if (state.view === 'library' || state.view === 'inbox') return;
   state.view = 'library';
-  const wb = $('#workbenchView'), lib = $('#libraryLayout');
-  if (wb) wb.hidden = true; if (lib) lib.hidden = false;
+  setWorkspaceMode();
   updateShell();
 }
 function switchView(v) {
   state.view = v;
-  const wb = $('#workbenchView'), lib = $('#libraryLayout');
-  if (wb) wb.hidden = v !== 'workbench';
-  if (lib) lib.hidden = v === 'workbench';
+  setWorkspaceMode();
   updateShell();
-  if (v === 'workbench') loadWorkbench();
+  if (v === 'home') loadWorkbench();
+  if (v === 'graph') loadGraphView();
 }
 async function loadWorkbench(silent) {
   const libQ = 'library_id=' + encodeURIComponent(state.curLib || '');
@@ -1626,84 +1924,189 @@ async function loadWorkbench(silent) {
       api('/graph?' + libQ + '&limit=30').catch(() => null)
     ]);
     state.wb = wb; state.graph = gp;
-    if (state.view === 'workbench') renderWorkbench(wb, gp);
+    renderWorkbench(wb, gp);
+    updateShell();
+    if (state.view === 'graph') renderGraph(gp);
   } catch (e) {
-    if (!silent && state.view === 'workbench') { const box = $('#workbenchView'); if (box) box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+    if (!silent && state.view === 'home') { const box = $('#homeWrap'); if (box) box.innerHTML = `<div class="empty"><h3>读取工作台失败</h3><p>${esc(e.message)}</p></div>`; }
   }
 }
+/* 工作台（原型 v5.0 首页：3 张统计卡 + 最近更新 + 右侧概况黑卡 / 智能分析 / 类型分布） */
 function renderWorkbench(wb, gp) {
-  const box = $('#workbenchView'); if (!box) return;
+  const box = $('#homeWrap'); if (!box) return;
   const st = wb.stats || {};
-  const cur = wb.library || {};
-  const card = (n, l, cls) => `<div class="stat-card ${cls || ''}"><div class="stat-n">${esc(n == null ? 0 : n)}</div><div class="stat-l">${esc(l)}</div></div>`;
-  const acts = { import: openImportModal, new: openNewModal, ai: () => openAiModal().catch(e => toast(e.message)) };
-  box.innerHTML = `<div class="wb-inner">
-    <section class="wb-hero">
-      <div class="wb-hello">
-        <div class="wb-greet">${esc(wb.greeting)}，欢迎回到归墟</div>
-        <div class="wb-sub">${esc(wb.date_text)} · 当前库「${esc(cur.name || '')}」${cur.mode === 'sensitive' ? '（敏感库 · 禁止出网）' : '（通用库）'}</div>
+  const lib = wb.library || {};
+  const ai = Object.assign({ ai_enabled: false, ai_provider: 'deepseek', ai_api_key_set: false }, state.settings || {});
+  const prov = AI_PROVIDER[ai.ai_provider] || ai.ai_provider || 'DeepSeek';
+  const aiReady = !!(ai.ai_enabled && (ai.ai_key_set || ai.ai_api_key_set));
+  const sens = lib.mode === 'sensitive';
+  const total = st.items_in_library != null ? st.items_in_library : 0;
+  const pend = st.summary_pending != null ? st.summary_pending : ((st.summary_draft || 0) + (st.summary_stale || 0));
+  const draft = st.summary_draft || 0, stale = st.summary_stale || 0, conf = st.summary_confirmed || 0;
+  const wlA = st.protected_active || 0, wlO = st.protected_other || 0;
+  const withSum = st.with_summary != null ? st.with_summary : 0;
+  const cov = total ? Math.round(withSum / total * 100) : 0;
+  const R = 50, C = 2 * Math.PI * R, dash = (C * Math.min(100, cov) / 100).toFixed(1);
+  const recent = (wb.recent || []).slice().sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || ''))).slice(0, 4);
+  const rows = recent.length ? recent.map(it => {
+    const T = typeOf(it.type);
+    return `<button class="hm-row" type="button" data-wb-item="${esc(it.id)}"><span class="type-ic"><svg class="ic"><use href="#${T.icon}"></use></svg></span><span class="hm-row-t">${esc(it.title)}</span><span class="li-tag">${esc(T.label)}</span><span class="hm-row-d">${esc(shortDate(it.updated))}</span></button>`;
+  }).join('') : '<div class="hm-row" style="color:#8E939C">还没有条目，点左侧「导入资料」开始收集第一条资料</div>';
+  const tcount = wb.type_counts || {};
+  const tlist = Object.keys(tcount).filter(k => tcount[k] > 0).sort((a, b) => tcount[b] - tcount[a]).slice(0, 4);
+  const tmax = tlist.length ? tcount[tlist[0]] : 1;
+  const typeRows = tlist.length ? tlist.map(t => `<div class="hm-type-row"><span class="hm-type-name">${esc(typeOf(t).label)}</span><span class="hm-bar"><i style="width:${Math.max(8, Math.round(tcount[t] / tmax * 100))}%"></i></span><span class="hm-type-n">${tcount[t]}</span></div>`).join('') : '<div class="list-hint">暂无条目</div>';
+  const aiCard = sens ? `
+    <div class="hm-ai-box is-off"><svg class="ic"><use href="#i-shield"></use></svg><input type="text" disabled placeholder="敏感库已禁用外部引擎"></div>
+    <div class="hm-ai-go is-off"><svg class="ic"><use href="#i-sparkle"></use></svg>敏感库 · 禁止出网</div>
+    <div class="hm-ai-note">当前为敏感库「${esc(lib.name || '')}」：本地搜索、阅读、E0/E1 总结、图谱与备份不受影响。</div>` : `
+    <div class="hm-ai-box"><svg class="ic"><use href="#i-search"></use></svg><input id="homeAiInput" type="text" autocomplete="off" spellcheck="false" placeholder="问问你的知识库，或粘贴链接…"><span class="hm-chip-tag">深度</span></div>
+    <div class="hm-ai-sugs"><button class="hm-sug" type="button" data-ai-q="Seedream 还是 Midjourney？">Seedream 还是 Midjourney？</button><button class="hm-sug" type="button" data-ai-q="精修验收标准有哪些">精修验收标准有哪些</button></div>
+    <button class="btn-black hm-ai-go" type="button" id="hmAiGo"><svg class="ic"><use href="#i-sparkle"></use></svg>开始分析</button>
+    ${aiReady ? `<div class="hm-ai-note">${esc(prov)} 已连接 · 仅白名单可出网</div>` : `<div class="hm-ai-note link" id="hmAiNote" title="打开设置 → AI 大模型接入">${esc(prov)} 未连接 · 点击去设置 / 连接测试</div>`}`;
+  box.innerHTML = `<div class="hm-grid">
+    <div class="hm-main">
+      <div class="hm-stats">
+        <div class="hm-stat">
+          <div class="hm-stat-top"><span class="hm-k">条目总数</span><span class="hm-more">···</span></div>
+          <div class="hm-num">${esc(total.toLocaleString())}</div>
+          <div class="hm-sub">${sens ? '当前库为敏感库 · 禁止出网' : (st.sensitive_items ? '其中 ' + st.sensitive_items + ' 条属于敏感库' : '当前库 · ' + esc(lib.name || ''))}</div>
+          <div class="hm-actions"><button class="btn-black" type="button" id="hmImport"><svg class="ic"><use href="#i-plus"></use></svg>导入资料</button><button class="btn-line" type="button" data-go="all">查看全部</button></div>
+        </div>
+        <div class="hm-stat">
+          <div class="hm-stat-top"><span class="hm-k">待复核总结</span><span class="hm-more">···</span></div>
+          <div class="hm-num">${esc(pend)}</div>
+          <div class="hm-sub">草稿 ${draft} · 已过期 ${stale} · 已确认 ${conf}</div>
+          <div class="hm-actions"><button class="btn-black" type="button" data-go="review">去处理</button><button class="btn-line" type="button" data-go="all">全部条目</button></div>
+        </div>
+        <div class="hm-stat">
+          <div class="hm-stat-top"><span class="hm-k">受保护条目</span><span class="hm-more">···</span></div>
+          <div class="hm-num">${esc(wlA)}</div>
+          <div class="hm-sub">生效中 ${wlA} · 已失效或待复核 ${wlO}</div>
+          <div class="hm-actions"><button class="btn-black" type="button" data-go="wl">管理</button><button class="btn-line" type="button" data-go="log">日志</button></div>
+        </div>
       </div>
-      <div class="wb-quick">${(wb.quick_actions || []).map(a => `<button type="button" class="wb-qbtn ${a.id === 'new' ? 'primary' : ''}" data-wb-act="${esc(a.id)}" title="${esc(a.hint || '')}">${esc(a.label)}</button>`).join('')}</div>
-    </section>
-    <section class="wb-stats">
-      ${card(st.items_in_library, '当前库条目')}${card(st.items_total, '全部条目')}${card(st.libraries, '知识库')}
-      ${card(st.elements, '混合内容元素')}${card(st.tags, '标签')}${card(st.summaries, '总结页')}${card(st.protected, '受保护条目')}
-    </section>
-    <div class="wb-grid">
-      <section class="wb-card">
-        <div class="wb-card-h">最近条目 <span class="muted">当前库最近更新</span></div>
-        <div class="wb-recent">${(wb.recent || []).length ? wb.recent.map(r => `<button type="button" class="wb-row" data-wb-item="${esc(r.id)}">
-          <span class="wb-row-t">${r.protected ? '<span class="dot ok" title="受保护"></span> ' : ''}${esc(r.title)}</span>
-          <span class="wb-row-m">${esc(r.category || '收件箱')}${r.topic ? ' / ' + esc(r.topic) : ''} · ${esc(fmtTime(r.updated))}</span>
-          ${r.tags && r.tags.length ? `<span class="wb-row-tags">${r.tags.slice(0, 4).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span>` : ''}
-        </button>`).join('') : '<div class="empty" style="height:auto;padding:24px">这个库还没有条目，点右上角快速导入或新建</div>'}</div>
-      </section>
-      <div class="wb-col">
-        <section class="wb-card">
-          <div class="wb-card-h">热门标签 <span class="muted">点击按标签筛选条目</span></div>
-          <div class="wb-tags">${(wb.tags_top || []).length ? wb.tags_top.map(t => `<button type="button" class="tag-chip" data-wb-tag="${esc(t.tag)}">${esc(t.tag)}<i>${esc(t.count)}</i></button>`).join('') : '<span class="muted" style="margin:0">暂无标签</span>'}</div>
-        </section>
-        <section class="wb-card">
-          <div class="wb-card-h">关键词关系谱 <span class="muted">标签 + 标题关键词共现 · 本地计算</span></div>
-          <div class="graph-wrap" id="graphWrap"></div>
-        </section>
+      <div class="hm-card hm-recent">
+        <div class="hm-card-head"><span class="hm-h">最近更新</span><span class="pill" title="按更新时间倒序">排序 ▾</span></div>
+        ${rows}
       </div>
     </div>
+    <aside class="hm-side">
+      <div class="hm-side-head"><span class="hm-k">知识库概况</span><span class="hm-more">···</span></div>
+      <div class="hm-black">
+        <div><div class="hm-big">${cov}%</div><div class="hm-bsub">已生成总结</div><small>${withSum} / ${total} 篇</small></div>
+        <svg class="hm-ring" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="v5gold" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7A4A22"></stop><stop offset=".55" stop-color="#B98A45"></stop><stop offset="1" stop-color="#DDB358"></stop></linearGradient></defs><circle class="trk" cx="60" cy="60" r="${R}"></circle><circle class="arc" cx="60" cy="60" r="${R}" stroke-dasharray="${dash} ${C.toFixed(1)}" transform="rotate(-90 60 60)"></circle></svg>
+      </div>
+      <div class="hm-card hm-ai">
+        <div class="hm-card-head"><span class="hm-h">智能分析</span><span class="hm-more">···</span></div>
+        ${aiCard}
+      </div>
+      <div class="hm-card hm-types">
+        <div class="hm-card-head"><span class="hm-h">条目类型分布</span><span class="hm-more">···</span></div>
+        ${typeRows}
+      </div>
+    </aside>
   </div>`;
-  box.querySelectorAll('[data-wb-act]').forEach(b => b.onclick = () => { const fn = acts[b.dataset.wbAct]; if (fn) fn(); });
+  if ($('#hmImport')) $('#hmImport').onclick = openImportModal;
+  box.querySelectorAll('[data-go]').forEach(b => b.onclick = async () => {
+    const go = b.dataset.go;
+    try {
+      if (go === 'all') { state.onlyWl = false; switchView('library'); await loadItems(); }
+      else if (go === 'review') { switchView('library'); await loadItems(); if (state.allItems && state.allItems.length) await openItem(state.allItems[0].id); }
+      else if (go === 'wl') { switchView('library'); await loadItems(); state.onlyWl = true; applyItemFilter(); renderListFilters(); renderList(); updateShell(); }
+      else if (go === 'log') await openLogsModal();
+    } catch (e) { toast(e.message); }
+  });
   box.querySelectorAll('[data-wb-item]').forEach(b => b.onclick = async () => { switchView('library'); await openItem(b.dataset.wbItem); });
-  box.querySelectorAll('[data-wb-tag]').forEach(b => b.onclick = async () => { switchView('library'); await filterByTag(b.dataset.wbTag); });
+  const aiGo = () => openAiModal().catch(e => toast(e.message));
+  if ($('#hmAiGo')) $('#hmAiGo').onclick = () => { const q = ($('#homeAiInput') || {}).value; if (q) state.homeAiQ = q; aiGo(); };
+  if ($('#hmAiNote')) $('#hmAiNote').onclick = openSettingsModal;
+  box.querySelectorAll('.hm-sug').forEach(b => b.onclick = () => { const inp = $('#homeAiInput'); if (inp) inp.value = b.dataset.aiQ || ''; state.homeAiQ = b.dataset.aiQ || ''; aiGo(); });
+  const aiInp = $('#homeAiInput');
+  if (aiInp) aiInp.onkeydown = e => { if (e.key === 'Enter') { state.homeAiQ = aiInp.value; aiGo(); } };
+}
+/* 关键词图谱（独立视图，原型 .graph-mode） */
+async function loadGraphView() {
+  const wrap = $('#graphWrap'); if (!wrap) return;
+  let gp = state.graph;
+  if (!gp) {
+    try { gp = await api('/graph?library_id=' + encodeURIComponent(state.curLib || '') + '&limit=30'); state.graph = gp; }
+    catch (e) { wrap.innerHTML = `<div class="empty"><h3>关系谱读取失败</h3><p>${esc(e.message)}</p></div>`; return; }
+  }
   renderGraph(gp);
-  renderSideStore();
 }
 function renderGraph(gp) {
   const wrap = $('#graphWrap'); if (!wrap) return;
-  if (!gp || !gp.nodes || !gp.nodes.length) { wrap.innerHTML = '<div class="muted" style="margin:8px 0">当前库暂无可绘制的标签或关键词</div>'; return; }
-  const W = 520, H = 300, cx = W / 2, cy = H / 2, rx = 198, ry = 110;
-  const nodes = gp.nodes.slice(0, 30);
-  const pos = {};
-  const n = nodes.length;
+  const nodes = (gp && gp.nodes) ? gp.nodes.slice(0, 30) : [];
+  const sub = (gp && gp.stats) ? `${gp.stats.nodes} 个节点 · ${gp.stats.edges} 条连线 · 本地计算` : '标签 + 标题关键词共现 · 本地计算';
+  if (!nodes.length) {
+    wrap.innerHTML = `<div class="graph-inner"><div class="graph-head"><div><div class="graph-title">关键词图谱</div><div class="graph-sub">${esc(sub)}</div></div></div><div class="graph-canvas"><div class="empty"><div class="em-ic"><svg class="ic"><use href="#i-graph"></use></svg></div><h3>暂无可绘制的标签或关键词</h3><p>给条目加上标签后，这里会显示关键词之间的关系谱</p></div></div></div>`;
+    return;
+  }
+  const W = 760, H = 480, cx = W / 2, cy = H / 2, rx = 290, ry = 170;
+  const pos = {}; const n = nodes.length;
   nodes.forEach((nd, i) => { const ang = (-Math.PI / 2) + (2 * Math.PI * i) / n; pos[nd.id] = { x: cx + rx * Math.cos(ang), y: cy + ry * Math.sin(ang) }; });
   const maxW = Math.max(1, ...((gp.edges || []).map(e => e.weight)));
   const edgesSvg = (gp.edges || []).filter(e => pos[e.source] && pos[e.target]).map(e => {
     const a = pos[e.source], b = pos[e.target];
     const sw = (0.6 + 1.8 * (e.weight / maxW)).toFixed(2);
     const op = e.kind === 'tag_tag' ? 0.55 : e.kind === 'tag_keyword' ? 0.35 : 0.22;
-    return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="currentColor" stroke-width="${sw}" stroke-opacity="${op}"/>`;
+    return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="currentColor" stroke-width="${sw}" stroke-opacity="${op}"></line>`;
   }).join('');
   const nodeSvg = nodes.map(nd => {
     const p = pos[nd.id]; const isTag = nd.type === 'tag';
-    const r = Math.min(11, 4 + Math.sqrt(nd.count || 1) * 2.2);
-    return `<g class="gnode ${isTag ? 'gtag' : 'gkw'}" data-gtag="${isTag ? esc(nd.label) : ''}">
-      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}"></circle>
-      <text x="${p.x.toFixed(1)}" y="${(p.y + r + 11).toFixed(1)}" text-anchor="middle">${esc(String(nd.label).slice(0, 9))}</text>
-    </g>`;
+    const r = Math.min(13, 5 + Math.sqrt(nd.count || 1) * 2.4);
+    return `<g class="gnode ${isTag ? 'gtag' : 'gkw'}" data-gtag="${isTag ? esc(nd.label) : ''}"><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}"></circle><text x="${p.x.toFixed(1)}" y="${(p.y + r + 12).toFixed(1)}" text-anchor="middle">${esc(String(nd.label).slice(0, 10))}</text></g>`;
   }).join('');
-  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="graph-svg" role="img" aria-label="关键词关系谱">${edgesSvg}${nodeSvg}</svg>
-    <div class="graph-legend"><span><i class="lg tag"></i>标签</span><span><i class="lg kw"></i>标题关键词</span><span class="muted" style="margin:0">${esc(gp.stats ? gp.stats.nodes + ' 节点 · ' + gp.stats.edges + ' 连线' : '')} · 点击标签可筛选条目</span></div>`;
-  wrap.querySelectorAll('.gnode').forEach(g => {
-    if (g.dataset.gtag) g.onclick = async () => { switchView('library'); await filterByTag(g.dataset.gtag); };
-  });
+  wrap.innerHTML = `<div class="graph-inner"><div class="graph-head"><div><div class="graph-title">关键词图谱</div><div class="graph-sub">${esc(sub)} · 点击标签可筛选条目</div></div></div><div class="graph-canvas"><svg viewBox="0 0 ${W} ${H}" class="graph-svg" role="img" aria-label="关键词关系谱">${edgesSvg}${nodeSvg}</svg></div><div class="graph-legend"><span><i class="lg"></i>标签</span><span><i class="lg kw"></i>标题关键词</span></div></div>`;
+  wrap.querySelectorAll('.gnode').forEach(g => { if (g.dataset.gtag) g.onclick = async () => { switchView('library'); try { await loadItems(); await filterByTag(g.dataset.gtag); } catch (e) { toast(e.message); } }; });
+}
+
+/* ---------- 多选：浏览器式页面标签栏（原型 .v5-tabbar / .v5-ptab / .v5-tab-ai） ---------- */
+function toggleCheck(id) {
+  if (!state.checked) state.checked = [];
+  const i = state.checked.indexOf(id);
+  if (i >= 0) state.checked.splice(i, 1); else state.checked.push(id);
+  renderList(); renderTabBar(); renderBatchBar();
+}
+function renderTabBar() {
+  const bar = $('#v5TabBar'); if (!bar) return;
+  const ids = state.checked || [];
+  const dp = $('#detailPane');
+  if (!ids.length) { bar.hidden = true; bar.innerHTML = ''; if (dp) dp.classList.remove('has-v5tabbar'); return; }
+  const items = ids.map(id => (state.allItems || []).find(x => x.id === id)).filter(Boolean);
+  bar.hidden = false;
+  bar.innerHTML = `<div class="v5-tablist">${items.map(it => { const T = typeOf(it.type); return `<button class="v5-ptab${it.id === state.selected ? ' on' : ''}" type="button" data-tab-id="${esc(it.id)}" role="tab"><span class="v5-ptab-ic"><svg class="ic"><use href="#${T.icon}"></use></svg></span><span class="v5-ptab-tx">${esc(it.title)}</span><span class="v5-ptab-x" data-tab-x="${esc(it.id)}" title="取消选择"><svg class="ic"><use href="#i-close"></use></svg></span></button>`; }).join('')}</div>${items.length >= 2 ? '<button class="v5-tab-ai" type="button" id="tabAiBtn"><svg class="ic"><use href="#i-sparkle"></use></svg>智能分析</button>' : ''}`;
+  if (dp) dp.classList.add('has-v5tabbar');
+  renderBatchBar();
+}
+function renderBatchBar() {
+  const bar = $('#batchBar'); if (!bar) return;
+  const n = (state.checked || []).length;
+  if (!n) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<span class="bb-tx">已选 ${n} 篇 · 多选后可点右侧「智能分析」汇总，或在详情页加入白名单</span><button class="btn btn-ghost sm" type="button" data-batch="clear">清空选择</button>${n >= 2 ? '<button class="btn btn-primary sm" type="button" data-batch="ai">智能分析</button>' : ''}`;
+}
+/* 数据格式说明（原型「数据格式」导航项对应的本地格式说明） */
+function openSpecModal() {
+  modal(`<h2>数据格式 <span class="muted" style="margin-left:0">schema 3.0 · 名字即说明、ID 是主键、备份有校验</span></h2>
+    <div class="code-panel"><div class="cp-head"><span>data/ · 本地数据根（便携模式）</span></div><pre class="json-pre">data/
+├─ 知识库/
+│  └─ &lt;库名&gt;/
+│     ├─ 00_收件箱/            ← 未分类新资料
+│     ├─ 01_设计规范/ … 05_阅读剪藏/   ← 两位序号_类别
+│     │  └─ &lt;主题&gt;/&lt;日期&gt;_&lt;标题短名&gt;__&lt;条目ID&gt;/
+│     │     ├─ 正文.md          ← 唯一真源：YAML 头 + Markdown
+│     │     ├─ 清单.json        ← 版本、哈希、白名单、合规结论
+│     │     ├─ 版本/ v0001.md …
+│     │     ├─ 附件/ · 扩展/ · 操作日志.jsonl
+│     └─ 99_回收站/
+├─ 索引/   元数据 / 全文分片（可重建）
+├─ 日志/   软件 / 锚点 / 墓碑
+├─ 暂存/   导入与重构草稿
+└─ 临时/   与 知识库/ 同盘，rename 才原子</pre></div>
+    <p class="code-note">条目 ID 永不改变；改标题只换文件夹名、改分类只整夹移动。备份写入 <code>data/备份/&lt;日期&gt;_vNNNN/</code>，逐文件 SHA-256 回读校验通过才写 <code>已校验.ok</code>。</p>
+    <div class="foot"><button class="btn" type="button" data-close>关闭</button><button class="btn primary" type="button" data-close>知道了</button></div>`, 'lg');
 }
 
 /* ---------- 日志 ---------- */
@@ -1738,26 +2141,89 @@ document.addEventListener('keydown', e => {
 
 /* ---------- 事件绑定与启动 ---------- */
 function bind() {
+  /* 顶栏：知识库切换 */
   $('#libSelect').onchange = async e => {
-    try { await api('/libraries/current', { method: 'POST', body: JSON.stringify({ library_id: e.target.value }) }); state.selected = null; state.item = null; await loadLibs(); await loadItems(); if (state.view === 'workbench') loadWorkbench(); else renderDetail(); }
-    catch (err) { toast(err.message); }
+    try {
+      await api('/libraries/current', { method: 'POST', body: JSON.stringify({ library_id: e.target.value }) });
+      state.selected = null; state.item = null; state.checked = []; state.summary = null; state.similar = null; state.itemEvents = null;
+      renderList(); renderTabBar();
+      await loadLibs();
+      await loadItems();
+      if (state.view === 'home') await loadWorkbench();
+      else if (state.view === 'graph') await loadGraphView();
+      else renderDetail();
+    } catch (err) { toast(err.message); }
   };
-  $('#tagBar').onclick = e => { const b = e.target.closest('.tag-chip'); if (b) filterByTag(b.dataset.tag || '').catch(err => toast(err.message)); };
-  $('#btnHome').onclick = () => switchView('workbench');
-  $('#btnAll').onclick = async () => { switchView('library'); try { await loadItems(); } catch (err) { toast(err.message); } };
-  $('#btnGraph').onclick = () => { switchView('workbench'); setTimeout(() => { const g = $('#graphWrap'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 320); };
+  /* 顶栏：胶囊搜索 */
+  const qInput = $('#qInput'), gclear = $('#gclear');
   $('#searchForm').onsubmit = async e => {
     e.preventDefault();
-    const q = $('#qInput').value.trim();
+    const q = (qInput.value || '').trim();
     try { if (!q) await loadItems(); else await doSearch(q); } catch (err) { toast(err.message); }
   };
-  $('#list').onclick = e => { const b = e.target.closest('.item-card'); if (b) openItem(b.dataset.id); };
-  $('#btnNew').onclick = openNewModal;
-  $('#btnImport').onclick = openImportModal;
+  if (qInput) qInput.oninput = () => { if (gclear) gclear.hidden = !qInput.value; };
+  if (gclear) gclear.onclick = async () => { if (qInput) qInput.value = ''; gclear.hidden = true; try { await loadItems(); if (qInput) qInput.focus(); } catch (e) { toast(e.message); } };
   $('#btnAi').onclick = () => openAiModal().catch(e => toast(e.message));
-  $('#btnNote').onclick = () => openNoteModal();
-  $('#btnSettings').onclick = openSettingsModal;
-  $('#btnLogs').onclick = () => openLogsModal().catch(e => toast(e.message));
+  /* 侧栏导航（原型 v5：导入 + 导航项 + 设置 + 分类入口 + 底部存储卡） */
+  $('#btnImport').onclick = openImportModal;
+  $('#sideNav').addEventListener('click', async e => {
+    const cat = e.target.closest('.v5n-cat[data-cat]');
+    if (cat) {
+      const c = cat.dataset.cat || '';
+      state.cat = (state.cat === c && !!c) ? '' : c; state.tag = ''; state.q = '';
+      applyItemFilter(); renderListFilters(); renderList(); renderSideCats(); updateShell();
+      return;
+    }
+    const nav = e.target.closest('.v5n-item[data-view]');
+    if (nav) {
+      const v0 = nav.dataset.view;
+      const v = v0 === 'all' ? 'library' : v0;
+      try {
+        if (v === 'library') { switchView('library'); await loadItems(); }
+        else if (v === 'inbox') { switchView('inbox'); await loadItems(); }
+        else if (v === 'ai') await openAiModal();
+        else if (v === 'log') await openLogsModal();
+        else if (v === 'spec') openSpecModal();
+        else switchView(v);
+      } catch (err) { toast(err.message); }
+      return;
+    }
+    if (e.target.closest('[data-action="settings"]')) openSettingsModal();
+  });
+  $('#btnSettingsTop').onclick = openSettingsModal;
+  /* 列表栏：新建 / 文本入库 / 排序 */
+  if ($('#btnNew')) $('#btnNew').onclick = openNewModal;
+  if ($('#btnNote2')) $('#btnNote2').onclick = () => openNoteModal();
+  if ($('#btnNote')) $('#btnNote').onclick = () => openNoteModal();
+  $('#sortSel').onchange = e => { state.sort = e.target.value || 'updated'; applyItemFilter(); renderList(); };
+  /* 筛选行（仅看白名单 / 保密级别 / 标签 chips） */
+  $('#listFilters').addEventListener('click', e => {
+    const b = e.target.closest('[data-action]'); if (!b) return;
+    const act = b.dataset.action;
+    if (act === 'onlywl') { state.onlyWl = !state.onlyWl; applyItemFilter(); renderListFilters(); renderList(); renderSideCats(); updateShell(); }
+    else if (act === 'tag') { const t = b.dataset.tag || ''; filterByTag(state.tag && state.tag.toLowerCase() === t.toLowerCase() ? '' : t).catch(err => toast(err.message)); }
+    else if (act === 'clearFilter') { state.tag = ''; state.cat = ''; state.secFilter = ''; state.onlyWl = false; applyItemFilter(); renderListFilters(); renderList(); renderSideCats(); updateShell(); }
+  });
+  /* 列表（勾选 / 打开） */
+  $('#list').addEventListener('click', e => {
+    const sel = e.target.closest('[data-action="sel"]');
+    if (sel) { toggleCheck(sel.dataset.id); return; }
+    const op = e.target.closest('[data-action="open"]');
+    if (op) openItem(op.dataset.id);
+  });
+  /* 多选：浏览器式页签栏 + 批量条 */
+  $('#v5TabBar').addEventListener('click', e => {
+    const x = e.target.closest('[data-tab-x]');
+    if (x) { toggleCheck(x.dataset.tabX); return; }
+    if (e.target.closest('#tabAiBtn')) { openAiModal().catch(err => toast(err.message)); return; }
+    const t = e.target.closest('.v5-ptab[data-tab-id]');
+    if (t) openItem(t.dataset.tabId);
+  });
+  $('#batchBar').addEventListener('click', e => {
+    const b = e.target.closest('[data-batch]'); if (!b) return;
+    if (b.dataset.batch === 'clear') { state.checked = []; renderList(); renderTabBar(); }
+    else if (b.dataset.batch === 'ai') openAiModal().catch(err => toast(err.message));
+  });
 }
 (async function boot() {
   applyZoom(); bind();
@@ -1766,15 +2232,15 @@ function bind() {
     const qs = new URLSearchParams(location.search || '');
     const wantLib = qs.get('lib');
     if (wantLib && wantLib !== state.curLib) {
-      try {
-        await api('/libraries/current', { method: 'POST', body: JSON.stringify({ library_id: wantLib }) });
-        await loadLibs();
-      } catch (e) { toast('打开指定知识库失败：' + e.message); }
+      try { await api('/libraries/current', { method: 'POST', body: JSON.stringify({ library_id: wantLib }) }); await loadLibs(); }
+      catch (e) { toast('打开指定知识库失败：' + e.message); }
     }
+    state.view = 'home'; setWorkspaceMode();
     await loadItems();
-    switchView('workbench');
+    await loadWorkbench();
+    updateShell();
     const wantItem = qs.get('item');
-    if (wantItem) { switchView('library'); await openItem(wantItem); }
+    if (wantItem) { switchView('library'); await loadItems(); await openItem(wantItem); }
     if (qs.get('settings')) openSettingsModal();
   } catch (e) { toast(e.message); }
 })();
