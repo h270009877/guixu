@@ -220,3 +220,26 @@ body {
 .cmp-row.fail .lv { color: var(--brick); font-weight: 600; }
 .cmp-row.warn .lv { color: var(--ochre); font-weight: 600; }
 .cmp-row .msg { flex-basis: 100%; color: var(--ink-2); padding-left: 2px; word-break: break-word; }
+
+/* ---------- v0.4：多类型采集 / 批量 / 元素 ---------- */
+.modal textarea.imp-urls { min-height: 64px; height: 84px; resize: vertical; font-family: Consolas, monospace; font-size: 12px; line-height: 1.6; }
+.modal .imp-opts { display: flex; flex-wrap: wrap; gap: 14px; margin: 8px 0 4px; font-size: 12px; color: var(--ink-2); }
+.modal .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.modal .chk input { accent-color: var(--ink); }
+.modal .imp-result { margin-top: 8px; max-height: 26vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); padding: 6px 8px; }
+.modal .imp-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--line-2); }
+.modal .imp-row:last-child { border-bottom: 0; }
+.modal .imp-tag { flex: 0 0 auto; font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+.modal .imp-tag.ok { color: var(--ochre); background: var(--ochre-bg); border-color: #E7DCC4; }
+.modal .imp-tag.warn { color: var(--muted); }
+.modal .imp-tag.bad { color: var(--brick); background: var(--brick-bg); border-color: #E9D2CD; }
+.modal .imp-url { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.modal .imp-detail { flex: 1 1 40%; min-width: 0; color: var(--muted); word-break: break-word; }
+.el-tag { font-size: 11px; color: var(--ochre); margin: 2px 0 0 0; }
+.el-tag .muted { font-size: 11px; margin-left: 2px; }
+.el-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.el-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; padding: 5px 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--soft); }
+.el-ord { flex: 0 0 22px; height: 20px; line-height: 20px; text-align: center; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-size: 11px; color: var(--ink-2); }
+.el-title { font-weight: 600; color: var(--ink); }
+.el-row code { font-family: Consolas, monospace; font-size: 11px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--ink-2); }
+.el-path { margin-left: auto; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }

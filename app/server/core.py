@@ -204,6 +204,34 @@ def clean_title(title, n=24):
     return (t[:n] or "未命名").strip()
 
 
+# ---------------- 元素（混合内容按章节拆分后的子条目，v0.4 起） ----------------
+
+EL_TYPE_CN = {"text": "文字", "code": "代码", "image": "图片", "table": "表格",
+              "link": "链接", "file": "文件", "video": "视频", "audio": "音频"}
+_EL_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+
+def new_el_id():
+    """元素 ID：el_ + 8 位 Crockford Base32 随机码（避免多端/重试撞号，全局唯一）。"""
+    return "el_" + "".join(secrets.choice(_EL_ALPHABET) for _ in range(8))
+
+
+def dump_element_md(el):
+    """元素 内容.md：YAML 元信息 + 可读正文（对齐《外部采集与混合内容拆分设计方案》§9.4 的 M3 子集）。"""
+    lines = ["---", 'schema_version: "3.1"', f"el_id: {el['el_id']}", f"parent_id: {el['parent_id']}",
+             f"type: {el['type']}", f"order: {el['order']}", f"title: {_yaml_scalar(el.get('title') or '')}"]
+    if el.get("language"):
+        lines.append(f"language: {_yaml_scalar(el['language'])}")
+    if el.get("tags"):
+        lines.append(f"tags: {_yaml_scalar(el['tags'])}")
+    if el.get("created_at"):
+        lines.append(f"created_at: {_yaml_scalar(el['created_at'])}")
+    if el.get("updated_at"):
+        lines.append(f"updated_at: {_yaml_scalar(el['updated_at'])}")
+    lines.append("---")
+    return "\n".join(lines) + "\n\n" + (el.get("body") or "").rstrip("\n") + "\n"
+
+
 # ---------------- Core ----------------
 
 class Core:
@@ -220,6 +248,8 @@ class Core:
         self.db = sqlite3.connect(self.db_path, check_same_thread=False)
         self.db.execute("CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, library_id TEXT, title TEXT, body TEXT, tags TEXT, category TEXT, topic TEXT, version INTEGER, path TEXT, updated TEXT)")
         self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(id UNINDEXED, title, body, tags, tokenize='trigram')")
+        self.db.execute("CREATE TABLE IF NOT EXISTS elements(el_id TEXT PRIMARY KEY, parent_id TEXT, library_id TEXT, order_no INTEGER, type TEXT, title TEXT, body TEXT, path TEXT, updated TEXT)")
+        self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS elements_fts USING fts5(el_id UNINDEXED, parent_id UNINDEXED, title, body, tokenize='trigram')")
         self.db.commit()
         self._chain_cache = {}
 
@@ -607,11 +637,42 @@ class Core:
     def _index_drop(self, item_id):
         self.db.execute("DELETE FROM docs WHERE id=?", (item_id,))
         self.db.execute("DELETE FROM docs_fts WHERE id=?", (item_id,))
+        self._drop_elements(item_id)
+        self.db.commit()
+
+    # ---- 元素索引（与条目索引同构，独立检索） ----
+    def _drop_elements(self, parent_id):
+        ids = [r[0] for r in self.db.execute("SELECT el_id FROM elements WHERE parent_id=?", (parent_id,)).fetchall()]
+        for eid in ids:
+            self.db.execute("DELETE FROM elements_fts WHERE el_id=?", (eid,))
+        self.db.execute("DELETE FROM elements WHERE parent_id=?", (parent_id,))
+
+    def _index_elements(self, lib_id, parent_id, folder, el_meta):
+        """重建某父条目的元素索引：读 元素/…/内容.md 正文写入 elements + elements_fts。"""
+        self._drop_elements(parent_id)
+        for el in el_meta or []:
+            rel = str(el.get("path") or "")
+            p = os.path.join(folder, *rel.split("/")) if rel else ""
+            body_e = ""
+            try:
+                if p and os.path.isfile(p):
+                    with open(p, "r", encoding="utf-8") as f:
+                        _, body_e = parse_md(f.read())
+            except Exception:
+                body_e = ""
+            self.db.execute(
+                "INSERT OR REPLACE INTO elements(el_id,parent_id,library_id,order_no,type,title,body,path,updated) VALUES(?,?,?,?,?,?,?,?,?)",
+                (el.get("el_id"), parent_id, lib_id, int(el.get("order") or 0), el.get("type") or "text",
+                 el.get("title") or "", body_e, os.path.relpath(p, self.root).replace("\\", "/") if p else "", ""))
+            self.db.execute("INSERT INTO elements_fts(el_id,parent_id,title,body) VALUES(?,?,?,?)",
+                            (el.get("el_id"), parent_id, el.get("title") or "", body_e))
         self.db.commit()
 
     def reindex(self):
         self.db.execute("DELETE FROM docs")
         self.db.execute("DELETE FROM docs_fts")
+        self.db.execute("DELETE FROM elements")
+        self.db.execute("DELETE FROM elements_fts")
         self.db.commit()
         reg = self._registry()
         for e in reg.get("libraries", []):
@@ -625,6 +686,9 @@ class Core:
                         with open(p, "r", encoding="utf-8") as f:
                             fm, body = parse_md(f.read())
                         self._index_put(e["library_id"], fm, body, os.path.relpath(dp, self.root).replace("\\", "/"))
+                        mf = read_json(os.path.join(dp, "清单.json"), None)
+                        if isinstance(mf, dict) and mf.get("elements"):
+                            self._index_elements(e["library_id"], fm["id"], dp, mf.get("elements"))
                     except Exception:
                         pass
 
@@ -741,6 +805,9 @@ class Core:
         elif eff["mode"] != "standard":
             exp_blocked = "library_sensitive"
         return {"id": fm["id"], "title": fm["title"], "type": fm.get("type") or "note",
+                "kind": manifest.get("kind") or "single",
+                "elements": manifest.get("elements") or [],
+                "composition": manifest.get("composition") or None,
                 "source": src if isinstance(src, dict) else None,
                 "security_level": lvl, "security_label": SEC_LEVEL_LABEL[lvl],
                 "protected": bool(wl["protected"]),
@@ -783,6 +850,24 @@ class Core:
             out.append({k: it[k] for k in ("id", "title", "type", "source", "category", "topic", "tags", "version", "updated",
                                            "whitelist", "library_id", "security_level", "security_label", "protected")})
         return out
+
+    def find_by_url(self, url):
+        """按 source.url 精确查找已入库条目（同 URL 去重提示用）；最近的在前。"""
+        if not url:
+            return []
+        hits = []
+        for iid, title, lib_id, relpath, upd in self.db.execute(
+                "SELECT id, title, library_id, path, updated FROM docs ORDER BY updated DESC").fetchall():
+            folder = os.path.join(self.root, *relpath.split("/"))
+            mf = read_json(os.path.join(folder, "清单.json"), None)
+            if not isinstance(mf, dict):
+                continue
+            src = mf.get("source") or {}
+            if isinstance(src, dict) and str(src.get("url") or "") == url:
+                hits.append({"id": iid, "title": title, "library_id": lib_id,
+                             "updated": upd or mf.get("updated"), "captured_at": src.get("captured_at"),
+                             "folder": relpath})
+        return hits
 
     @staticmethod
     def _norm_source(source):
@@ -879,13 +964,15 @@ class Core:
         write_json_atomic(os.path.join(target, "清单.json"), manifest)
         self._index_drop(item_id)
         self._index_put(target_lib_id, fm, body, os.path.relpath(target, self.root).replace("\\", "/"))
+        if manifest.get("elements"):
+            self._index_elements(target_lib_id, item_id, target, manifest.get("elements"))
         self.log("item_move", f"条目「{fm.get('title', item_id)}」移入知识库「{new_e['name']}」",
                  {"item_id": item_id, "from": old_lib_id, "to": target_lib_id, "reason": str(reason or "")[:100]})
         return target
 
     def create_item(self, lib_id, title, body, category="", topic="", tags=None,
                     type=None, source=None, extras=None, event_action=None, event_detail=None,
-                    security_level=None, confirm_sensitive=False, compliance_report=None):
+                    security_level=None, confirm_sensitive=False, compliance_report=None, elements=None):
         title = ("" if title is None else str(title)).strip()
         category = ("" if category is None else str(category)).strip()
         topic = ("" if topic is None else str(topic)).strip()
@@ -948,12 +1035,48 @@ class Core:
                     f.write(data)
                     f.flush()
                     os.fsync(f.fileno())
+            el_meta = []
+            if elements:
+                if not isinstance(elements, list):
+                    raise ApiError("bad_elements", "elements 必须是数组", 400)
+                if len(elements) > 100:
+                    raise ApiError("bad_elements", "元素数量过多（上限 100）", 400)
+                for i, e in enumerate(elements, 1):
+                    if not isinstance(e, dict):
+                        raise ApiError("bad_elements", "elements 的每一项必须是对象", 400)
+                    type_e = str(e.get("type") or "text").strip()
+                    if type_e not in EL_TYPE_CN:
+                        type_e = "text"
+                    title_e = str(e.get("title") or "").strip() or f"元素 {i}"
+                    el_id = new_el_id()
+                    el = {"el_id": el_id, "parent_id": fm["id"], "order": i, "type": type_e, "title": title_e[:80],
+                          "body": str(e.get("body") or ""), "language": e.get("language") or None,
+                          "tags": tags[:6], "created_at": ts, "updated_at": ts}
+                    content = dump_element_md(el)
+                    folder_name = f"{i:02d}_{EL_TYPE_CN[type_e]}_{clean_title(title_e, 16)}__{el_id}"
+                    p_tmp = os.path.join(tmp, "元素", folder_name)
+                    os.makedirs(os.path.join(p_tmp, "版本"), exist_ok=True)
+                    write_text_atomic(os.path.join(p_tmp, "内容.md"), content)
+                    write_text_atomic(os.path.join(p_tmp, "版本", "v0001.md"), content)
+                    self._append_chained(os.path.join(p_tmp, "操作日志.jsonl"),
+                                         {"action": "el_create", "detail": {"el_id": el_id, "parent_id": fm["id"],
+                                                                             "type": type_e, "title": el["title"]}})
+                    el_meta.append({"order": i, "el_id": el_id, "type": type_e, "title": el["title"],
+                                    "path": f"元素/{folder_name}/内容.md",
+                                    "checksum": "sha256:" + hashlib.sha256(content.encode("utf-8")).hexdigest()})
             manifest = {"schema_version": SCHEMA_ITEM, "id": fm["id"], "title": title, "version": 1, "content_hash": h,
                         "created": ts, "updated": ts, "category": fm["category"], "topic": fm["topic"], "tags": tags,
                         "type": fm.get("type") or "note", "security_level": level, "source": source_n,
                         "whitelist": ({"mark_id": wl_block["mark_id"], "scopes": wl_block["scopes"],
                                        "bound_content_hash": h, "marked_at": ts} if wl_block else None),
                         "log_head": None}
+            if el_meta:
+                classes = sorted({e["type"] for e in el_meta})
+                manifest["kind"] = "composite"
+                manifest["elements"] = el_meta
+                manifest["composition"] = {"mixed": len(el_meta) > 1, "classes": classes,
+                                           "counts": {c: sum(1 for e in el_meta if e["type"] == c) for c in classes},
+                                           "split_by": "h2"}
             if compliance_report is not None:
                 rpt = dict(compliance_report)
                 manifest["compliance"] = {"ruleset": rpt.get("ruleset"), "decision": rpt.get("decision"),
@@ -963,6 +1086,10 @@ class Core:
             if event_action:
                 ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"),
                                           {"action": str(event_action), "detail": event_detail or {}})
+            if el_meta:
+                ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"),
+                                          {"action": "el_add", "detail": {"count": len(el_meta),
+                                                                          "el_ids": [e["el_id"] for e in el_meta]}})
             if wl_block:
                 ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"),
                                           {"action": "whitelist_set", "detail": {"mark_id": wl_block["mark_id"], "scopes": [PROTECT_SCOPE],
@@ -976,6 +1103,11 @@ class Core:
                 shutil.rmtree(tmp, ignore_errors=True)   # 失败不留半成品
             raise
         self._index_put(lib_id, fm, body, os.path.relpath(final, self.root).replace("\\", "/"))
+        if el_meta:
+            self._index_elements(lib_id, fm["id"], final, el_meta)
+            self.log("split_apply", f"混合内容按章节拆分为 {len(el_meta)} 个元素：「{title}」",
+                     {"item_id": fm["id"], "library_id": lib_id, "elements": len(el_meta),
+                      "classes": sorted({e["type"] for e in el_meta})})
         self.log("item_create", f"新建条目「{title}」", {"item_id": fm["id"], "library_id": lib_id,
                                                          "security_level": level, "protected": bool(wl_block)})
         if wl_block:
@@ -1030,6 +1162,8 @@ class Core:
             shutil.move(old_folder, target)
             folder = target
         self._index_put(lib_id, fm, body, os.path.relpath(folder, self.root).replace("\\", "/"))
+        if manifest.get("elements"):
+            self._index_elements(lib_id, item_id, folder, manifest.get("elements"))
         self.log("item_edit", f"编辑条目「{fm['title']}」到 v{fm['version']}", {"item_id": item_id, "version": fm["version"]})
         return self.get_item(item_id)
 
@@ -1229,8 +1363,36 @@ class Core:
                 (q, lib_id or "", like, like, like, limit))
             rows = [{"id": r[0], "title": r[1], "category": r[2], "topic": r[3], "version": r[4],
                      "updated": r[5], "snippet": (r[6] or "").replace("\n", " ")} for r in cur.fetchall()]
+        # 元素命中（混合内容拆分后的子条目）：独立检索，结果带 el_id 与父条目 id
+        el_rows = []
+        if len(q) >= 3:
+            fq = '"' + q.replace('"', '""') + '"'
+            try:
+                cur = self.db.execute(
+                    "SELECT e.el_id, e.parent_id, e.title, e.type, d.title, d.category, d.topic, d.version, d.updated, "
+                    "snippet(elements_fts, 3, '⟦', '⟧', '…', 14) FROM elements_fts "
+                    "JOIN elements e ON e.el_id = elements_fts.el_id JOIN docs d ON d.id = e.parent_id "
+                    "WHERE elements_fts MATCH ? AND e.library_id = ? LIMIT ?",
+                    (fq, lib_id or "", limit))
+                el_rows = [{"id": r[1], "el_id": r[0], "kind": "element", "title": r[2], "el_type": r[3],
+                            "parent_title": r[4], "category": r[5], "topic": r[6], "version": r[7],
+                            "updated": r[8], "snippet": r[9] or ""} for r in cur.fetchall()]
+            except sqlite3.Error:
+                el_rows = []
+        if not el_rows:
+            like_e = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            cur = self.db.execute(
+                "SELECT e.el_id, e.parent_id, e.title, e.type, d.title, d.category, d.topic, d.version, d.updated, "
+                "substr(e.body, max(1, instr(e.body, ?)-30), 140) FROM elements e JOIN docs d ON d.id = e.parent_id "
+                "WHERE e.library_id=? AND (e.title LIKE ? ESCAPE '\\' OR e.body LIKE ? ESCAPE '\\') LIMIT ?",
+                (q, lib_id or "", like_e, like_e, limit))
+            el_rows = [{"id": r[1], "el_id": r[0], "kind": "element", "title": r[2], "el_type": r[3],
+                        "parent_title": r[4], "category": r[5], "topic": r[6], "version": r[7],
+                        "updated": r[8], "snippet": (r[9] or "").replace("\n", " ")} for r in cur.fetchall()]
+        rows = (rows + el_rows)[:limit]
         if lib_id:
-            self.log("search", f"检索「{q}」命中 {len(rows)} 条", {"q": q, "hits": len(rows), "library_id": lib_id})
+            self.log("search", f"检索「{q}」命中 {len(rows)} 条（含元素 {len(el_rows)} 条）",
+                     {"q": q, "hits": len(rows), "element_hits": len(el_rows), "library_id": lib_id})
         return rows
 
     # ---- 出站判定（本地判定，不发任何请求；v0.3 口径：未受保护 且 通用库 且 总开关开启） ----
@@ -1297,4 +1459,5 @@ class Core:
         reg = self._registry()
         return {"libraries": len(reg.get("libraries", [])), "current_library_id": reg.get("current_library_id"),
                 "items": self.db.execute("SELECT COUNT(*) FROM docs").fetchone()[0],
+                "elements": self.db.execute("SELECT COUNT(*) FROM elements").fetchone()[0],
                 "log_chain": self._verify_chain_cached(self.log_path)}

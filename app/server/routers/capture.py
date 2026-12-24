@@ -1,24 +1,40 @@
 # -*- coding: utf-8 -*-
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, Depends, Response
 
 from config import RuntimeConfig
 from core import Core
 from deps import get_cfg, get_core
-from services.web_capture import capture_web
+from services.web_capture import capture_web, capture_web_batch
 
 router = APIRouter(prefix="/api/v1/capture", tags=["capture"])
 
 
-@router.post("/web", status_code=201)
-def capture_web_endpoint(payload: dict | None = Body(default=None),
+def _opts(b):
+    return {
+        "library_id": b.get("library_id") or None,
+        "category": b.get("category"),
+        "topic": b.get("topic"),
+        "tags": b.get("tags"),
+        "on_duplicate": b.get("on_duplicate") or "skip",
+        "localize_images": True if b.get("localize_images") is None else bool(b.get("localize_images")),
+        "split_sections": bool(b.get("split_sections")),
+    }
+
+
+@router.post("/web")
+def capture_web_endpoint(response: Response, payload: dict | None = Body(default=None),
                          core: Core = Depends(get_core), cfg: RuntimeConfig = Depends(get_cfg)):
-    """M1：真实抓取一个网页 → 抽取正文转 Markdown → 入库（含原始快照与抓取信息）。"""
+    """M3：真实抓取一个地址（HTML / PDF / Office / TXT）→ 抽取转 Markdown → 入库。
+    新建返回 201 created；同 URL 已入库且 on_duplicate=skip 返回 200 skipped（不联网）。"""
     b = payload or {}
-    return capture_web(
-        core, cfg,
-        url=b.get("url"),
-        library_id=b.get("library_id") or None,
-        category=b.get("category"),
-        topic=b.get("topic"),
-        tags=b.get("tags"),
-    )
+    r = capture_web(core, cfg, url=b.get("url"), **_opts(b))
+    response.status_code = 201 if r.get("status") == "created" else 200
+    return r
+
+
+@router.post("/web/batch")
+def capture_web_batch_endpoint(payload: dict | None = Body(default=None),
+                               core: Core = Depends(get_core), cfg: RuntimeConfig = Depends(get_cfg)):
+    """M3：批量抓取队列（顺序执行，单条失败不影响其余；返回逐条结果与汇总计数）。"""
+    b = payload or {}
+    return capture_web_batch(core, cfg, urls=b.get("urls"), **_opts(b))

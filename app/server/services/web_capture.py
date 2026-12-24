@@ -1,63 +1,100 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.2 · 网页抓取入库（M1 最小流程）。
+"""归墟 v0.4 · 外部采集（M3：多类型文档 / 图片本地化 / 同 URL 去重 / 批量队列 / 混合内容按章节拆分）。
 
-流程（对齐《外部采集与混合内容拆分设计方案》§7.2 / §7.4 的 M1 子集）：
+流程（对齐《外部采集与混合内容拆分设计方案》§7.2 / §7.4 / §8 / §9 的 M3 子集）：
   1. URL 归一化（补协议、去 utm_* 跟踪参数、去片段）
-  2. 出站策略检查：敏感库拒绝；出站网络请求总开关关闭拒绝（均写 egress_blocked，未访问目标）
-  3. robots.txt 检查（禁止则不抓）
-  4. 静态抓取：仅 http/https；SSRF 防护（每次跳转都校验解析地址为公网）；超时 15s；
-     最大 5MB；最多 5 次跳转；只接收 HTML；编码探测（响应头 → meta → utf-8 → gb18030）
-  5. 正文抽取：trafilatura 选主内容区、去导航/评论/广告 → Markdown
-  6. 入库：正文.md（frontmatter 带 type/source）+ 扩展/原始页面.html + 扩展/抓取信息.json
-     + 条目日志（create → capture）+ 软件日志（web_fetch_start → web_fetch_done → import_commit）
+  2. 同 URL 去重（本地查询 source.url，不联网）：默认跳过并返回已有条目信息；on_duplicate=new 才新建
+  3. 出站策略检查：敏感库拒绝；出站网络请求总开关关闭拒绝（均写 egress_blocked，未访问目标）
+  4. robots.txt 检查（禁止则不抓）
+  5. 静态抓取：仅 http/https；SSRF 防护（每次跳转都校验解析地址为公网）；超时 15s；最多 5 次跳转；
+     只接收 HTML / PDF / DOCX / XLSX / PPTX / TXT；编码探测（响应头 → meta → utf-8 → gb18030）
+  6. 内容抽取：
+     - HTML：trafilatura 选主内容区、去导航/评论/广告 → Markdown（可保留正文图片，下载到 附件/assets/）
+     - PDF：pypdf 逐页抽文字；DOCX/XLSX/PPTX：标准库 zipfile + XML 解析；TXT：编码探测后直读
+  7. 混合内容按 `## ` 章节拆为元素（可选）：清单 elements[] + 元素/ 子目录（各自 内容.md/版本/日志）+ 元素索引
+  8. 入库：正文.md + 扩展/原始页面.html（或 扩展/原始文件.<ext>）+ 扩展/抓取信息.json + 条目日志 + 软件日志
 
-明确不做（留给 M3 及以后）：JS 动态渲染、图片本地化、混合拆分、合规 16 项预览、结构规则库、批量 URL。
+明确不做（留给后续里程碑）：JS 动态渲染、OCR、视频/音频、合规 16 项预览（新建流已有）。
 """
 import hashlib
+import io
 import ipaddress
 import json
+import os
 import re
 import socket
 import threading
 import time
 import urllib.robotparser
+import zipfile
 from dataclasses import dataclass, field
 from html import unescape
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from xml.etree import ElementTree as ET
 
 import httpx
 
-from core import ApiError, now_iso, norm_tags
+from core import ApiError, now_iso
 
 try:
     import trafilatura
 except ImportError:                                    # 缺依赖时在抽取步骤给出可读报错
     trafilatura = None
 
+try:
+    import pypdf
+except ImportError:
+    pypdf = None
+
 UA_TOKEN = "Guixu"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-      "Chrome/126.0 Safari/537.36 Guixu/0.2")
-ACCEPT = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5"
+      "Chrome/126.0 Safari/537.36 Guixu/0.4")
+ACCEPT = "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.5"
 ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.6"
-ALLOWED_CONTENT_TYPES = ("text/html", "application/xhtml+xml")
+HTML_CONTENT_TYPES = ("text/html", "application/xhtml+xml")
+DOC_CONTENT_TYPES = {
+    "application/pdf": "pdf",
+    "text/plain": "txt",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+}
+ALLOWED_CONTENT_TYPES = HTML_CONTENT_TYPES + tuple(DOC_CONTENT_TYPES)   # 兼容旧引用
+_EXT_KIND = {".pdf": "pdf", ".docx": "docx", ".xlsx": "xlsx", ".pptx": "pptx",
+             ".txt": "txt", ".md": "txt", ".csv": "txt", ".log": "txt"}
+KIND_LABEL = {"html": "HTML 网页", "pdf": "PDF 文档", "docx": "Word 文档",
+              "xlsx": "Excel 表格", "pptx": "PowerPoint 演示", "txt": "纯文本"}
+KIND_EXT = {"html": "html", "pdf": "pdf", "docx": "docx", "xlsx": "xlsx", "pptx": "pptx", "txt": "txt"}
+IMAGE_MIME_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/gif": "gif",
+                  "image/webp": "webp", "image/bmp": "bmp", "image/avif": "avif"}
+IMG_EXT_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+                ".webp": "image/webp", ".bmp": "image/bmp", ".avif": "image/avif"}
 
 MAX_HTML_BYTES = 5 * 1024 * 1024
+MAX_DOC_BYTES = 20 * 1024 * 1024
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_ROBOTS_BYTES = 256 * 1024
 MAX_REDIRECTS = 5
 MAX_URL_LEN = 2048
 MAX_TITLE_LEN = 120
-MIN_CONTENT_CHARS = 80                    # 正文短于该值视为抽取失败（登录墙 / 纯脚本页 / 空页）
+MAX_IMAGES = 12                          # 单页最多本地化 12 张正文图片
+MIN_CONTENT_CHARS = 80                   # HTML 正文短于该值视为抽取失败（登录墙 / 纯脚本页 / 空页）
+MIN_DOC_CHARS = 20                       # 文档/纯文本抽取文字下限（去空白）
 TIMEOUT = httpx.Timeout(15.0, connect=5.0)
-MIN_HOST_GAP = 1.0                        # 同域名两次抓取间隔（礼貌抓取）
+ASSET_TIMEOUT = httpx.Timeout(10.0, connect=4.0)
+MIN_HOST_GAP = 1.0                       # 同域名两次抓取间隔（礼貌抓取）
 ROBOTS_TTL = 3600.0
 
 DEFAULT_CATEGORY = "阅读剪藏"
 DEFAULT_TOPIC = "网页剪藏"
+MAX_BATCH_URLS = 30
 
 _polite_lock = threading.Lock()
 _last_fetch_at = {}
 _robots_lock = threading.Lock()
 _robots_cache = {}                        # origin -> (expires_at, RobotFileParser | None)
+
+_MD_IMG_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 
 @dataclass
@@ -73,6 +110,9 @@ class FetchedPage:
     elapsed_ms: int
     redirects: list = field(default_factory=list)
     fetched_at: str = ""
+    kind: str = "html"
+    raw: bytes = b""
+    filename: str = ""
 
 
 @dataclass
@@ -85,6 +125,7 @@ class Article:
     markdown: str
     char_count: int
     extractor: str
+    meta: dict = field(default_factory=dict)
 
 
 # ---------------- URL 与地址安全 ----------------
@@ -234,7 +275,7 @@ def reset_runtime_cache():
         _last_fetch_at.clear()
 
 
-# ---------------- 抓取 ----------------
+# ---------------- 编码与类型识别 ----------------
 
 def decode_html(raw, header_charset=None, content_type=""):
     """编码探测：响应头 charset → <meta charset> → utf-8 → gb18030 → 替换解码。"""
@@ -275,8 +316,28 @@ def decode_html(raw, header_charset=None, content_type=""):
     return raw.decode("utf-8", errors="replace"), "utf-8-replace"
 
 
-def fetch_html(url, allow_private=False, timeout=None, max_bytes=MAX_HTML_BYTES):
-    """静态抓取 HTML：手动处理跳转，每一跳都做地址安全校验。"""
+def kind_of(ctype, url=""):
+    """按 Content-Type（必要时结合扩展名）识别受支持的内容大类；不支持返回 None。"""
+    ctype = (ctype or "").split(";")[0].strip().lower()
+    if ctype in HTML_CONTENT_TYPES:
+        return "html"
+    if ctype in DOC_CONTENT_TYPES:
+        return DOC_CONTENT_TYPES[ctype]
+    ext = os.path.splitext(urlsplit(url).path)[1].lower()
+    if ctype in ("", "application/octet-stream", "binary/octet-stream", "application/x-download",
+                 "application/force-download"):
+        if ext in _EXT_KIND:
+            return _EXT_KIND[ext]
+        if ext in (".html", ".htm", ".xhtml"):
+            return "html"
+        return "html" if ctype == "" else None
+    return None
+
+
+# ---------------- 抓取 ----------------
+
+def fetch_url(url, allow_private=False, timeout=None, max_bytes=None):
+    """静态抓取：手动处理跳转，每一跳都做地址安全校验；按内容类型分派 HTML / PDF / Office / TXT。"""
     cur = url
     redirects = []
     t0 = time.monotonic()
@@ -311,25 +372,33 @@ def fetch_html(url, allow_private=False, timeout=None, max_bytes=MAX_HTML_BYTES)
                         raise ApiError("fetch_http_error", f"目标页面返回错误（HTTP {status}）", 502)
                     ctype_full = r.headers.get("content-type") or ""
                     ctype = ctype_full.split(";")[0].strip().lower()
-                    if ctype and ctype not in ALLOWED_CONTENT_TYPES:
+                    kind = kind_of(ctype, cur)
+                    if not kind:
                         raise ApiError("unsupported_content",
-                                       f"暂只支持 HTML 网页（该地址返回 {ctype}）；PDF / 图片等文件类型将在后续迭代支持", 415)
+                                       f"暂只支持 HTML 网页、PDF、Office（DOCX/XLSX/PPTX）与 TXT 文本（该地址返回 {ctype or '未知类型'}）", 415)
+                    limit = max_bytes or (MAX_HTML_BYTES if kind in ("html", "txt") else MAX_DOC_BYTES)
                     chunks, total = [], 0
                     for chunk in r.iter_bytes():
                         total += len(chunk)
-                        if total > max_bytes:
+                        if total > limit:
                             raise ApiError("page_too_large",
-                                           f"页面体积超过 {max_bytes // 1024 // 1024} MB 上限，已停止抓取", 413)
+                                           f"内容体积超过 {limit // 1024 // 1024} MB 上限，已停止抓取", 413)
                         chunks.append(chunk)
                     raw = b"".join(chunks)
                     if not raw.strip():
                         raise ApiError("extract_failed", "目标页面返回了空内容", 422)
-                    html, enc = decode_html(raw, r.charset_encoding, ctype_full)
+                    if kind in ("html", "txt"):
+                        html, enc = decode_html(raw, r.charset_encoding, ctype_full)
+                    else:
+                        html, enc = "", (r.charset_encoding or "")
                     elapsed = int((time.monotonic() - t0) * 1000)
-                    return FetchedPage(url=url, final_url=cur, status=status, content_type=ctype or "text/html",
+                    fname = os.path.basename(urlsplit(cur).path) or ""
+                    return FetchedPage(url=url, final_url=cur, status=status,
+                                       content_type=ctype or ("text/html" if kind == "html" else "application/octet-stream"),
                                        encoding=enc, html=html, raw_bytes=len(raw),
                                        html_sha256="sha256:" + hashlib.sha256(raw).hexdigest(),
-                                       elapsed_ms=elapsed, redirects=redirects, fetched_at=now_iso())
+                                       elapsed_ms=elapsed, redirects=redirects, fetched_at=now_iso(),
+                                       kind=kind, raw=raw, filename=fname)
             except httpx.InvalidURL as e:
                 raise ApiError("bad_url", "链接格式不正确：" + str(e)[:80], 400)
             except httpx.TimeoutException:
@@ -339,7 +408,49 @@ def fetch_html(url, allow_private=False, timeout=None, max_bytes=MAX_HTML_BYTES)
     raise ApiError("too_many_redirects", f"页面跳转次数过多（超过 {MAX_REDIRECTS} 次），已停止", 502)
 
 
-# ---------------- 正文抽取 ----------------
+def fetch_html(url, allow_private=False, timeout=None, max_bytes=MAX_HTML_BYTES):
+    """兼容旧入口：抓取一个地址（M3 起按内容类型识别 HTML / PDF / Office / TXT）。"""
+    return fetch_url(url, allow_private=allow_private, timeout=timeout, max_bytes=max_bytes)
+
+
+def _fetch_asset(url, allow_private=False, max_bytes=MAX_IMAGE_BYTES, timeout=None):
+    """轻量二进制下载（图片等资源）：逐跳地址校验，返回 (final_url, status, ctype, raw)。"""
+    cur = url
+    headers = {"User-Agent": UA, "Accept": "image/avif,image/webp,image/png,image/*;q=0.8,*/*;q=0.5"}
+    with httpx.Client(follow_redirects=False, timeout=timeout or ASSET_TIMEOUT, headers=headers) as client:
+        for hop in range(MAX_REDIRECTS + 1):
+            u = urlsplit(cur)
+            port = u.port or (443 if u.scheme == "https" else 80)
+            check_host(u.hostname or "", port, allow_private)
+            try:
+                with client.stream("GET", cur) as r:
+                    if r.status_code in (301, 302, 303, 307, 308):
+                        loc = r.headers.get("location")
+                        if not loc or hop >= MAX_REDIRECTS:
+                            raise ApiError("too_many_redirects", "资源跳转次数过多", 502)
+                        cur = normalize_url(urljoin(cur, loc))
+                        continue
+                    if r.status_code >= 400:
+                        raise ApiError("fetch_http_error", f"HTTP {r.status_code}", 502)
+                    ctype = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
+                    chunks, total = [], 0
+                    for chunk in r.iter_bytes():
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise ApiError("asset_too_large", f"超过 {max_bytes // 1024 // 1024} MB 上限", 413)
+                        chunks.append(chunk)
+                    raw = b"".join(chunks)
+                    if not raw:
+                        raise ApiError("extract_failed", "资源为空", 422)
+                    return cur, r.status_code, ctype, raw
+            except httpx.TimeoutException:
+                raise ApiError("fetch_timeout", "资源下载超时", 504)
+            except httpx.HTTPError as e:
+                raise ApiError("fetch_failed", f"资源下载失败：{e.__class__.__name__}", 502)
+    raise ApiError("too_many_redirects", "资源跳转次数过多", 502)
+
+
+# ---------------- HTML 正文抽取 ----------------
 
 def _clean_md(md):
     lines = [ln.rstrip() for ln in md.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
@@ -371,7 +482,7 @@ def _fallback_title(html):
     return ""
 
 
-def extract_article(html, final_url):
+def extract_article(html, final_url, include_images=False):
     """用 trafilatura 选正文区并转 Markdown；抽取不到足够正文时抛 extract_failed。"""
     if trafilatura is None:
         raise ApiError("extractor_missing", "缺少正文抽取依赖 trafilatura：请先执行 pip install -r app/requirements.txt", 500)
@@ -386,7 +497,7 @@ def extract_article(html, final_url):
         try:
             cand = trafilatura.extract(html, url=final_url, output_format="markdown",
                                        include_comments=False, include_tables=True,
-                                       include_links=False, include_images=False,
+                                       include_links=False, include_images=bool(include_images),
                                        deduplicate=True, **kwargs)
         except Exception:
             cand = None
@@ -409,20 +520,409 @@ def extract_article(html, final_url):
     desc = re.sub(r"\s+", " ", _attr("description"))[:200]
     version = getattr(trafilatura, "__version__", "?")
     return Article(title=title or "未命名网页", site=site or host, author=author, date=date,
-                   description=desc, markdown=md, char_count=len(md), extractor=f"trafilatura {version}")
+                   description=desc, markdown=md, char_count=len(md), extractor=f"trafilatura {version}",
+                   meta={"doc_kind": "html"})
+
+
+# ---------------- 文档抽取（PDF / DOCX / XLSX / PPTX / TXT） ----------------
+
+def _base_title(page, meta_title=""):
+    t = re.sub(r"\s+", " ", meta_title or "").strip()
+    if not t:
+        fn = unescape(page.filename or "")
+        t = os.path.splitext(fn)[0] or (urlsplit(page.final_url).hostname or "未命名文档")
+        t = re.sub(r"[_]+", " ", t).strip()
+    return t[:MAX_TITLE_LEN] or "未命名文档"
+
+
+def _non_ws_len(text):
+    return len(re.sub(r"\s+", "", text or ""))
+
+
+def extract_pdf(page):
+    if pypdf is None:
+        raise ApiError("extractor_missing", "缺少 PDF 解析依赖 pypdf：请先执行 pip install -r app/requirements.txt", 500)
+    try:
+        reader = pypdf.PdfReader(io.BytesIO(page.raw))
+        page_count = len(reader.pages)
+        texts = []
+        for pg in reader.pages:
+            try:
+                t = pg.extract_text() or ""
+            except Exception:
+                t = ""
+            t = "\n".join(ln.rstrip() for ln in t.replace("\r\n", "\n").replace("\r", "\n").split("\n")).strip()
+            if t:
+                texts.append(t)
+    except ApiError:
+        raise
+    except Exception as e:
+        raise ApiError("extract_failed", f"PDF 文件无法解析（可能已损坏或加密）：{str(e)[:60]}", 422)
+    text = "\n\n".join(texts).strip()
+    if _non_ws_len(text) < MIN_DOC_CHARS:
+        raise ApiError("extract_failed",
+                       "未能从 PDF 中抽取到文字（可能是扫描件 / 图片型 PDF，需要先做 OCR）；可复制正文后粘贴入库", 422)
+    md = _clean_md(text)
+    meta_title, author = "", ""
+    try:
+        info = reader.metadata
+        if info:
+            meta_title = str(info.get("/Title") or "").strip()
+            author = str(info.get("/Author") or "").strip()[:60]
+    except Exception:
+        pass
+    host = urlsplit(page.final_url).hostname or ""
+    ver = getattr(pypdf, "__version__", "?")
+    return Article(title=_base_title(page, meta_title), site=host, author=author, date="", description="",
+                   markdown=md, char_count=len(md), extractor=f"pypdf {ver}",
+                   meta={"doc_kind": "pdf", "pages": page_count, "text_pages": len(texts)})
+
+
+_W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_S_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_R_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_A_NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+def _docx_para_text(p):
+    out = []
+    for node in p.iter():
+        if node.tag == _W_NS + "t":
+            out.append(node.text or "")
+        elif node.tag == _W_NS + "tab":
+            out.append(" ")
+        elif node.tag == _W_NS + "br":
+            out.append("\n")
+    return "".join(out).strip()
+
+
+def extract_docx(page):
+    try:
+        with zipfile.ZipFile(io.BytesIO(page.raw)) as z:
+            names = set(z.namelist())
+            if "word/document.xml" not in names:
+                raise ValueError("缺少 word/document.xml")
+            root = ET.fromstring(z.read("word/document.xml"))
+    except Exception as e:
+        raise ApiError("extract_failed", f"Word 文档无法解析（可能已损坏或不是 .docx）：{str(e)[:60]}", 422)
+    body_el = root.find(_W_NS + "body")
+    blocks, paras, tables = [], 0, 0
+    children = list(body_el) if body_el is not None else []
+    for el in children:
+        if el.tag == _W_NS + "p":
+            txt = _docx_para_text(el)
+            if not txt:
+                continue
+            paras += 1
+            style = ""
+            ppr = el.find(_W_NS + "pPr")
+            if ppr is not None:
+                ps = ppr.find(_W_NS + "pStyle")
+                if ps is not None:
+                    style = ps.get(_W_NS + "val") or ""
+            m = re.match(r"Heading\s*(\d)", style, re.I)
+            if m:
+                blocks.append("#" * min(6, max(1, int(m.group(1)))) + " " + txt.replace("\n", " "))
+            elif style.lower() == "title":
+                blocks.append("# " + txt.replace("\n", " "))
+            else:
+                blocks.append(txt)
+        elif el.tag == _W_NS + "tbl":
+            rows = []
+            for tr in el.findall(_W_NS + "tr"):
+                cells = []
+                for tc in tr.findall(_W_NS + "tc"):
+                    ct = " ".join(_docx_para_text(p) for p in tc.findall(_W_NS + "p")).strip().replace("|", "\\|")
+                    cells.append(ct)
+                if cells:
+                    rows.append(cells)
+            if rows:
+                tables += 1
+                width = max(len(r) for r in rows)
+                lines = []
+                for i, r in enumerate(rows):
+                    r = r + [""] * (width - len(r))
+                    lines.append("| " + " | ".join(r) + " |")
+                    if i == 0:
+                        lines.append("| " + " | ".join(["---"] * width) + " |")
+                blocks.append("\n".join(lines))
+    text = "\n\n".join(blocks).strip()
+    if _non_ws_len(text) < MIN_DOC_CHARS:
+        raise ApiError("extract_failed", "未能从 Word 文档中抽取到文字（文档可能为空）", 422)
+    md = _clean_md(text)
+    host = urlsplit(page.final_url).hostname or ""
+    return Article(title=_base_title(page), site=host, author="", date="", description="",
+                   markdown=md, char_count=len(md), extractor="builtin-docx",
+                   meta={"doc_kind": "docx", "paragraphs": paras, "tables": tables})
+
+
+def extract_xlsx(page):
+    try:
+        with zipfile.ZipFile(io.BytesIO(page.raw)) as z:
+            names = set(z.namelist())
+            shared = []
+            if "xl/sharedStrings.xml" in names:
+                sroot = ET.fromstring(z.read("xl/sharedStrings.xml"))
+                for si in sroot.findall(_S_NS + "si"):
+                    shared.append("".join(t.text or "" for t in si.iter(_S_NS + "t")))
+            sheets = []
+            try:
+                wb = ET.fromstring(z.read("xl/workbook.xml"))
+                rels = {}
+                if "xl/_rels/workbook.xml.rels" in names:
+                    rr = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+                    for rel in rr:
+                        rels[rel.get("Id")] = rel.get("Target") or ""
+                for sh in wb.iter(_S_NS + "sheet"):
+                    nm = sh.get("name") or "Sheet"
+                    rid = sh.get(_R_NS + "id") or sh.get("id") or ""
+                    tgt = str(rels.get(rid, "")).lstrip("/")
+                    if tgt and not tgt.startswith("xl/"):
+                        tgt = "xl/" + tgt
+                    if tgt:
+                        sheets.append((nm, tgt))
+            except Exception:
+                sheets = []
+            if not sheets:
+                ws = sorted(n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n))
+                sheets = [(f"Sheet{i + 1}", n) for i, n in enumerate(ws)]
+            if not sheets:
+                raise ValueError("缺少工作表")
+            blocks, total_rows = [], 0
+            for nm, sp in sheets:
+                if sp not in names:
+                    continue
+                root = ET.fromstring(z.read(sp))
+                rows = []
+                for row in root.iter(_S_NS + "row"):
+                    vals = []
+                    for c in row.findall(_S_NS + "c"):
+                        t = c.get("t") or ""
+                        v = c.find(_S_NS + "v")
+                        isel = c.find(_S_NS + "is")
+                        if t == "s" and v is not None:
+                            try:
+                                val = shared[int(v.text)]
+                            except Exception:
+                                val = ""
+                        elif t == "inlineStr" and isel is not None:
+                            val = "".join(x.text or "" for x in isel.iter(_S_NS + "t"))
+                        else:
+                            val = (v.text or "") if v is not None else ""
+                        vals.append(str(val).replace("\n", " ").replace("|", "\\|").strip())
+                    while vals and not vals[-1]:
+                        vals.pop()
+                    if vals:
+                        rows.append(vals)
+                if not rows:
+                    continue
+                total_rows += len(rows)
+                width = min(30, max(len(r) for r in rows))
+                lines = [f"## {nm}"]
+                for i, r in enumerate(rows[:500]):
+                    r = r + [""] * (width - len(r))
+                    lines.append("| " + " | ".join(r[:width]) + " |")
+                    if i == 0:
+                        lines.append("| " + " | ".join(["---"] * width) + " |")
+                blocks.append("\n".join(lines))
+    except ApiError:
+        raise
+    except Exception as e:
+        raise ApiError("extract_failed", f"Excel 表格无法解析（可能已损坏或不是 .xlsx）：{str(e)[:60]}", 422)
+    text = "\n\n".join(blocks).strip()
+    if _non_ws_len(text) < MIN_DOC_CHARS:
+        raise ApiError("extract_failed", "未能从 Excel 表格中抽取到内容（表格可能为空）", 422)
+    md = _clean_md(text)
+    host = urlsplit(page.final_url).hostname or ""
+    return Article(title=_base_title(page), site=host, author="", date="", description="",
+                   markdown=md, char_count=len(md), extractor="builtin-xlsx",
+                   meta={"doc_kind": "xlsx", "sheets": len(blocks), "rows": total_rows})
+
+
+def extract_pptx(page):
+    try:
+        with zipfile.ZipFile(io.BytesIO(page.raw)) as z:
+            names = z.namelist()
+            slides = []
+            for n in names:
+                m = re.match(r"ppt/slides/slide(\d+)\.xml$", n)
+                if m:
+                    slides.append((int(m.group(1)), n))
+            slides.sort()
+            if not slides:
+                raise ValueError("缺少幻灯片")
+            blocks = []
+            for num, sp in slides:
+                root = ET.fromstring(z.read(sp))
+                paras = []
+                for p in root.iter(_A_NS + "p"):
+                    t = "".join(x.text or "" for x in p.iter(_A_NS + "t")).strip()
+                    if t:
+                        paras.append(t)
+                if paras:
+                    blocks.append(f"## 幻灯片 {num}\n\n" + "\n\n".join(paras))
+    except ApiError:
+        raise
+    except Exception as e:
+        raise ApiError("extract_failed", f"PowerPoint 演示无法解析（可能已损坏或不是 .pptx）：{str(e)[:60]}", 422)
+    text = "\n\n".join(blocks).strip()
+    if _non_ws_len(text) < MIN_DOC_CHARS:
+        raise ApiError("extract_failed", "未能从 PowerPoint 演示中抽取到文字（演示可能为空）", 422)
+    md = _clean_md(text)
+    host = urlsplit(page.final_url).hostname or ""
+    return Article(title=_base_title(page), site=host, author="", date="", description="",
+                   markdown=md, char_count=len(md), extractor="builtin-pptx",
+                   meta={"doc_kind": "pptx", "slides": len(blocks)})
+
+
+def extract_txt(page):
+    text = (page.html or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if _non_ws_len(text) < MIN_DOC_CHARS:
+        raise ApiError("extract_failed", "文本内容过短（少于 20 字），未入库", 422)
+    md = _clean_md(text)
+    host = urlsplit(page.final_url).hostname or ""
+    return Article(title=_base_title(page), site=host, author="", date="", description="",
+                   markdown=md, char_count=len(md), extractor="plain-text",
+                   meta={"doc_kind": "txt", "encoding": page.encoding})
+
+
+def extract_document(page, include_images=False):
+    """按内容大类分派抽取器：html → trafilatura；pdf/docx/xlsx/pptx/txt → 各自抽取函数。"""
+    kind = page.kind or "html"
+    if kind == "html":
+        return extract_article(page.html, page.final_url, include_images=include_images)
+    if kind == "pdf":
+        return extract_pdf(page)
+    if kind == "docx":
+        return extract_docx(page)
+    if kind == "xlsx":
+        return extract_xlsx(page)
+    if kind == "pptx":
+        return extract_pptx(page)
+    if kind == "txt":
+        return extract_txt(page)
+    raise ApiError("unsupported_content", f"不支持的内容类型：{kind}", 415)
 
 
 def build_body(page, article):
-    """正文.md 正文区：顶部保留出处与抓取时间，紧接抽取后的 Markdown。"""
+    """正文.md 正文区：顶部保留出处与抓取时间（文档类追加文件类型行），紧接抽取后的 Markdown。"""
     head = f"> 来源：{page.final_url}  \n> 站点：{article.site} · 抓取时间：{page.fetched_at}  "
+    if (page.kind or "html") != "html":
+        label = KIND_LABEL.get(page.kind, page.kind)
+        m = article.meta or {}
+        if page.kind == "pdf" and m.get("pages"):
+            label += f" · 共 {m['pages']} 页"
+        elif page.kind == "docx":
+            label += f" · {m.get('paragraphs', 0)} 段" + (f" · {m['tables']} 表" if m.get("tables") else "")
+        elif page.kind == "xlsx":
+            label += f" · {m.get('sheets', 0)} 个工作表"
+        elif page.kind == "pptx":
+            label += f" · {m.get('slides', 0)} 页幻灯片"
+        head += f"\n> 文件类型：{label}  "
     return head + "\n\n" + article.markdown
+
+
+# ---------------- 正文图片本地化 ----------------
+
+def localize_markdown_images(markdown, base_url, allow_private=False):
+    """把 Markdown 中的远程图片下载到 附件/assets/<sha16>.<ext> 并改写为相对路径。
+    返回 (新正文, extras{相对路径: bytes}, 报告)；单张失败不影响入库，保留原链接并记入报告。"""
+    report = {"total": 0, "localized": 0, "failed": [], "skipped": [], "files": []}
+    extras = {}
+    seen = {}
+    state = {"count": 0}
+
+    def repl(m):
+        alt, src = m.group(1), m.group(2)
+        report["total"] += 1
+        if state["count"] >= MAX_IMAGES:
+            report["skipped"].append({"url": src[:200], "reason": "max_images"})
+            return m.group(0)
+        try:
+            absu = normalize_url(urljoin(base_url, unescape(src)))
+        except ApiError as e:
+            report["failed"].append({"url": src[:200], "reason": e.code})
+            return m.group(0)
+        if absu in seen:
+            return f"![{alt}]({seen[absu]})"
+        host = urlsplit(absu).hostname or ""
+        try:
+            if not robots_allowed(absu, allow_private=allow_private):
+                raise ApiError("robots_disallowed", "robots.txt 不允许", 403)
+            _polite_wait(host, allow_private)
+            final, status, ctype, raw = _fetch_asset(absu, allow_private=allow_private)
+        except ApiError as e:
+            report["failed"].append({"url": absu[:200], "reason": e.code})
+            return m.group(0)
+        if not ctype:
+            ctype = IMG_EXT_MIME.get(os.path.splitext(urlsplit(final).path)[1].lower(), "")
+        ext = IMAGE_MIME_EXT.get(ctype)
+        if not ext:
+            report["failed"].append({"url": absu[:200], "reason": f"not_image:{ctype or 'unknown'}"})
+            return m.group(0)
+        digest = hashlib.sha256(raw).hexdigest()
+        rel = f"附件/assets/{digest[:16]}.{ext}"
+        if rel not in extras:
+            extras[rel] = raw
+            report["files"].append({"url": absu[:300], "path": rel, "bytes": len(raw), "mime": ctype,
+                                    "sha256": "sha256:" + digest})
+        seen[absu] = rel
+        state["count"] += 1
+        report["localized"] += 1
+        return f"![{alt}]({rel})"
+
+    new_md = _MD_IMG_RE.sub(repl, markdown or "")
+    return new_md, extras, report
+
+
+# ---------------- 混合内容按章节拆分 ----------------
+
+def split_sections_markdown(markdown):
+    """按 `## ` 章节把 Markdown 拆为元素草案（忽略围栏代码块里的标题）；不足 2 节返回 []。"""
+    text = (markdown or "").replace("\r\n", "\n").replace("\r", "\n")
+    sections = []
+    cur_title, cur_lines = None, []
+    in_fence = False
+    for ln in text.split("\n"):
+        if re.match(r"^\s*```", ln):
+            in_fence = not in_fence
+        if not in_fence:
+            m = re.match(r"^##\s+(.+?)\s*#*\s*$", ln)
+            if m:
+                if cur_title is not None:
+                    sections.append((cur_title, "\n".join(cur_lines).strip()))
+                cur_title = re.sub(r"\s+", " ", m.group(1)).strip()
+                cur_lines = []
+                continue
+        if cur_title is not None:
+            cur_lines.append(ln)
+    if cur_title is not None:
+        sections.append((cur_title, "\n".join(cur_lines).strip()))
+    sections = [(t, b) for t, b in sections if t and b]
+    if len(sections) < 2:
+        return []
+    out = []
+    for t, b in sections:
+        typ, lang = "text", None
+        stripped = b.strip()
+        m = re.fullmatch(r"```([a-zA-Z0-9_+-]*)\n([\s\S]*?)\n```", stripped)
+        if m:
+            typ, lang = "code", (m.group(1) or None)
+        elif re.fullmatch(r"(!\[[^\]]*\]\([^)]+\)\s*)+", stripped):
+            typ = "image"
+        out.append({"type": typ, "title": t[:80], "body": b, "language": lang})
+    return out
 
 
 # ---------------- 入库编排 ----------------
 
-def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, tags=None):
-    """抓取一个网页并入库。返回 {ok, item, capture}。网络 I/O 全程不持锁。"""
+def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, tags=None,
+                on_duplicate="skip", localize_images=True, split_sections=False):
+    """抓取一个地址并入库。返回 {ok, status, item, capture, images, elements}；
+    同 URL 已入库且 on_duplicate=skip 时返回 {ok, status:"skipped", existing, duplicates}（不联网）。"""
     allow_private = bool(getattr(cfg, "allow_private_fetch", False))
+    if on_duplicate not in ("skip", "new"):
+        raise ApiError("bad_request", "on_duplicate 只能是 skip（跳过重复）或 new（仍然新建）", 400)
     norm = normalize_url(url)
     host = urlsplit(norm).hostname or ""
 
@@ -445,14 +945,34 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
                      {"library_id": lib_id, "purpose": "web_fetch", "code": "outbound_disabled", "url_host": host})
             raise ApiError("outbound_disabled",
                            "「出站网络请求」总开关当前为关闭状态，未访问外部页面；请先在设置中开启（或点「开启出站并抓取」）", 403)
-        core.log("web_fetch_start", f"开始抓取网页：{host}", {"url_host": host, "url": norm, "library_id": lib_id})
+
+    # ② 地址安全校验（无论是否命中重复，内网/本机地址一律拒绝）
+    u0 = urlsplit(norm)
+    check_host(host, u0.port or (443 if u0.scheme == "https" else 80), allow_private)
+
+    # ③ 同 URL 去重（本地查询，不联网）：默认跳过并返回已有条目，由用户决定是否新建
+    if on_duplicate == "skip":
+        with core.lock:
+            hits = core.find_by_url(norm)
+            if hits:
+                ex = hits[0]
+                core.log("web_fetch_done",
+                         f"跳过重复链接：{host}（已入库「{ex.get('title') or ex.get('id')}」）",
+                         {"url_host": host, "url": norm, "ok": True, "skipped": True, "reason": "duplicate",
+                          "existing_id": ex.get("id"), "bytes": 0, "elapsed_ms": 0})
+                return {"ok": True, "status": "skipped", "skipped": True,
+                        "existing": ex, "duplicates": hits}
+
+    with core.lock:
+        target_lib = library_id or core.current_library()
+        core.log("web_fetch_start", f"开始抓取网页：{host}", {"url_host": host, "url": norm, "library_id": target_lib})
 
     t0 = time.monotonic()
     try:
         if not robots_allowed(norm, allow_private=allow_private):
             raise ApiError("robots_disallowed", "目标站点的 robots.txt 不允许抓取该页面；可改用浏览器打开后复制正文", 403)
-        page = fetch_html(norm, allow_private=allow_private)
-        article = extract_article(page.html, page.final_url)
+        page = fetch_url(norm, allow_private=allow_private)
+        article = extract_document(page, include_images=bool(localize_images) and page.kind == "html")
     except ApiError as e:
         elapsed = int((time.monotonic() - t0) * 1000)
         with core.lock:
@@ -461,9 +981,31 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
         raise
 
     captured_at = page.fetched_at
-    body = build_body(page, article)
-    rel_snapshot = "扩展/原始页面.html"
+    extras = {}
+    if page.kind == "html":
+        rel_snapshot = "扩展/原始页面.html"
+        extras[rel_snapshot] = page.html
+    else:
+        rel_snapshot = "扩展/原始文件." + KIND_EXT.get(page.kind, "bin")
+        extras[rel_snapshot] = page.raw
     rel_meta = "扩展/抓取信息.json"
+
+    # ③ 正文图片本地化（仅 HTML）
+    images_report = None
+    if page.kind == "html" and localize_images:
+        article.markdown, img_extras, images_report = localize_markdown_images(article.markdown, page.final_url,
+                                                                               allow_private=allow_private)
+        extras.update(img_extras)
+        article.char_count = len(article.markdown)
+
+    # ④ 混合内容按章节拆分
+    elements = None
+    if split_sections and page.kind == "html":
+        els = split_sections_markdown(article.markdown)
+        if els:
+            elements = els
+
+    body = build_body(page, article)
     capture_meta = {
         "schema_version": "1.0",
         "url": norm,
@@ -471,6 +1013,7 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
         "url_host": host,
         "http_status": page.status,
         "content_type": page.content_type,
+        "page_kind": page.kind,
         "encoding_used": page.encoding,
         "redirects": page.redirects,
         "fetched_at": captured_at,
@@ -484,6 +1027,11 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
         "description": article.description,
         "char_count": article.char_count,
         "extractor": article.extractor,
+        "doc_meta": article.meta or {},
+        "images": images_report,
+        "elements": [{"order": i, "type": e["type"], "title": e["title"]} for i, e in enumerate(elements or [], 1)],
+        "options": {"on_duplicate": on_duplicate, "localize_images": bool(localize_images),
+                    "split_sections": bool(split_sections)},
         "user_agent": UA,
         "snapshot_file": rel_snapshot,
     }
@@ -500,20 +1048,89 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
     with core.lock:
         item = core.create_item(
             lib_id, article.title, body, cat, top, tags, type="web", source=source,
-            extras={rel_snapshot: page.html,
-                    rel_meta: json.dumps(capture_meta, ensure_ascii=False, indent=2) + "\n"},
+            extras={**extras, rel_meta: json.dumps(capture_meta, ensure_ascii=False, indent=2) + "\n"},
             event_action="capture",
             event_detail={"url": page.final_url, "http_status": page.status, "bytes": page.raw_bytes,
                           "html_sha256": page.html_sha256, "extractor": article.extractor,
-                          "captured_at": captured_at},
+                          "captured_at": captured_at, "page_kind": page.kind,
+                          "images_localized": (images_report or {}).get("localized", 0),
+                          "elements": len(elements or [])},
+            elements=elements,
         )
+        if images_report and images_report.get("total"):
+            core.log("asset_localize", f"正文图片本地化：成功 {images_report['localized']} / 共 {images_report['total']}",
+                     {"item_id": item["id"], "total": images_report["total"], "localized": images_report["localized"],
+                      "failed": len(images_report.get("failed") or [])})
         core.log("web_fetch_done",
-                 f"抓取完成：{host}（{page.raw_bytes / 1024:.0f} KB，{page.elapsed_ms} ms，正文 {article.char_count} 字）",
+                 f"抓取完成：{host}（{page.raw_bytes / 1024:.0f} KB，{page.elapsed_ms} ms，"
+                 f"{'正文 ' + str(article.char_count) + ' 字' if page.kind == 'html' else KIND_LABEL.get(page.kind, page.kind)}）",
                  {"url_host": host, "url": norm, "final_url": page.final_url, "ok": True, "status": page.status,
-                  "page_type": "article", "render_mode": "static", "bytes": page.raw_bytes,
-                  "elapsed_ms": page.elapsed_ms, "chars": article.char_count, "extractor": article.extractor})
+                  "page_type": "article" if page.kind == "html" else page.kind, "render_mode": "static",
+                  "bytes": page.raw_bytes, "elapsed_ms": page.elapsed_ms, "chars": article.char_count,
+                  "extractor": article.extractor,
+                  "images_localized": (images_report or {}).get("localized", 0),
+                  "elements": len(elements or [])})
         core.log("import_commit", f"网页抓取入库：「{article.title}」 ← {host}",
                  {"item_id": item["id"], "library_id": lib_id, "url_host": host,
-                  "source_url": page.final_url, "via": "web_capture"})
-    return {"ok": True, "item": item,
-            "capture": {**capture_meta, "snapshot_file": rel_snapshot, "meta_file": rel_meta}}
+                  "source_url": page.final_url, "via": "web_capture", "page_kind": page.kind})
+    return {"ok": True, "status": "created", "item": item,
+            "capture": {**capture_meta, "snapshot_file": rel_snapshot, "meta_file": rel_meta},
+            "images": images_report, "elements": item.get("elements") or []}
+
+
+def parse_url_list(urls, max_urls=MAX_BATCH_URLS):
+    """批量链接输入：数组或每行一条的文本；去空行与重复；上限 max_urls。"""
+    if isinstance(urls, str):
+        items = [x.strip() for x in re.split(r"[\r\n]+", urls) if x.strip()]
+    elif isinstance(urls, (list, tuple)):
+        items = [str(x).strip() for x in urls if x is not None and str(x).strip()]
+    else:
+        raise ApiError("bad_request", "urls 必须是链接数组或每行一条的文本", 400)
+    if not items:
+        raise ApiError("bad_url", "请至少填写一个链接", 400)
+    if len(items) > max_urls:
+        raise ApiError("bad_request", f"单次批量抓取最多 {max_urls} 条链接", 400)
+    seen, out = set(), []
+    for u in items:
+        if u not in seen:
+            seen.add(u)
+            out.append(u)
+    return out
+
+
+def capture_web_batch(core, cfg, *, urls, library_id=None, category=None, topic=None, tags=None,
+                      on_duplicate="skip", localize_images=True, split_sections=False):
+    """批量抓取队列（进程内顺序执行，同域由 _polite_wait 保证 ≥1s 间隔）。单条失败不影响其余条目。"""
+    items = parse_url_list(urls)
+    results = []
+    n_created = n_skipped = n_failed = 0
+    for raw in items:
+        try:
+            r = capture_web(core, cfg, url=raw, library_id=library_id, category=category, topic=topic, tags=tags,
+                            on_duplicate=on_duplicate, localize_images=localize_images,
+                            split_sections=split_sections)
+            if r.get("status") == "skipped":
+                n_skipped += 1
+                ex = r.get("existing") or {}
+                results.append({"url": raw, "status": "skipped", "ok": True, "item_id": ex.get("id"),
+                                "title": ex.get("title"), "duplicate_of": ex.get("id")})
+            else:
+                n_created += 1
+                it = r.get("item") or {}
+                results.append({"url": raw, "status": "created", "ok": True, "item_id": it.get("id"),
+                                "title": it.get("title"), "chars": (r.get("capture") or {}).get("char_count"),
+                                "page_kind": (r.get("capture") or {}).get("page_kind")})
+        except ApiError as e:
+            n_failed += 1
+            results.append({"url": raw, "status": "failed", "ok": False, "code": e.code,
+                            "error": e.message, "http_status": e.status})
+        except Exception as e:                                   # 兜底：单条异常不打断队列
+            n_failed += 1
+            results.append({"url": raw, "status": "failed", "ok": False, "code": "internal_error",
+                            "error": str(e)[:160]})
+    with core.lock:
+        core.log("web_batch_done",
+                 f"批量抓取完成：共 {len(items)} 条（成功 {n_created} / 跳过 {n_skipped} / 失败 {n_failed}）",
+                 {"total": len(items), "created": n_created, "skipped": n_skipped, "failed": n_failed})
+    return {"ok": True, "total": len(items), "created": n_created, "skipped": n_skipped,
+            "failed": n_failed, "results": results}

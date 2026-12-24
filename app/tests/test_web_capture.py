@@ -113,6 +113,8 @@ class FixtureHandler(BaseHTTPRequestHandler):
             return self._send(200, b"%PDF-1.4 fixture pdf body", "application/pdf")
         if p == "/plain":
             return self._send(200, "just plain text, not html", "text/plain; charset=utf-8")
+        if p == "/image.png":
+            return self._send(200, b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, "image/png")
         if p == "/big":
             body = b"<html><body>" + b"a" * (5 * 1024 * 1024 + 256) + b"</body></html>"
             return self._send(200, body, "text/html; charset=utf-8")
@@ -282,6 +284,15 @@ def main():
               and rd["capture"]["final_url"] == base + "/article?keep=1",
               (r.status_code, (rd.get("item") or {}).get("source"), (rd.get("capture") or {}).get("redirects")))
 
+        # ---------- 4b) M3：纯文本直链可入库 ----------
+        r = c.post("/api/v1/capture/web", json={"url": base + "/plain", "library_id": std_id})
+        pl = r.json() if r.status_code == 201 else {}
+        check("text/plain 直链抓取入库（M3）",
+              r.status_code == 201 and (pl.get("capture") or {}).get("page_kind") == "txt"
+              and "plain text" in ((pl.get("item") or {}).get("body") or "")
+              and (pl.get("capture") or {}).get("extractor") == "plain-text",
+              (r.status_code, r.text[:160]))
+
         # ---------- 5) 失败路径 ----------
         def expect(URL, code, status, name):
             n0 = len(c.get(f"/api/v1/items?library_id={std_id}").json()["items"])
@@ -293,8 +304,8 @@ def main():
         n_secret_before = len(hits("/secret/"))
         expect(base + "/secret/page", "robots_disallowed", 403, "robots.txt 禁止 → 403 robots_disallowed")
         check("robots 禁止的页面未被实际请求", len(hits("/secret/")) == n_secret_before, hits("/secret/"))
-        expect(base + "/pdf", "unsupported_content", 415, "非 HTML（PDF）→ 415 unsupported_content")
-        expect(base + "/plain", "unsupported_content", 415, "text/plain → 415 unsupported_content")
+        expect(base + "/pdf", "extract_failed", 422, "损坏的 PDF → 422 extract_failed（M3：支持 PDF，但无法解析）")
+        expect(base + "/image.png", "unsupported_content", 415, "不支持的图片直链 → 415 unsupported_content")
         expect(base + "/big", "page_too_large", 413, "超过 5MB → 413 page_too_large")
         expect(base + "/empty", "extract_failed", 422, "正文过短/抽取失败 → 422 extract_failed")
         expect(base + "/err404", "fetch_http_error", 502, "目标 404 → 502 fetch_http_error")

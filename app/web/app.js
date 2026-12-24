@@ -1,4 +1,4 @@
-/* 归墟 v0.3.0 前端（原生 JS，无构建）：受保护白名单 / 条目密级 / 导出拦截 / 16 项合规 */
+/* 归墟 v0.4.0 前端（原生 JS，无构建）：受保护白名单 / 条目密级 / 导出拦截 / 16 项合规 / 多类型采集与元素拆分 */
 'use strict';
 
 const state = { libs: [], curLib: null, items: [], q: '', selected: null, item: null, logs: [], settings: { outbound_enabled: false } };
@@ -11,10 +11,12 @@ const ACTIONS = {
   export_ok: '导出', export_blocked: '导出拦截',
   compliance_check: '合规校验', compliance_refactor: '自动重构',
   web_fetch_start: '开始抓取', web_fetch_done: '抓取结束', import_commit: '网页入库',
+  asset_localize: '图片本地化', split_apply: '章节拆分', web_batch_done: '批量抓取',
   ai_switch_on: '开启出站', ai_switch_off: '关闭出站'
 };
 const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
 const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
+const EL_TYPE = { text: '文字', code: '代码', image: '图片', table: '表格', link: '链接', file: '文件', video: '视频', audio: '音频' };
 const $ = (s, r = document) => r.querySelector(s);
 
 function esc(s) {
@@ -121,8 +123,10 @@ function renderList() {
     const snip = it._search ? `<div class="snip">${hl(it.snippet)}</div>` : '';
     const cat = [it.category || '收件箱', it.topic].filter(Boolean).join(' / ');
     const sec = (it.security_level && it.security_level !== 'public') ? ` <span class="sec-mini ${it.security_level}">${esc(SEC[it.security_level])}</span>` : '';
+    const el = it.kind === 'element' ? `<div class="el-tag">元素 · ${esc(EL_TYPE[it.el_type] || it.el_type || '文字')} <span class="muted">· 归属「${esc(it.parent_title || '')}」</span></div>` : '';
     return `<button class="item-card ${it.id === state.selected ? 'active' : ''}" data-id="${esc(it.id)}" type="button">
       <div class="t">${wlDot(wl)}<span class="tx">${esc(it.title)}</span>${sec}</div>
+      ${el}
       <div class="m"><span>${esc(cat)}</span><span>·</span><span>v${esc(it.version)}</span><span>·</span><span>${esc(fmtTime(it.updated))}</span></div>
       ${snip}
     </button>`;
@@ -159,6 +163,7 @@ function renderDetail() {
       <span>v${esc(it.version)}</span><span>更新 ${esc(fmtTime(it.updated))}</span>
       ${secBadge(lvl)}
       ${it.type === 'web' ? '<span class="type-chip">网页剪藏 · 已存档原始页面</span>' : ''}
+      ${(it.elements && it.elements.length) ? `<span class="type-chip">混合内容 · ${it.elements.length} 个元素</span>` : ''}
       ${prot ? '<span class="type-chip protect">受保护 · 禁止导出</span>' : ''}
       <span><code>${esc(it.id)}</code></span>
     </div>
@@ -190,6 +195,13 @@ function renderDetail() {
         <div id="egressOut"></div>
       </div>
     </div>
+    ${(it.elements && it.elements.length) ? `<div class="panel">
+      <div class="ph">混合内容元素（${it.elements.length}） <span class="badge neutral">按 ${esc((it.composition && it.composition.split_by) || 'section')} 拆分</span></div>
+      <div class="pbody">
+        <p>正文按章节拆为独立元素（各自带 <code>内容.md</code> / <code>版本/</code> / <code>操作日志.jsonl</code>），存放在该条目的 <code>元素/</code> 目录；元素可被全文检索独立命中。</p>
+        <div class="el-list">${it.elements.map(e => `<div class="el-row"><span class="el-ord">${esc(e.order)}</span><span class="type-chip">${esc(EL_TYPE[e.type] || e.type)}</span><span class="el-title">${esc(e.title)}</span><code>${esc(e.el_id)}</code><span class="muted el-path">${esc(e.path)}</span></div>`).join('')}</div>
+      </div>
+    </div>` : ''}
     <pre class="body-text">${esc(it.body)}</pre>
   </article>`;
   $('#btnWl').onclick = openWlModal;
@@ -423,57 +435,96 @@ function openEditModal() {
   });
 }
 
-/* ---------- 导入网页（M1：抓取正文 → 转 Markdown → 入库） ---------- */
+/* ---------- 导入网页 / 文档（M3：多类型抓取 · 去重提示 · 图片本地化 · 章节拆分 · 批量队列） ---------- */
 function openImportModal() {
   const cur = state.libs.find(l => l.library_id === state.curLib) || {};
   const sensitive = cur.mode === 'sensitive';
   const outbound = !!(state.settings && state.settings.outbound_enabled);
   const gate = sensitive
-    ? '<div class="warn-box">当前是敏感库：禁止任何出网抓取，请先切换到通用库再导入网页（本地新建 / 粘贴文本不受影响）。</div>'
-    : (outbound ? '' : '<div class="warn-box">「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后才会访问你提交的外部页面（可随时在设置里关闭；敏感库始终禁止出站）。</div>');
-  modal(`<h2>导入网页 <span class="muted" style="margin-left:0">抓取正文 → 转 Markdown → 入库</span></h2>
-    <div class="field"><label class="lb" for="impUrl">网页链接（http:// 或 https://）</label><input type="text" id="impUrl" placeholder="https://…" autocomplete="off" spellcheck="false"></div>
+    ? '<div class="warn-box">当前是敏感库：禁止任何出网抓取，请先切换到通用库再导入（本地新建 / 粘贴文本不受影响）。</div>'
+    : (outbound ? '' : '<div class="warn-box">「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后才会访问你提交的外部地址（可随时在设置里关闭；敏感库始终禁止出站）。</div>');
+  modal(`<h2>导入网页 / 文档 <span class="muted" style="margin-left:0">HTML · PDF · Word · Excel · PPT · TXT → Markdown → 入库</span></h2>
+    <div class="field"><label class="lb" for="impUrls">链接（一行一条，最多 30 条；多行按批量队列顺序抓取）</label>
+      <textarea id="impUrls" class="imp-urls" placeholder="https://…&#10;https://…/report.pdf" spellcheck="false"></textarea></div>
     <div class="grid2">
       <div class="field"><label class="lb" for="impCat">类别</label><input type="text" id="impCat" value="阅读剪藏" maxlength="20"></div>
       <div class="field"><label class="lb" for="impTopic">主题（留空用站点名）</label><input type="text" id="impTopic" value="" placeholder="留空则用站点名" maxlength="24"></div>
     </div>
     <div class="field"><label class="lb" for="impTags">标签（逗号分隔，可选）</label><input type="text" id="impTags" placeholder="网页剪藏, 待整理"></div>
-    <div class="hint">只访问你提交的这一个页面：不递归抓取站内链接、不登录、不绕过付费墙，遵守 robots.txt；自动去除导航、评论与页脚；原始页面存入该条目的「扩展/」目录；抓取与入库全程记入软件日志。新条目默认为「公开」密级（抓取内容不做合规重构）。</div>
+    <div class="imp-opts">
+      <label class="chk"><input type="checkbox" id="impLocalize" checked> 正文图片本地化到 <code>附件/assets/</code></label>
+      <label class="chk"><input type="checkbox" id="impSplit"> 混合内容按 <code>##</code> 章节拆为元素</label>
+    </div>
+    <div class="hint">只访问你提交的地址，不递归跟链、不登录、不绕过付费墙，遵守 robots.txt；同 URL 已入库时会提示是否仍要新建；单页最多本地化 12 张图片，失败图片保留原链接、不阻断入库；图片 / 拆分选项仅对 HTML 网页生效。抓取与入库全程记入软件日志。新条目默认为「公开」密级（抓取内容不做合规重构）。</div>
     ${gate}
     <div class="imp-msg" id="impMsg"></div>
+    <div id="impResult"></div>
     <div class="foot">
       <button class="btn" type="button" data-close>取消</button>
       <button class="btn primary" id="impGo" type="button" ${sensitive ? 'disabled' : ''}>${sensitive ? '敏感库禁止抓取' : (outbound ? '抓取并入库' : '开启出站并抓取')}</button>
     </div>`);
-  const urlInput = $('#impUrl'); if (urlInput) urlInput.focus();
+  const urlInput = $('#impUrls'); if (urlInput) urlInput.focus();
+  const readUrls = () => ($('#impUrls').value || '').split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
+  const collectOpts = () => ({
+    library_id: state.curLib,
+    category: ($('#impCat').value || '').trim(),
+    topic: ($('#impTopic').value || '').trim(),
+    tags: ($('#impTags').value || '').trim(),
+    localize_images: $('#impLocalize').checked,
+    split_sections: $('#impSplit').checked
+  });
+  const ensureOutbound = async (msg) => {
+    if (state.settings.outbound_enabled) return;
+    msg.className = 'imp-msg'; msg.textContent = '正在开启出站网络请求总开关…';
+    const s = await api('/settings', { method: 'PATCH', body: JSON.stringify({ outbound_enabled: true }) });
+    state.settings = Object.assign({}, state.settings, s.settings || {});
+    toast('出站网络请求已开启：仅访问你提交的地址，可在设置中随时关闭');
+  };
   $('#impGo').onclick = () => once($('#impGo'), async () => {
-    const url = $('#impUrl').value.trim();
-    const msg = $('#impMsg');
-    if (!url) { msg.className = 'imp-msg err'; msg.textContent = '请先填写网页链接'; $('#impUrl').focus(); return; }
+    const urls = readUrls();
+    const msg = $('#impMsg'), out = $('#impResult');
+    if (!urls.length) { msg.className = 'imp-msg err'; msg.textContent = '请先填写至少一个链接'; $('#impUrls').focus(); return; }
+    if (urls.length > 30) { msg.className = 'imp-msg err'; msg.textContent = '单次批量抓取最多 30 条链接'; return; }
     try {
-      if (!state.settings.outbound_enabled) {
-        msg.className = 'imp-msg'; msg.textContent = '正在开启出站网络请求总开关…';
-        const s = await api('/settings', { method: 'PATCH', body: JSON.stringify({ outbound_enabled: true }) });
-        state.settings = Object.assign({}, state.settings, s.settings || {});
-        toast('出站网络请求已开启：仅访问你提交的页面，可在设置中随时关闭');
+      await ensureOutbound(msg);
+      const opts = collectOpts();
+      if (urls.length === 1) {
+        msg.className = 'imp-msg'; msg.textContent = '正在抓取并抽取内容（最长约 15 秒；PDF / Office 文档最长约 30 秒），请稍候…';
+        const send = (onDup) => api('/capture/web', { method: 'POST', timeout: 60000, body: JSON.stringify({ ...opts, url: urls[0], on_duplicate: onDup }) });
+        const d = await send('skip');
+        if (d.status === 'skipped') {
+          const ex = d.existing || {};
+          const nDup = (d.duplicates || []).length;
+          const extra = nDup > 1 ? `（全库共有 ${nDup} 条同链接记录，最近一条为「${ex.title || ex.id}」）` : `「${ex.title || ex.id}」`;
+          msg.className = 'imp-msg'; msg.textContent = '';
+          confirmBox('该链接已入库', `该链接已抓取过 ${extra}。是否仍要新建一条重复条目？`, '仍然新建', async () => {
+            try {
+              const d2 = await send('new');
+              closeModal(); await loadSettings(); await loadLibs(); await loadItems(); await openItem(d2.item.id);
+              toast(`已新建重复条目：${d2.item.title}`);
+            } catch (e2) { toast(e2.message || '抓取失败'); }
+          });
+          return;
+        }
+        closeModal();
+        await loadSettings(); await loadLibs(); await loadItems(); await openItem(d.item.id);
+        const c = d.capture || {};
+        const kindTxt = c.page_kind && c.page_kind !== 'html' ? `（${String(c.page_kind).toUpperCase()} 文档）` : `（正文 ${c.char_count || 0} 字）`;
+        const elN = (d.elements || []).length, imgN = (d.images || {}).localized || 0;
+        toast(`已抓取并入库：${d.item.title}${kindTxt}${imgN ? ' · 图片本地化 ' + imgN + ' 张' : ''}${elN ? ' · 拆为 ' + elN + ' 个元素' : ''}`);
+        return;
       }
-      msg.className = 'imp-msg'; msg.textContent = '正在抓取页面并抽取正文（最长约 15 秒），请稍候…';
-      const d = await api('/capture/web', {
-        method: 'POST', timeout: 45000,
-        body: JSON.stringify({
-          library_id: state.curLib, url,
-          category: ($('#impCat').value || '').trim(),
-          topic: ($('#impTopic').value || '').trim(),
-          tags: ($('#impTags').value || '').trim()
-        })
-      });
-      closeModal();
-      await loadSettings();
-      await loadLibs();
-      await loadItems();
-      await openItem(d.item.id);
-      const c = d.capture || {};
-      toast(`已抓取并入库：${d.item.title}（正文 ${c.char_count || 0} 字）`);
+      msg.className = 'imp-msg'; msg.textContent = `正在按队列抓取 ${urls.length} 个链接（顺序执行，请稍候）…`;
+      const d = await api('/capture/web/batch', { method: 'POST', timeout: 300000, body: JSON.stringify({ ...opts, urls }) });
+      msg.className = 'imp-msg'; msg.textContent = `批量完成：共 ${d.total} 条（成功 ${d.created} / 跳过重复 ${d.skipped} / 失败 ${d.failed}）`;
+      out.innerHTML = `<div class="imp-result">${(d.results || []).map(x => {
+        const cls = x.status === 'created' ? 'ok' : x.status === 'skipped' ? 'warn' : 'bad';
+        const tag = x.status === 'created' ? '成功' : x.status === 'skipped' ? '跳过' : '失败';
+        const detail = x.status === 'failed' ? esc(x.error || x.code || '')
+          : (x.status === 'skipped' ? '已存在：' + esc(x.title || x.item_id || '') : esc(x.title || '') + (x.chars ? `（${x.chars} 字）` : ''));
+        return `<div class="imp-row"><span class="imp-tag ${cls}">${tag}</span><span class="imp-url">${esc(x.url)}</span><span class="imp-detail">${detail}</span></div>`;
+      }).join('')}</div>`;
+      await loadSettings(); await loadLibs(); await loadItems();
     } catch (e) {
       msg.className = 'imp-msg err'; msg.textContent = e.message || '抓取失败';
       toast(e.message || '抓取失败');
