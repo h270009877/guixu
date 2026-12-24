@@ -1,11 +1,24 @@
 # -*- coding: utf-8 -*-
-from fastapi import APIRouter, Body, Depends, Query
+import os
 
-from core import Core
+from fastapi import APIRouter, Body, Depends, Query
+from fastapi.responses import FileResponse
+
+from core import ApiError, Core
 from deps import get_core
 from services import notes
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
+
+# 条目附件中可在线预览的媒体类型（图片 / 视频 / 音频）；其它类型（HTML/SVG/脚本等）一律不通过本接口返回，
+# 避免同源存储型 XSS；白名单之外的文件只留在条目目录里，不对外提供。
+_ASSET_MIME = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+    ".webp": "image/webp", ".bmp": "image/bmp", ".avif": "image/avif",
+    ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".m4v": "video/mp4",
+    ".ogv": "video/ogg", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac",
+    ".wav": "audio/wav", ".ogg": "audio/ogg", ".flac": "audio/flac",
+}
 
 
 @router.get("")
@@ -83,3 +96,27 @@ def export_note(item_id: str, format: str = Query(default="html"), core: Core = 
     """M6：外链图文知识笔记导出（自包含单文件 HTML，图片本地化内嵌，不含脚本）。"""
     with core.lock:
         return notes.export_note(core, item_id, format)
+
+
+@router.get("/{item_id}/asset/{rel_path:path}")
+def get_item_asset(item_id: str, rel_path: str, core: Core = Depends(get_core)):
+    """读取条目「附件/」内的图片 / 视频 / 音频（正文离线查看用）。支持 Range（视频拖动播放）。
+
+    只允许 附件/ 下白名单媒体后缀；路径逐段校验 + realpath 前缀校验，拒绝目录穿越；其余类型 404。"""
+    rel = (rel_path or "").replace("\\", "/")
+    parts = [p for p in rel.split("/") if p]
+    if (not parts or parts[0] != "附件" or len(parts) < 2 or "\x00" in rel or ":" in rel
+            or any(p in (".", "..") for p in parts)):
+        raise ApiError("not_found", "文件不存在", 404)
+    ctype = _ASSET_MIME.get(os.path.splitext(parts[-1])[1].lower())
+    if not ctype:
+        raise ApiError("not_found", "文件不存在", 404)
+    with core.lock:
+        folder = core._path_of(item_id)
+    base = os.path.realpath(os.path.join(folder, "附件"))
+    full = os.path.realpath(os.path.join(base, *parts[1:]))
+    if not full.startswith(base + os.sep) or not os.path.isfile(full):
+        raise ApiError("not_found", "文件不存在", 404)
+    headers = {"Cache-Control": "private, max-age=86400", "Content-Disposition": "inline",
+               "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox"}
+    return FileResponse(full, media_type=ctype, headers=headers)

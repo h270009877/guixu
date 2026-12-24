@@ -260,31 +260,125 @@ async function openItem(id) {
   } catch (e) { toast(e.message); }
 }
 
-/* ---------- 详情：Markdown 渲染 / 结构化数据 / 页签 ---------- */
-function mdInline(t) {
-  return t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+/* ---------- 详情：Markdown 渲染（本地附件离线展示） / 结构化数据 / 页签 ---------- */
+/* 正文里的图片 / 视频在采集时保存到条目 附件/assets/，Markdown 中改写为相对路径（附件/assets/xxx）。
+   这里把相对路径映射到本机条目资源接口 /api/v1/items/<id>/asset/<path>，离线也能显示；
+   未本地化的外链图片不自动加载（CSP 只允许本地资源），改为可点击的原文链接。 */
+const MD_ASSET_PREFIX = '/api/v1/items/';
+const MD_VIDEO_EXT = /^(mp4|webm|mov|m4v|ogv)$/i;
+const MD_AUDIO_EXT = /^(mp3|m4a|aac|wav|ogg|flac)$/i;
+
+function mdAssetUrl(url, itemId) {
+  const u = String(url == null ? '' : url).trim();
+  if (!u) return '';
+  if (/^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,/i.test(u)) return u;
+  if (/^https?:\/\//i.test(u)) return '';
+  const clean = u.split('#')[0].split('?')[0].replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!itemId || !clean.startsWith('附件/') || clean.includes('..') || clean.includes(':')) return '';
+  return MD_ASSET_PREFIX + encodeURIComponent(itemId) + '/asset/' + clean.split('/').map(encodeURIComponent).join('/');
 }
-function mdToHtml(md) {
+
+function mdExtOf(url) {
+  const m = String(url || '').split(/[?#]/)[0].toLowerCase().match(/\.([a-z0-9]+)$/);
+  return m ? m[1] : '';
+}
+
+function mdMediaBlock(line, itemId) {
+  /* 独立成行的 [视频：xxx.mp4](附件/assets/xxx.mp4) → 本地播放器（音频同理） */
+  const m = String(line || '').trim().match(/^\[((?:视频|音频)[^\]\n]*)\]\(([^)\s]+)\)$/);
+  if (!m) return '';
+  const label = m[1], src = m[2], ext = mdExtOf(src), local = mdAssetUrl(src, itemId);
+  if (!local) return '';
+  if (MD_VIDEO_EXT.test(ext)) {
+    return '<figure class="md-media md-video"><video controls preload="metadata" playsinline src="' + esc(local) + '"></video>' +
+      '<figcaption>' + esc(label) + '</figcaption></figure>';
+  }
+  if (MD_AUDIO_EXT.test(ext)) {
+    return '<figure class="md-media md-audio"><audio controls preload="metadata" src="' + esc(local) + '"></audio>' +
+      '<figcaption>' + esc(label) + '</figcaption></figure>';
+  }
+  return '';
+}
+
+function mdImageBlock(line, itemId) {
+  /* 独立成行的图片，或原型常见的「图片外链原网页」写法：[![alt](img)](href) */
+  let m = String(line || '').trim().match(/^\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)$/);
+  let alt, src, href = '';
+  if (m) { alt = m[1]; src = m[2]; href = m[3]; }
+  else {
+    m = String(line || '').trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    if (!m) return '';
+    alt = m[1]; src = m[2];
+  }
+  const local = mdAssetUrl(src, itemId);
+  if (!local) {
+    if (/^https?:\/\//i.test(src)) {
+      return '<p class="md-ext-img"><a class="md-ext-link" href="' + esc(href || src) +
+        '" target="_blank" rel="noopener noreferrer">外链图片（未本地化）：' + esc(alt || src) + '</a></p>';
+    }
+    return '<p class="md-ext-img"><span class="chip">' + esc(alt || '图片') + '</span></p>';
+  }
+  const img = '<img src="' + esc(local) + '" alt="' + esc(alt) + '" loading="lazy" decoding="async">';
+  const inner = /^https?:\/\//i.test(href) ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' : img;
+  return '<figure class="md-media md-figure">' + inner + '</figure>';
+}
+
+function mdInline(t, itemId) {
+  const codes = [];
+  let s = String(t == null ? '' : t).replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+  s = esc(s);
+  // 1) 图片外链原网页：[![alt](img)](href)
+  s = s.replace(/\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)/g, (m, alt, src, href) => {
+    const local = mdAssetUrl(src, itemId);
+    if (local) {
+      const img = '<img class="md-inline-img" src="' + esc(local) + '" alt="' + alt + '" loading="lazy" decoding="async">';
+      return /^https?:\/\//i.test(href) ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' : img;
+    }
+    return /^https?:\/\//i.test(src) ? '<a href="' + esc(href || src) + '" target="_blank" rel="noopener noreferrer">外链图片：' + (alt || src) + '</a>' : (alt || '图片');
+  });
+  // 2) 行内图片
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, src) => {
+    const local = mdAssetUrl(src, itemId);
+    if (local) return '<img class="md-inline-img" src="' + esc(local) + '" alt="' + alt + '" loading="lazy" decoding="async">';
+    return /^https?:\/\//i.test(src) ? '<a href="' + esc(src) + '" target="_blank" rel="noopener noreferrer">外链图片：' + (alt || src) + '</a>' : (alt || '图片');
+  });
+  // 3) 链接：本地附件（含音视频）→ 条目资源地址；http(s) → 新窗口打开
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+    const local = mdAssetUrl(url, itemId);
+    if (local) return '<a class="md-file-link" href="' + esc(local) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+    if (/^https?:\/\//i.test(url)) return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+    return m;
+  });
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(?<![*\w])\*([^*\n]+)\*(?![*\w])/g, '<em>$1</em>');
+  return s.replace(/\u0000(\d+)\u0000/g, (m, n) => '<code>' + esc(codes[Number(n)]) + '</code>');
+}
+
+function mdToHtml(md, itemId) {
   const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
   const out = []; let i = 0; const para = [];
-  const flushP = () => { if (para.length) { out.push('<p>' + mdInline(esc(para.join(' '))) + '</p>'); para.length = 0; } };
+  const flushP = () => { if (para.length) { out.push('<p>' + mdInline(para.join(' '), itemId) + '</p>'); para.length = 0; } };
   while (i < lines.length) {
     const ln = lines[i];
     if (/^```/.test(ln)) { flushP(); const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; } i++; out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>'); continue; }
     if (/^\s*$/.test(ln)) { flushP(); i++; continue; }
-    if (/^#{1,4}\s+/.test(ln)) { flushP(); const lvl = Math.max(2, Math.min(4, ln.match(/^#+/)[0].length)); const tx = ln.replace(/^#{1,4}\s+/, ''); out.push('<h' + lvl + '>' + mdInline(esc(tx)) + '</h' + lvl + '>'); i++; continue; }
-    if (/^\s*[-*]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push('<li>' + mdInline(esc(lines[i].replace(/^\s*[-*]\s+/, ''))) + '</li>'); i++; } out.push('<ul>' + items.join('') + '</ul>'); continue; }
-    if (/^\s*\d+[.)]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { items.push('<li>' + mdInline(esc(lines[i].replace(/^\s*\d+[.)]\s+/, ''))) + '</li>'); i++; } out.push('<ol>' + items.join('') + '</ol>'); continue; }
-    if (/^>\s?/.test(ln)) { flushP(); const buf = []; while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, '')); i++; } out.push('<blockquote><p>' + mdInline(esc(buf.join(' '))) + '</p></blockquote>'); continue; }
+    if (/^#{1,4}\s+/.test(ln)) { flushP(); const lvl = Math.max(2, Math.min(4, ln.match(/^#+/)[0].length)); const tx = ln.replace(/^#{1,4}\s+/, ''); out.push('<h' + lvl + '>' + mdInline(tx, itemId) + '</h' + lvl + '>'); i++; continue; }
+    if (/^\s*[-*]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push('<li>' + mdInline(lines[i].replace(/^\s*[-*]\s+/, ''), itemId) + '</li>'); i++; } out.push('<ul>' + items.join('') + '</ul>'); continue; }
+    if (/^\s*\d+[.)]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { items.push('<li>' + mdInline(lines[i].replace(/^\s*\d+[.)]\s+/, ''), itemId) + '</li>'); i++; } out.push('<ol>' + items.join('') + '</ol>'); continue; }
+    if (/^>\s?/.test(ln)) { flushP(); const buf = []; while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, '')); i++; } out.push('<blockquote><p>' + mdInline(buf.join(' '), itemId) + '</p></blockquote>'); continue; }
     if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { flushP(); out.push('<hr>'); i++; continue; }
     if (/^\s*\|.*\|\s*$/.test(ln) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
       flushP();
-      const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => mdInline(esc(c.trim())));
+      const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => mdInline(c.trim(), itemId));
       const head = cells(ln); i += 2; const rows = [];
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(cells(lines[i])); i++; }
       out.push('<table><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
       continue;
     }
+    const mediaHtml = mdMediaBlock(ln, itemId);
+    if (mediaHtml) { flushP(); out.push(mediaHtml); i++; continue; }
+    const imgHtml = mdImageBlock(ln, itemId);
+    if (imgHtml) { flushP(); out.push(imgHtml); i++; continue; }
     para.push(ln.trim()); i++;
   }
   flushP();
@@ -457,7 +551,7 @@ function renderTabBody() {
     return;
   }
   if (tab === 'body') {
-    let inner = '<article class="md">' + mdToHtml(it.body || '') + '</article>';
+    let inner = '<article class="md">' + mdToHtml(it.body || '', it.id) + '</article>';
     if (it.elements && it.elements.length) {
       inner += `<section class="md-pool"><div class="mp-head"><div><h3>混合内容元素（${it.elements.length}）</h3><p>正文按章节拆为独立元素（各自带 内容.md / 版本/ / 操作日志.jsonl），可被全文检索独立命中</p></div></div><div class="el-list">` +
         it.elements.map(e => `<div class="el-row"><span class="el-ord">${esc(e.order)}</span><span class="type-chip">${esc(EL_TYPE[e.type] || e.type)}</span><span class="el-title">${esc(e.title)}</span><code>${esc(e.el_id)}</code></div>`).join('') + '</div></section>';
@@ -920,7 +1014,7 @@ function openImportModal() {
     </div>
     <div class="field"><label class="lb" for="impTags">标签（逗号分隔，可选）</label><input type="text" id="impTags" placeholder="网页剪藏, 待整理"></div>
     <div class="imp-opts" id="impOpts">
-      <label class="chk"><input type="checkbox" id="impLocalize" checked> 正文图片本地化到 <code>附件/assets/</code></label>
+      <label class="chk"><input type="checkbox" id="impLocalize" checked> 正文图片 / 视频本地化到 <code>附件/assets/</code></label>
       <label class="chk"><input type="checkbox" id="impSplit"> 混合内容按 <code>##</code> 章节拆为元素</label>
     </div>
     <div class="hint">只访问你提交的地址，不递归跟链、不登录、不绕过付费墙，遵守 robots.txt；同 URL 已入库时会提示是否仍要新建；单页最多本地化 12 张图片，失败图片保留原链接、不阻断入库；图片 / 拆分选项仅对 HTML 网页生效。抓取与入库全程记入软件日志。新条目默认为「公开」密级（抓取内容不做合规重构）。</div>
@@ -1005,7 +1099,7 @@ function openImportModal() {
       <div class="sniff-sec" style="margin-top:10px">附加选项 <span class="muted">对本次按模块抓取生效</span></div>
       <div class="sniff-scope sniff-extra">
         <label class="chk"><input type="checkbox" id="snLocalize" ${sug.localize_images ? 'checked' : ''} ${(byKey.images || {}).available ? '' : 'disabled'}>
-          <span class="sc-txt"><span>将所勾选模块里的图片本地化到 <code>附件/assets/</code></span><span class="sc-detail">${esc((byKey.images || {}).detail || '单页最多本地化 12 张，失败保留原链接')}</span></span></label>
+          <span class="sc-txt"><span>将所勾选模块里的图片 / 视频本地化到 <code>附件/assets/</code></span><span class="sc-detail">${esc((byKey.images || {}).detail || '单页最多本地化 200 张图片，失败保留原链接')}</span></span></label>
         <label class="chk"><input type="checkbox" id="snSplit" ${sug.split_sections ? 'checked' : ''} ${(byKey.sections || {}).available ? '' : 'disabled'}>
           <span class="sc-txt"><span>按 <code>##</code> 章节拆为独立元素</span><span class="sc-detail">${esc((byKey.sections || {}).detail || '按 Markdown 二级标题拆分入库')}</span></span></label>
       </div>
@@ -1214,9 +1308,9 @@ function openImportModal() {
         await loadSettings(); await loadLibs(); await loadItems(); await openItem(d.item.id);
         const c = d.capture || {};
         const kindTxt = c.page_kind && c.page_kind !== 'html' ? `（${String(c.page_kind).toUpperCase()} 文档）` : `（正文 ${c.char_count || 0} 字）`;
-        const elN = (d.elements || []).length, imgN = (d.images || {}).localized || 0;
+        const elN = (d.elements || []).length, imgN = (d.images || {}).localized || 0, vidN = ((d.images || {}).media || {}).localized || 0;
         const modN = (((d.modules || {}).selected) || []).length;
-        toast(`已抓取并入库：${d.item.title}${kindTxt}${modN ? ' · 按 ' + modN + ' 个模块抽取' : ''}${imgN ? ' · 图片本地化 ' + imgN + ' 张' : ''}${elN ? ' · 拆为 ' + elN + ' 个元素' : ''}`);
+        toast(`已抓取并入库：${d.item.title}${kindTxt}${modN ? ' · 按 ' + modN + ' 个模块抽取' : ''}${imgN ? ' · 图片本地化 ' + imgN + ' 张' : ''}${vidN ? ' · 视频/音频本地化 ' + vidN + ' 个' : ''}${elN ? ' · 拆为 ' + elN + ' 个元素' : ''}`);
         return;
       }
       msg.className = 'imp-msg'; msg.textContent = `正在按队列抓取 ${urls.length} 个链接（顺序执行，请稍候）…`;

@@ -220,6 +220,16 @@ button{cursor:pointer}
 .md pre{margin:13px 0;padding:13px 15px;border-radius:10px;background:#1F1F1D;overflow-x:auto}
 .md pre code{display:block;background:transparent;padding:0;color:#D8D8D2;font-size:12px;line-height:1.75;white-space:pre;border-radius:0}
 .md hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+/* 正文本地图片 / 视频（采集时保存到 附件/assets/，离线可看） */
+.md .md-media{margin:14px 0}
+.md .md-figure{text-align:center}
+.md .md-figure img{display:inline-block;max-width:100%;height:auto;border-radius:8px;vertical-align:top}
+.md .md-video video{display:block;width:100%;max-height:70vh;border-radius:10px;background:#111}
+.md .md-audio audio{display:block;width:100%}
+.md .md-media figcaption{margin-top:6px;font-size:12px;color:var(--ink-3);text-align:center;word-break:break-all}
+.md .md-inline-img{max-width:100%;height:auto;border-radius:6px;vertical-align:middle}
+.md .md-ext-img{margin:10px 0}
+.md .md-ext-link{font-size:12.5px;color:var(--accent);word-break:break-all}
 
 /* code panel (light page) */
 .code-panel{position:relative;border-radius:12px;background:#1D1D1B;overflow:hidden;box-shadow:0 8px 22px rgba(18,18,16,.12)}

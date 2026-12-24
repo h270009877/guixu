@@ -16,7 +16,7 @@
   9. 按模块勾选抽取（M6.6，可选 module_ids）：只取勾选的页面模块拼 Markdown；勾中的内嵌 PDF / Markdown / Office
      附件最多再下载 5 个并追加为「附件：xxx」小节（失败只记报告不阻断入库）；空选 400 / 未知编号 409 modules_mismatch
 
-明确不做（留给后续里程碑）：JS 动态渲染、OCR、视频/音频下载与转写。
+明确不做（留给后续里程碑）：JS 动态渲染、OCR、视频/音频转写（视频 / 音频本体可随正文下载到 附件/assets/）。
 （合规 16 项预览已在 M2 实现，见 routers/compliance.py；采集流不强制复核合规，见操作流程图 R4，勿再当作“不做”。）
 """
 import hashlib
@@ -30,6 +30,7 @@ import threading
 import time
 import urllib.robotparser
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from html import unescape
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
@@ -75,19 +76,32 @@ IMAGE_MIME_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "
                   "image/webp": "webp", "image/bmp": "bmp", "image/avif": "avif"}
 IMG_EXT_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                 ".webp": "image/webp", ".bmp": "image/bmp", ".avif": "image/avif"}
+# 视频 / 音频（v0.9.0 补全：正文内的「[视频：文件.mp4](url)」链接一并下载到 附件/assets/）
+MEDIA_MIME_EXT = {"video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
+                  "video/x-m4v": "m4v", "video/ogg": "ogv",
+                  "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "aac",
+                  "audio/wav": "wav", "audio/x-wav": "wav", "audio/ogg": "ogg", "audio/flac": "flac"}
+MEDIA_EXT_MIME = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
+                  ".m4v": "video/mp4", ".ogv": "video/ogg",
+                  ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac",
+                  ".wav": "audio/wav", ".ogg": "audio/ogg", ".flac": "audio/flac"}
 
 MAX_HTML_BYTES = 5 * 1024 * 1024
 MAX_DOC_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_MEDIA_BYTES = 60 * 1024 * 1024
 MAX_ROBOTS_BYTES = 256 * 1024
 MAX_REDIRECTS = 5
 MAX_URL_LEN = 2048
 MAX_TITLE_LEN = 120
-MAX_IMAGES = 12                          # 单页最多本地化 12 张正文图片
+MAX_IMAGES = 200                         # 单页最多本地化 200 张正文图片（设计图集常 50–100+ 张）
+MAX_MEDIA = 8                            # 单页最多本地化 8 个视频 / 音频文件
+MAX_ASSET_WORKERS = 6                    # 资源并发下载线程数
 MIN_CONTENT_CHARS = 80                   # HTML 正文短于该值视为抽取失败（登录墙 / 纯脚本页 / 空页）
 MIN_DOC_CHARS = 20                       # 文档/纯文本抽取文字下限（去空白）
 TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 ASSET_TIMEOUT = httpx.Timeout(10.0, connect=4.0)
+MEDIA_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
 MIN_HOST_GAP = 1.0                       # 同域名两次抓取间隔（礼貌抓取）
 ROBOTS_TTL = 3600.0
 
@@ -101,6 +115,7 @@ _robots_lock = threading.Lock()
 _robots_cache = {}                        # origin -> (expires_at, RobotFileParser | None)
 
 _MD_IMG_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+_MD_MEDIA_RE = re.compile(r"\[((?:视频|音频)[^\]\n]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 
 @dataclass
@@ -419,10 +434,11 @@ def fetch_html(url, allow_private=False, timeout=None, max_bytes=MAX_HTML_BYTES)
     return fetch_url(url, allow_private=allow_private, timeout=timeout, max_bytes=max_bytes)
 
 
-def _fetch_asset(url, allow_private=False, max_bytes=MAX_IMAGE_BYTES, timeout=None):
-    """轻量二进制下载（图片等资源）：逐跳地址校验，返回 (final_url, status, ctype, raw)。"""
+def _fetch_asset(url, allow_private=False, max_bytes=MAX_IMAGE_BYTES, timeout=None, referer="", media=False):
+    """轻量二进制下载（图片 / 视频 / 音频等资源）：逐跳地址校验，返回 (final_url, status, ctype, raw)。"""
     cur = url
-    headers = {"User-Agent": UA, "Accept": "image/avif,image/webp,image/png,image/*;q=0.8,*/*;q=0.5"}
+    headers = {"User-Agent": UA, "Referer": referer or "/",
+               "Accept": ("*/*" if media else "image/avif,image/webp,image/png,image/*;q=0.8,*/*;q=0.5")}
     with httpx.Client(follow_redirects=False, timeout=timeout or ASSET_TIMEOUT, headers=headers) as client:
         for hop in range(MAX_REDIRECTS + 1):
             u = urlsplit(cur)
@@ -828,56 +844,147 @@ def build_body(page, article):
     return head + "\n\n" + article.markdown
 
 
-# ---------------- 正文图片本地化 ----------------
+# ---------------- 正文图片 / 视频本地化 ----------------
 
-def localize_markdown_images(markdown, base_url, allow_private=False):
-    """把 Markdown 中的远程图片下载到 附件/assets/<sha16>.<ext> 并改写为相对路径。
-    返回 (新正文, extras{相对路径: bytes}, 报告)；单张失败不影响入库，保留原链接并记入报告。"""
-    report = {"total": 0, "localized": 0, "failed": [], "skipped": [], "files": []}
-    extras = {}
-    seen = {}
-    state = {"count": 0}
-
-    def repl(m):
-        alt, src = m.group(1), m.group(2)
-        report["total"] += 1
-        if state["count"] >= MAX_IMAGES:
-            report["skipped"].append({"url": src[:200], "reason": "max_images"})
-            return m.group(0)
-        try:
-            absu = normalize_url(urljoin(base_url, unescape(src)))
-        except ApiError as e:
-            report["failed"].append({"url": src[:200], "reason": e.code})
-            return m.group(0)
-        if absu in seen:
-            return f"![{alt}]({seen[absu]})"
-        host = urlsplit(absu).hostname or ""
-        try:
-            if not robots_allowed(absu, allow_private=allow_private):
-                raise ApiError("robots_disallowed", "robots.txt 不允许", 403)
-            _polite_wait(host, allow_private)
-            final, status, ctype, raw = _fetch_asset(absu, allow_private=allow_private)
-        except ApiError as e:
-            report["failed"].append({"url": absu[:200], "reason": e.code})
-            return m.group(0)
+def _localize_asset_job(kind, absu, base_url, allow_private=False):
+    """下载单个资源并分类；不抛异常，返回 {ok, rel?, reason?}。图片与音视频分别套用体积 / 类型上限。"""
+    try:
+        if kind == "media":
+            final, _status, ctype, raw = _fetch_asset(
+                absu, allow_private=allow_private, max_bytes=MAX_MEDIA_BYTES, timeout=MEDIA_TIMEOUT,
+                referer=base_url, media=True)
+        else:
+            final, _status, ctype, raw = _fetch_asset(
+                absu, allow_private=allow_private, referer=base_url)
+    except ApiError as e:
+        return {"ok": False, "reason": e.code}
+    if kind == "media":
+        if not ctype:
+            ctype = MEDIA_EXT_MIME.get(os.path.splitext(urlsplit(final).path)[1].lower(), "")
+        ext = MEDIA_MIME_EXT.get(ctype)
+        if not ext and ctype in ("", "application/octet-stream", "binary/octet-stream"):
+            ext = os.path.splitext(urlsplit(final).path)[1].lower().lstrip(".")
+            if ("." + ext) not in MEDIA_EXT_MIME:
+                ext = ""
+            else:
+                ctype = MEDIA_EXT_MIME["." + ext]
+        if not ext:
+            return {"ok": False, "reason": f"not_media:{ctype or 'unknown'}"}
+    else:
         if not ctype:
             ctype = IMG_EXT_MIME.get(os.path.splitext(urlsplit(final).path)[1].lower(), "")
         ext = IMAGE_MIME_EXT.get(ctype)
         if not ext:
-            report["failed"].append({"url": absu[:200], "reason": f"not_image:{ctype or 'unknown'}"})
-            return m.group(0)
-        digest = hashlib.sha256(raw).hexdigest()
-        rel = f"附件/assets/{digest[:16]}.{ext}"
-        if rel not in extras:
-            extras[rel] = raw
-            report["files"].append({"url": absu[:300], "path": rel, "bytes": len(raw), "mime": ctype,
-                                    "sha256": "sha256:" + digest})
-        seen[absu] = rel
-        state["count"] += 1
-        report["localized"] += 1
-        return f"![{alt}]({rel})"
+            return {"ok": False, "reason": f"not_image:{ctype or 'unknown'}"}
+    digest = hashlib.sha256(raw).hexdigest()
+    rel = f"附件/assets/{digest[:16]}.{ext}"
+    return {"ok": True, "rel": rel, "raw": raw, "bytes": len(raw), "mime": ctype,
+            "sha256": "sha256:" + digest, "url": absu}
 
-    new_md = _MD_IMG_RE.sub(repl, markdown or "")
+
+def localize_markdown_images(markdown, base_url, allow_private=False):
+    """把 Markdown 中的远程图片与视频 / 音频下载到 附件/assets/<sha16>.<ext> 并改写为相对路径。
+    返回 (新正文, extras{相对路径: bytes}, 报告)；单个资源失败不影响入库，保留原链接并记入报告。
+    资源是页面子资源（浏览器加载资源时不看 robots.txt），这里只做地址安全校验（SSRF 防护）。"""
+    text = markdown or ""
+    report = {"total": 0, "localized": 0, "failed": [], "skipped": [], "files": [],
+              "media": {"total": 0, "localized": 0, "failed": [], "skipped": [], "files": []}}
+    extras = {}
+    img_jobs, media_jobs = [], []
+    img_seen, media_seen = set(), set()
+
+    for m in _MD_IMG_RE.finditer(text):
+        src = m.group(2)
+        report["total"] += 1
+        try:
+            absu = normalize_url(urljoin(base_url, unescape(src)))
+        except ApiError as e:
+            report["failed"].append({"url": src[:200], "reason": e.code})
+            continue
+        if absu in img_seen:
+            continue
+        img_seen.add(absu)
+        if len(img_jobs) >= MAX_IMAGES:
+            report["skipped"].append({"url": absu[:200], "reason": "max_images"})
+        else:
+            img_jobs.append(absu)
+
+    for m in _MD_MEDIA_RE.finditer(text):
+        src = m.group(2)
+        ext0 = os.path.splitext(urlsplit(unescape(src)).path)[1].lower()
+        if ext0 not in MEDIA_EXT_MIME:
+            continue                                  # 只处理指向真实媒体文件的「视频 / 音频」链接
+        report["media"]["total"] += 1
+        try:
+            absu = normalize_url(urljoin(base_url, unescape(src)))
+        except ApiError as e:
+            report["media"]["failed"].append({"url": src[:200], "reason": e.code})
+            continue
+        if absu in media_seen:
+            continue
+        media_seen.add(absu)
+        if len(media_jobs) >= MAX_MEDIA:
+            report["media"]["skipped"].append({"url": absu[:200], "reason": "max_media"})
+        else:
+            media_jobs.append(absu)
+
+    results = {}
+    jobs = [("image", u) for u in img_jobs] + [("media", u) for u in media_jobs]
+    if jobs:
+        with ThreadPoolExecutor(max_workers=min(MAX_ASSET_WORKERS, len(jobs))) as pool:
+            futs = {pool.submit(_localize_asset_job, kind, u, base_url, allow_private): (kind, u)
+                    for kind, u in jobs}
+            for fut, (kind, u) in futs.items():
+                try:
+                    results[(kind, u)] = fut.result()
+                except Exception as e:                  # 兜底：单资源异常不影响入库
+                    results[(kind, u)] = {"ok": False, "reason": f"fetch_failed:{e.__class__.__name__}"}
+
+    mapping = {}
+    for u in img_jobs:
+        r = results.get(("image", u)) or {"ok": False, "reason": "fetch_failed"}
+        if r.get("ok"):
+            rel = r["rel"]
+            if rel not in extras:
+                extras[rel] = r["raw"]
+                report["files"].append({"url": u[:300], "path": rel, "bytes": r["bytes"], "mime": r["mime"],
+                                        "sha256": r["sha256"]})
+            mapping[u] = rel
+            report["localized"] += 1
+        else:
+            report["failed"].append({"url": u[:200], "reason": r.get("reason") or "fetch_failed"})
+    for u in media_jobs:
+        r = results.get(("media", u)) or {"ok": False, "reason": "fetch_failed"}
+        if r.get("ok"):
+            rel = r["rel"]
+            if rel not in extras:
+                extras[rel] = r["raw"]
+                report["media"]["files"].append({"url": u[:300], "path": rel, "bytes": r["bytes"],
+                                                 "mime": r["mime"], "sha256": r["sha256"]})
+            mapping[u] = rel
+            report["media"]["localized"] += 1
+        else:
+            report["media"]["failed"].append({"url": u[:200], "reason": r.get("reason") or "fetch_failed"})
+
+    def _abs_of(src):
+        try:
+            return normalize_url(urljoin(base_url, unescape(src)))
+        except ApiError:
+            return None
+
+    def repl_img(m):
+        rel = mapping.get(_abs_of(m.group(2)))
+        return f"![{m.group(1)}]({rel})" if rel else m.group(0)
+
+    def repl_media(m):
+        rel = mapping.get(_abs_of(m.group(2)))
+        return f"[{m.group(1)}]({rel})" if rel else m.group(0)
+
+    report["localized"] = sum(1 for m in _MD_IMG_RE.finditer(text) if mapping.get(_abs_of(m.group(2))))
+    report["media"]["localized"] = sum(1 for m in _MD_MEDIA_RE.finditer(text)
+                                       if mapping.get(_abs_of(m.group(2))))
+    new_md = _MD_IMG_RE.sub(repl_img, text)
+    new_md = _MD_MEDIA_RE.sub(repl_media, new_md)
     return new_md, extras, report
 
 
@@ -1105,10 +1212,15 @@ def _commit_web_capture(core, page, article, module_report, *, lib_id, category=
                           "structure_key": (module_report or {}).get("structure_key")},
             elements=elements,
         )
-        if images_report and images_report.get("total"):
-            core.log("asset_localize", f"正文图片本地化：成功 {images_report['localized']} / 共 {images_report['total']}",
+        med = (images_report or {}).get("media") or {}
+        if images_report and (images_report.get("total") or med.get("total")):
+            media_txt = f"；视频 / 音频 {med.get('localized', 0)} / 共 {med.get('total', 0)}" if med.get("total") else ""
+            core.log("asset_localize",
+                     f"正文图片本地化：成功 {images_report['localized']} / 共 {images_report['total']}{media_txt}",
                      {"item_id": item["id"], "total": images_report["total"], "localized": images_report["localized"],
-                      "failed": len(images_report.get("failed") or [])})
+                      "failed": len(images_report.get("failed") or []),
+                      "media_total": med.get("total", 0), "media_localized": med.get("localized", 0),
+                      "media_failed": len(med.get("failed") or [])})
         core.log("web_fetch_done",
                  f"抓取完成：{host}（{page.raw_bytes / 1024:.0f} KB，{page.elapsed_ms} ms，"
                  f"{'正文 ' + str(article.char_count) + ' 字' if page.kind == 'html' else KIND_LABEL.get(page.kind, page.kind)}）",
@@ -1117,6 +1229,7 @@ def _commit_web_capture(core, page, article, module_report, *, lib_id, category=
                   "bytes": page.raw_bytes, "elapsed_ms": page.elapsed_ms, "chars": article.char_count,
                   "extractor": article.extractor,
                   "images_localized": (images_report or {}).get("localized", 0),
+                  "media_localized": ((images_report or {}).get("media") or {}).get("localized", 0),
                   "elements": len(elements or []), "sniff_id": sniff_ref,
                   "modules_selected": len((module_report or {}).get("selected") or []) if module_report else 0,
                   "structure_key": (module_report or {}).get("structure_key")})

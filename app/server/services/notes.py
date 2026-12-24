@@ -129,10 +129,11 @@ h1 { font-size:26px; line-height:1.4; margin:0 0 10px; font-weight:600; letter-s
 """
 
 _IMG_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+_MD_MEDIA_RE = re.compile(r"\[((?:视频|音频)[^\]\n]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 
-def _local_image_data_uri(folder, url, cache, budget):
-    """把条目目录内的本地图片读成 data URI（单张 ≤2MB，总计 ≤8MB）；外链或不存在返回 None。"""
+def _local_file_data_uri(folder, url, cache, budget, prefix, max_single):
+    """把条目目录内的本地文件读成 data URI（单文件 ≤max_single，总计 ≤8MB）；外链或不存在返回 None。"""
     if re.match(r"^(https?:|data:|mailto:)", url or "", re.I):
         return None
     rel = (url or "").split("#")[0].split("?")[0].replace("\\", "/")
@@ -151,10 +152,10 @@ def _local_image_data_uri(folder, url, cache, budget):
         size = os.path.getsize(full)
     except OSError:
         return None
-    if size > 2 * 1024 * 1024 or budget["used"] + size > 8 * 1024 * 1024:
+    if size > max_single or budget["used"] + size > 8 * 1024 * 1024:
         return None
     mime = mimetypes.guess_type(full)[0] or "application/octet-stream"
-    if not mime.startswith("image/"):
+    if not mime.startswith(prefix):
         return None
     try:
         with open(full, "rb") as f:
@@ -165,6 +166,16 @@ def _local_image_data_uri(folder, url, cache, budget):
     uri = f"data:{mime};base64," + base64.b64encode(raw).decode("ascii")
     cache[key] = uri
     return uri
+
+
+def _local_image_data_uri(folder, url, cache, budget):
+    """本地图片 → data URI（单张 ≤2MB）。"""
+    return _local_file_data_uri(folder, url, cache, budget, "image/", 2 * 1024 * 1024)
+
+
+def _local_media_data_uri(folder, url, cache, budget):
+    """本地视频 / 音频 → data URI（单文件 ≤4MB；与图片共用 8MB 总额度）。"""
+    return _local_file_data_uri(folder, url, cache, budget, ("video/", "audio/"), 4 * 1024 * 1024)
 
 
 def _inline_md(text, folder, ctx):
@@ -311,6 +322,24 @@ def md_to_html(body, folder):
                 else:
                     ctx["broken"] += 1
                     out.append(f'<p><span class="chip">{_esc("图片未随条目保存：" + (alt or url))}</span></p>')
+            i += 1
+            continue
+        m = _MD_MEDIA_RE.fullmatch(stripped)
+        if m:
+            flush_para()
+            label, url = m.group(1), m.group(2)
+            uri = _local_media_data_uri(folder, url, ctx["cache"], ctx["budget"])
+            if uri:
+                ctx["embedded"] += 1
+                tag = "audio" if label.startswith("音频") else "video"
+                out.append(f'<figure><{tag} controls preload="metadata" src="{uri}"></{tag}>'
+                           f'<figcaption>{_esc(label)}</figcaption></figure>')
+            elif re.match(r"^https?://", url, re.I):
+                ctx["external"] += 1
+                out.append(f'<p><span class="chip">{_esc(label + "（外链未本地化）")}</span></p>')
+            else:
+                ctx["broken"] += 1
+                out.append(f'<p><span class="chip">{_esc(label + "（文件未内嵌，见条目附件）")}</span></p>')
             i += 1
             continue
         para.append(ln)
