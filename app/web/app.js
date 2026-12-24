@@ -1,15 +1,20 @@
-/* 归墟 v0.2.0 前端（原生 JS，无构建） */
+/* 归墟 v0.3.0 前端（原生 JS，无构建）：受保护白名单 / 条目密级 / 导出拦截 / 16 项合规 */
 'use strict';
 
 const state = { libs: [], curLib: null, items: [], q: '', selected: null, item: null, logs: [], settings: { outbound_enabled: false } };
 const ACTIONS = {
   app_start: '启动', vault_open: '打开库', library_create: '新建库', library_switch: '切换库',
-  library_egress_change: '出站策略', item_create: '新建条目', item_edit: '编辑条目', search: '检索',
-  whitelist_mark: '加白名单', whitelist_unmark: '移白名单', egress_allowed: '出站通过', egress_blocked: '出站拒绝',
+  library_egress_change: '出站策略', item_create: '新建条目', item_edit: '编辑条目', item_move: '移动条目', search: '检索',
+  whitelist_mark: '加入保护', whitelist_unmark: '移出保护', whitelist_backfill: '启动补标',
+  egress_allowed: '出站通过', egress_blocked: '出站拒绝',
+  security_level_change: '切换密级', security_sensitive_move: '移入敏感库',
+  export_ok: '导出', export_blocked: '导出拦截',
+  compliance_check: '合规校验', compliance_refactor: '自动重构',
   web_fetch_start: '开始抓取', web_fetch_done: '抓取结束', import_commit: '网页入库',
   ai_switch_on: '开启出站', ai_switch_off: '关闭出站'
 };
-const WL_TEXT = { unmarked: '未标记', active: '白名单生效', stale: '已过期（内容已变更）', pending: '待复核（标记来源异常）' };
+const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
+const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
 const $ = (s, r = document) => r.querySelector(s);
 
 function esc(s) {
@@ -25,7 +30,7 @@ function fmtTime(iso) {
 function toast(msg) {
   const el = $('#toast');
   el.textContent = msg; el.classList.add('show');
-  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2200);
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2400);
 }
 async function api(path, opt = {}) {
   const { timeout = 15000, ...rest } = opt;
@@ -35,7 +40,7 @@ async function api(path, opt = {}) {
     const res = await fetch('/api/v1' + path, { headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, ...rest });
     let data = {};
     try { data = await res.json(); } catch (e) { /* 非 JSON 响应按状态码报错 */ }
-    if (!res.ok) throw new Error((data.error && data.error.message) || ('请求失败（' + res.status + '）'));
+    if (!res.ok) { const err = new Error((data.error && data.error.message) || ('请求失败（' + res.status + '）')); err.code = data.error && data.error.code; err.status = res.status; throw err; }
     return data;
   } catch (e) {
     if (e && e.name === 'AbortError') throw new Error('请求超时：本地服务未响应');
@@ -53,6 +58,10 @@ function wlDot(wl) {
   if (!wl) return '';
   const cls = wl.state === 'active' ? 'ok' : wl.state === 'stale' ? 'stale' : wl.state === 'pending' ? 'pending' : '';
   return `<span class="dot ${cls}" title="${esc(WL_TEXT[wl.state] || '')}"></span>`;
+}
+function secBadge(lvl, short) {
+  const k = SEC[lvl] ? lvl : 'public';
+  return `<span class="sec-badge ${k}">${esc(short ? SEC[k] : ('密级：' + SEC[k]))}</span>`;
 }
 function hl(text) {
   let out = esc(text || '');
@@ -111,8 +120,9 @@ function renderList() {
     const wl = it.whitelist || { state: 'unmarked' };
     const snip = it._search ? `<div class="snip">${hl(it.snippet)}</div>` : '';
     const cat = [it.category || '收件箱', it.topic].filter(Boolean).join(' / ');
+    const sec = (it.security_level && it.security_level !== 'public') ? ` <span class="sec-mini ${it.security_level}">${esc(SEC[it.security_level])}</span>` : '';
     return `<button class="item-card ${it.id === state.selected ? 'active' : ''}" data-id="${esc(it.id)}" type="button">
-      <div class="t">${wlDot(wl)}<span class="tx">${esc(it.title)}</span></div>
+      <div class="t">${wlDot(wl)}<span class="tx">${esc(it.title)}</span>${sec}</div>
       <div class="m"><span>${esc(cat)}</span><span>·</span><span>v${esc(it.version)}</span><span>·</span><span>${esc(fmtTime(it.updated))}</span></div>
       ${snip}
     </button>`;
@@ -131,14 +141,14 @@ async function openItem(id) {
 function renderDetail() {
   const it = state.item, box = $('#detail');
   if (!it) { box.innerHTML = '<div class="empty">从左侧选择一条知识，或用顶栏搜索</div>'; return; }
-  const wl = it.whitelist;
-  const blocked = wl.library_blocked;
-  const stateText = blocked ? `${WL_TEXT[wl.state] || wl.state} · 当前库为敏感库，白名单不生效` : (WL_TEXT[wl.state] || wl.state);
-  const badgeCls = wl.state === 'active' && !blocked ? 'ok' : (wl.state === 'stale' || wl.state === 'pending' || blocked) ? 'warn' : 'neutral';
-  const hasBlock = wl.state !== 'unmarked';
-  const wlBtn = (wl.state === 'active' || wl.state === 'stale')
-    ? `<button class="btn small" id="btnWl" type="button">${wl.state === 'stale' ? '按当前内容重新确认' : '修改白名单'}</button>`
-    : `<button class="btn small" id="btnWl" type="button">加入白名单</button>`;
+  const wl = it.whitelist || { state: 'unmarked' };
+  const lvl = it.security_level || 'public';
+  const stateText = WL_TEXT[wl.state] || wl.state;
+  const badgeCls = wl.state === 'active' ? 'ok' : (wl.state === 'stale' || wl.state === 'pending') ? 'warn' : 'neutral';
+  const prot = !!it.protected;
+  const wlBtn = prot
+    ? `<button class="btn small" id="btnWl" type="button">${wl.state === 'active' ? '刷新保护标记' : '重新确认保护'}</button>`
+    : `<button class="btn small" id="btnWl" type="button">加入白名单（受保护）</button>`;
   const src = (it.source && it.source.url) ? it.source : null;
   const srcHtml = src ? `<div class="source-line">来源：<a href="${esc(src.url)}" target="_blank" rel="noopener noreferrer">${esc(src.label || src.url)}</a>${src.site ? ' · ' + esc(src.site) : ''}${src.author ? ' · ' + esc(src.author) : ''}${src.published_at ? ' · 发布于 ' + esc(src.published_at) : ''}${src.captured_at ? ' · 抓取于 ' + esc(fmtTime(src.captured_at)) : ''}</div>` : '';
   box.innerHTML = `<article class="detail">
@@ -147,7 +157,9 @@ function renderDetail() {
       <span>${esc(it.library_name)}${it.library_mode === 'sensitive' ? '（敏感库）' : ''}</span>
       <span>${esc(it.category || '收件箱')} / ${esc(it.topic || '通用')}</span>
       <span>v${esc(it.version)}</span><span>更新 ${esc(fmtTime(it.updated))}</span>
+      ${secBadge(lvl)}
       ${it.type === 'web' ? '<span class="type-chip">网页剪藏 · 已存档原始页面</span>' : ''}
+      ${prot ? '<span class="type-chip protect">受保护 · 禁止导出</span>' : ''}
       <span><code>${esc(it.id)}</code></span>
     </div>
     ${srcHtml}
@@ -155,15 +167,26 @@ function renderDetail() {
     <div class="actions">
       <button class="btn small" id="btnEdit" type="button">编辑</button>
       ${wlBtn}
-      ${hasBlock ? '<button class="btn small danger" id="btnWlClear" type="button">移出白名单</button>' : ''}
+      ${prot ? '<button class="btn small danger" id="btnWlClear" type="button">移出白名单…</button>' : ''}
+      <button class="btn small" id="btnExport" type="button" ${it.export_blocked ? `disabled title="${esc(it.export_blocked_reason === 'protected_whitelist' ? '受保护条目禁止导出，请先移出白名单' : '敏感库条目禁止导出')}"` : ''}>导出 Markdown</button>
       <button class="btn small" id="btnEgress" type="button">出站资格自检</button>
     </div>
     <div class="panel">
-      <div class="ph">白名单标识 <span class="badge ${badgeCls}">${esc(stateText)}</span></div>
+      <div class="ph">保密级别 ${secBadge(lvl)}</div>
       <div class="pbody">
-        <p>受信任范围：${wl.scopes && wl.scopes.length ? wl.scopes.map(s => `<code>${esc(s)}</code>`).join(' ') : '—'}</p>
+        <p>公开 / 内部：仅提示、不拦截；私密 / 机密：<b>自动归入敏感库</b>（禁止导出与出网）；<b>机密</b>自动加入受保护白名单。</p>
+        <div class="sec-opts" id="secOpts">
+          ${['public', 'internal', 'private', 'confidential'].map(k => `<button class="sec-opt ${k} ${k === lvl ? 'on' : ''}" data-sec="${k}" type="button">${SEC[k]}</button>`).join('')}
+        </div>
+        <p class="muted" style="margin-left:0">${lvl === 'private' ? '私密：已归入敏感库，禁止导出与出网。' : lvl === 'confidential' ? '机密：已归入敏感库并自动加入受保护白名单（禁止导出、不接受外部 AI 引用与分析）。' : lvl === 'internal' ? '内部：仅提示、不拦截；发送给外部 AI 前会附加「内部资料」提示。' : '公开：无额外提示。'}</p>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph">白名单（受软件保护） <span class="badge ${badgeCls}">${esc(stateText)}</span></div>
+      <div class="pbody">
+        <p>受保护 = <b>禁止导出</b>、<b>不被外部 AI 引用与分析</b>（智能分析 / 总结页外部引擎都不引用）。标记不升版本、不改内容指纹，只追加治理事件。</p>
         <p>标记编号：${wl.mark_id ? `<code>${esc(wl.mark_id)}</code>` : '—'}　绑定内容指纹：${wl.bound_content_hash ? `<code>${esc(String(wl.bound_content_hash).slice(0, 22))}…</code>` : '—'}</p>
-        <p class="muted" style="margin-left:0">标记随 正文.md 持久保存；绑定 content_hash，正文或标题/标签/分类一改即失效（stale）；外部手改或只改清单判待复核（pending），一律不放行。</p>
+        <p class="muted" style="margin-left:0">绑定当前内容指纹：正文或标题 / 标签 / 分类一改即失效（stale），此时仍视为受保护，直到重新确认或移出。移出白名单须选择新的保密级别（默认「内部」）。</p>
         <div id="egressOut"></div>
       </div>
     </div>
@@ -171,41 +194,88 @@ function renderDetail() {
   </article>`;
   $('#btnWl').onclick = openWlModal;
   if ($('#btnEdit')) $('#btnEdit').onclick = openEditModal;
-  if ($('#btnWlClear')) $('#btnWlClear').onclick = clearWl;
+  if ($('#btnWlClear')) $('#btnWlClear').onclick = openUnprotectModal;
+  if ($('#btnExport') && !it.export_blocked) $('#btnExport').onclick = exportItem;
   $('#btnEgress').onclick = runEgressCheck;
+  document.querySelectorAll('#secOpts .sec-opt').forEach(b => b.onclick = () => changeSec(b.dataset.sec));
 }
 
-/* ---------- 白名单 ---------- */
+async function changeSec(level) {
+  const it = state.item;
+  if (!it || level === it.security_level) return;
+  const needConfirm = (level === 'private' || level === 'confidential') && it.library_mode !== 'sensitive';
+  const label = SEC[level];
+  const go = async (confirm) => {
+    try {
+      const d = await api('/items/' + encodeURIComponent(it.id) + '/security', { method: 'POST', body: JSON.stringify({ level, confirm: !!confirm }) });
+      state.item = d.item; renderDetail(); await loadItems(); await loadLibs();
+      const moved = d.item.library_name && it.library_name && d.item.library_name !== it.library_name;
+      toast(`密级已改为「${label}」${moved ? '，已移入「' + d.item.library_name + '」' : ''}${d.item.protected && !it.protected ? '，并自动加入受保护白名单' : ''}`);
+    } catch (e) { toast(e.message); }
+  };
+  if (needConfirm) {
+    const autoProt = level === 'confidential' ? '；机密级还会自动加入受保护白名单' : '';
+    confirmBox('确认提高保密级别', `改为「${label}」后，该条目会自动移入敏感资料库（禁止导出与出网）${autoProt}。确认继续？`, `确认改为${label}`, () => go(true));
+  } else {
+    await go(false);
+  }
+}
+
+async function exportItem() {
+  const it = state.item;
+  if (!it) return;
+  try {
+    const d = await api('/items/' + encodeURIComponent(it.id) + '/export?format=md');
+    const blob = new Blob([d.content], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = d.filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`已导出：${d.filename}（${d.size} B，已写软件日志）`);
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- 白名单（受软件保护） ---------- */
 function openWlModal() {
   const it = state.item;
-  const scopes = (it.whitelist && it.whitelist.scopes && it.whitelist.scopes.length) ? it.whitelist.scopes : ['ai_analysis', 'summary_external'];
-  modal(`<h2>${it.whitelist.state === 'unmarked' ? '加入白名单' : '确认白名单'}</h2>
+  const prot = !!it.protected;
+  modal(`<h2>${prot ? '重新确认保护标记' : '加入白名单（受软件保护）'}</h2>
     <div class="field"><div class="hint">条目：${esc(it.title)}</div></div>
-    <div class="field">
-      <label class="lb">受信任范围（标记后仅所选用途可读取该条目；默认全选）</label>
-      <label class="check"><input type="checkbox" id="sc1" ${scopes.includes('ai_analysis') ? 'checked' : ''}> ai_analysis（智能分析）</label>
-      <label class="check"><input type="checkbox" id="sc2" ${scopes.includes('summary_external') ? 'checked' : ''}> summary_external（总结页外部引擎）</label>
-    </div>
-    <div class="field"><label class="lb" for="wlReason">备注（可选，≤100 字）</label><input type="text" id="wlReason" maxlength="100" placeholder="例：对外可分享的验收规范"></div>
-    <div class="hint">标记不升版本、不写快照；绑定当前内容指纹，之后任何修改都会让它失效，需要重新确认。</div>
-    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="wlSave" type="button">保存标记</button></div>`);
+    <div class="warn-box">加入白名单 = <b>受软件保护</b>：<b>禁止导出</b>；<b>不被外部 AI 引用与分析</b>（智能分析 / 总结页外部引擎都不引用）。需要对外分享或让 AI 分析时，请先移出白名单并重新选择保密级别。</div>
+    <div class="field" style="margin-top:10px"><label class="lb" for="wlReason">备注（可选，≤100 字）</label><input type="text" id="wlReason" maxlength="100" placeholder="例：含报价，仅本机查阅"></div>
+    <div class="hint">标记不升版本、不写快照、不改变密级；绑定当前内容指纹，正文或标题 / 标签 / 分类改动后需重新确认。</div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="wlSave" type="button">${prot ? '重新确认保护' : '加入白名单'}</button></div>`);
   $('#wlSave').onclick = () => once($('#wlSave'), async () => {
-    const sc = [];
-    if ($('#sc1').checked) sc.push('ai_analysis');
-    if ($('#sc2').checked) sc.push('summary_external');
-    if (!sc.length) { toast('至少选择一个受信任范围'); return; }
     try {
-      const d = await api('/items/' + encodeURIComponent(it.id) + '/whitelist', { method: 'POST', body: JSON.stringify({ scopes: sc, reason: $('#wlReason').value.trim() }) });
-      closeModal(); state.item = d.item; renderDetail(); toast('已加入白名单（标记不升版本）');
+      const d = await api('/items/' + encodeURIComponent(it.id) + '/whitelist', { method: 'POST', body: JSON.stringify({ reason: $('#wlReason').value.trim() }) });
+      closeModal(); state.item = d.item; renderDetail(); await loadItems(); toast('已加入白名单：受软件保护（禁止导出、不被外部 AI 引用）');
     } catch (e) { toast(e.message); }
   });
 }
-async function clearWl() {
+function openUnprotectModal() {
   const it = state.item;
-  try {
-    const d = await api('/items/' + encodeURIComponent(it.id) + '/whitelist', { method: 'DELETE' });
-    state.item = d.item; renderDetail(); toast('已移出白名单');
-  } catch (e) { toast(e.message); }
+  const curLvl = it.security_level || 'public';
+  const locked = curLvl === 'confidential';
+  modal(`<h2>移出白名单（解除保护）</h2>
+    <div class="field"><div class="hint">条目：${esc(it.title)}</div></div>
+    ${locked ? '<div class="warn-box">机密级条目不能直接移出白名单：请先把保密级别降为「私密」或更低，再移出保护。</div>' : ''}
+    <div class="field"><label class="lb" for="upLevel">解除保护后的保密级别（默认「内部」）</label>
+      <select id="upLevel" ${locked ? 'disabled' : ''}>
+        <option value="internal" selected>内部（internal）→ 自动转出敏感库，回通用库</option>
+        <option value="public">公开（public）→ 自动转出敏感库，回通用库</option>
+        <option value="private">私密（private）→ 仍留在敏感库（禁止导出与出网）</option>
+      </select></div>
+    <div class="hint">移出白名单后：可导出、可被外部 AI 引用与分析（仍需通用库且开启总开关）。此操作不升版本，会写入条目日志与软件日志。</div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="upGo" type="button" ${locked ? 'disabled' : ''}>解除保护并移出</button></div>`);
+  if (locked) return;
+  $('#upGo').onclick = () => once($('#upGo'), async () => {
+    const lvl = $('#upLevel').value;
+    try {
+      const d = await api('/items/' + encodeURIComponent(it.id) + '/whitelist?new_security_level=' + encodeURIComponent(lvl), { method: 'DELETE' });
+      closeModal(); state.item = d.item; renderDetail(); await loadLibs(); await loadItems();
+      toast(`已移出白名单并设为「${SEC[lvl]}」${lvl === 'private' ? '（仍在敏感库）' : ''}`);
+    } catch (e) { toast(e.message); }
+  });
 }
 async function runEgressCheck() {
   const it = state.item, out = $('#egressOut');
@@ -215,32 +285,126 @@ async function runEgressCheck() {
     const ok = r.allowed;
     let detail = '';
     if (!ok) {
-      const map = { library_sensitive: '当前库是敏感库：禁止一切出站（白名单也不生效）', whitelist_unmarked: '条目未加入白名单', whitelist_stale: '白名单已过期：内容变了，需要重新确认', whitelist_pending: '标记待复核：来源异常或事件链不完整', scope_mismatch: '白名单范围不含 ai_analysis' };
+      const map = {
+        library_sensitive: '当前库是敏感库：禁止一切出站', outbound_disabled: '「出站网络请求」总开关未开启（设置里可开启）',
+        protected_whitelist: '条目处于受软件保护（白名单）：不被外部 AI 引用与分析，也不得导出',
+        protected_stale: '受保护状态已过期（内容变更）：仍视为受保护，需重新确认或移出白名单',
+        protected_pending: '保护标记待复核（镜像 / 事件链异常）：仍视为受保护',
+        item_not_found: '条目不存在', item_not_in_library: '条目不属于当前库', invalid_purpose: '用途非法'
+      };
       const ir = (r.items && r.items[0]) || {};
       detail = map[ir.reason] || map[r.reason] || r.reason;
     } else {
-      detail = '判定通过（白名单生效 + 库为通用库 + 范围匹配）。注意：v0.1.0 未接入任何真实外部引擎，本次没有发出任何数据。';
+      detail = '判定通过：通用库 + 未受保护 + 总开关开启 + 用途匹配（仅本地判定，没有发出任何数据）。';
     }
-    out.innerHTML = `<div class="egress-result ${ok ? 'ok' : 'no'}"><b>${ok ? '允许出站（本地判定）' : '拒绝出站'}</b><br>${esc(detail)}<br><span class="muted" style="margin-left:0">决策：${esc(r.reason)} · 库策略：${esc(r.effective_mode)}（校验${r.policy_verified ? '通过' : '未通过'}） · 已写入软件日志</span></div>`;
+    out.innerHTML = `<div class="egress-result ${ok ? 'ok' : 'no'}"><b>${ok ? '允许进入出站候选（本地判定）' : '拒绝出站'}</b><br>${esc(detail)}<br><span class="muted" style="margin-left:0">决策：${esc(r.reason)} · 库策略：${esc(r.effective_mode)}（校验${r.policy_verified ? '通过' : '未通过'}）· 总开关：${r.outbound_enabled ? '开' : '关'} · 已写入软件日志</span></div>`;
   } catch (e) { out.innerHTML = `<div class="egress-result no">${esc(e.message)}</div>`; }
 }
 
-/* ---------- 新建 / 编辑 ---------- */
+/* ---------- 合规校验报告渲染 ---------- */
+function renderReport(rpt, compact) {
+  if (!rpt) return '';
+  const decTxt = { pass: '通过（无警告）', pass_with_warnings: '通过（带警告）', needs_refactor: '需自动重构', rejected: '拒绝入库（存在不可自动修复的阻断项）' }[rpt.decision] || rpt.decision;
+  const s = rpt.summary;
+  const cls = rpt.decision === 'pass' ? 'ok' : rpt.decision === 'pass_with_warnings' ? 'warn' : 'bad';
+  const rows = (rpt.items || []).map(x => {
+    const lv = x.level === 'fail' ? 'fail' : x.level === 'warn' ? 'warn' : 'pass';
+    if (compact && lv === 'pass') return '';
+    return `<div class="cmp-row ${lv}"><code>${esc(x.rule_id)}</code><span class="nm">${esc(x.rule_name)}</span><span class="lv">${lv === 'fail' ? '阻断' : lv === 'warn' ? '警告' : '通过'}</span>${lv !== 'pass' ? `<div class="msg">${esc(x.message)}${x.evidence ? ' · 证据：' + esc(x.evidence) : ''}${x.fixable ? ' <i>（可自动修复：' + esc(x.fix || '') + '）</i>' : ''}</div>` : ''}</div>`;
+  }).join('');
+  return `<div class="cmp-report">
+    <div class="cmp-head"><span class="cmp-dec ${cls}">${esc(decTxt)}</span><span class="muted">${esc(rpt.ruleset)} · 共 ${s.total} 条：通过 ${s.pass} / 警告 ${s.warn} / 阻断 ${s.fail}（可自动修 ${s.auto_fixable}，需人工 ${s.manual}）</span></div>
+    <div class="cmp-list">${rows || '<div class="muted" style="margin:6px 0">全部 16 条规则通过。</div>'}</div>
+  </div>`;
+}
+
+/* ---------- 新建（合规校验 → 重构复检 → 预览 → 入库） ---------- */
 function openNewModal() {
-  modal(`<h2>新建条目</h2>
+  modal(`<h2>新建条目 <span class="muted" style="margin-left:0">16 项合规校验 → 可自动重构 → 预览确认 → 入库</span></h2>
     <div class="field"><label class="lb" for="fTitle">标题（必填）</label><input type="text" id="fTitle" maxlength="120"></div>
-    <div class="field"><label class="lb" for="fCat">类别（留空进 00_收件箱；首次出现的类别自动给序号）</label><input type="text" id="fCat" placeholder="如 设计规范"></div>
-    <div class="field"><label class="lb" for="fTopic">主题（必填，决策 45-B）</label><input type="text" id="fTopic" placeholder="如 精修验收"></div>
-    <div class="field"><label class="lb" for="fTags">标签（逗号分隔）</label><input type="text" id="fTags" placeholder="精修, SOP"></div>
-    <div class="field"><label class="lb" for="fBody">正文（Markdown）</label><textarea id="fBody" placeholder="## 一、适用范围&#10;…"></textarea></div>
-    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="fSave" type="button">保存</button></div>`);
-  $('#fSave').onclick = () => once($('#fSave'), async () => {
+    <div class="grid2">
+      <div class="field"><label class="lb" for="fCat">类别（留空进 00_收件箱）</label><input type="text" id="fCat" placeholder="如 设计规范"></div>
+      <div class="field"><label class="lb" for="fTopic">主题（必填，决策 45-B）</label><input type="text" id="fTopic" placeholder="如 精修验收"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label class="lb" for="fTags">标签（逗号分隔）</label><input type="text" id="fTags" placeholder="精修, SOP"></div>
+      <div class="field"><label class="lb" for="fSec">保密级别</label><select id="fSec">${Object.keys(SEC).map(k => `<option value="${k}" ${k === 'public' ? 'selected' : ''}>${SEC[k]}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label class="lb" for="fBody">正文（Markdown，≥40 字）</label><textarea id="fBody" placeholder="## 一、适用范围&#10;…"></textarea></div>
+    <div id="cmpBox"></div>
+    <div class="foot">
+      <button class="btn" type="button" data-close>取消</button>
+      <button class="btn" id="fRefactor" type="button" style="display:none">自动重构并复检</button>
+      <button class="btn primary" id="fCheck" type="button">合规校验并预览</button>
+    </div>`);
+  let draft = null, report = null, lastCheckKey = '';
+  const collect = () => ({ library_id: state.curLib, title: $('#fTitle').value.trim(), category: $('#fCat').value.trim(), topic: $('#fTopic').value.trim(),
+    tags: $('#fTags').value, body: $('#fBody').value, security_level: $('#fSec').value });
+  const showReport = () => {
+    $('#cmpBox').innerHTML = renderReport(report, false);
+    const needRef = report && report.summary && report.summary.auto_fixable > 0 && (report.summary.fail > 0 || report.summary.warn > 0);
+    $('#fRefactor').style.display = needRef ? '' : 'none';
+    const go = $('#fGo');
+    if (go) go.disabled = !report || report.decision === 'rejected';
+  };
+  const ensureBox = () => {
+    if ($('#fGo')) return;
+    const foot = $('.modal .foot');
+    const btn = document.createElement('button');
+    btn.className = 'btn primary'; btn.id = 'fGo'; btn.type = 'button'; btn.textContent = '确认入库'; btn.disabled = true;
+    foot.appendChild(btn);
+    btn.onclick = () => once(btn, async () => {
+      if (!report || report.decision === 'rejected') { toast('存在不可自动修复的阻断项，无法入库'); return; }
+      const d0 = { ...collect(), ...(draft && draft.summary ? { summary: draft.summary } : {}) };
+      if (report.decision === 'needs_refactor') { toast('仍有可自动修复的阻断项：请先点「自动重构并复检」'); return; }
+      const send = async (confirm) => {
+        try {
+          const body = { ...d0, confirm_sensitive: !!confirm, compliance_report: report };
+          const r = await api('/items', { method: 'POST', body: JSON.stringify(body) });
+          closeModal(); await loadItems(); await loadLibs(); await openItem(r.item.id);
+          toast(`已创建 v1（${SEC[r.item.security_level]}）${r.item.library_name !== (state.libs.find(l => l.library_id === state.curLib) || {}).name ? '，已移入「' + r.item.library_name + '」' : ''}`);
+        } catch (e) { toast(e.message); }
+      };
+      if ((d0.security_level === 'private' || d0.security_level === 'confidential')) {
+        const cur = state.libs.find(l => l.library_id === state.curLib) || {};
+        const extra = d0.security_level === 'confidential' ? '；机密级会自动加入受保护白名单' : '';
+        if (cur.mode !== 'sensitive') {
+          confirmBox('确认归入敏感资料库', `「${SEC[d0.security_level]}」条目会自动归入敏感资料库（禁止导出与出网）${extra}。确认入库？`, '确认入库', () => send(true));
+          return;
+        }
+      }
+      await send(false);
+    });
+  };
+  const doCheck = async () => {
+    const d = collect();
+    if (!d.title && !d.body.trim()) { toast('请先填写标题与正文'); return; }
+    const r = await api('/compliance/check', { method: 'POST', body: JSON.stringify(d) });
+    report = r.report; draft = d; lastCheckKey = JSON.stringify(d);
+    ensureBox(); showReport();
+  };
+  $('#fCheck').onclick = () => once($('#fCheck'), async () => {
+    try { await doCheck(); toast('合规校验完成：' + ({ pass: '通过', pass_with_warnings: '通过（带警告）', needs_refactor: '需重构', rejected: '被拒绝' }[report.decision] || '')); }
+    catch (e) { toast(e.message); }
+  });
+  $('#fRefactor').onclick = () => once($('#fRefactor'), async () => {
     try {
-      const d = await api('/items', { method: 'POST', body: JSON.stringify({ library_id: state.curLib, title: $('#fTitle').value.trim(), category: $('#fCat').value.trim(), topic: $('#fTopic').value.trim(), tags: $('#fTags').value, body: $('#fBody').value }) });
-      closeModal(); await loadItems(); await loadLibs(); openItem(d.item.id); toast('已创建 v1 并生成快照');
+      const d = collect();
+      const r = await api('/compliance/refactor', { method: 'POST', body: JSON.stringify(d) });
+      const nd = r.draft;
+      $('#fTitle').value = nd.title || ''; $('#fBody').value = nd.body || '';
+      $('#fTags').value = Array.isArray(nd.tags) ? nd.tags.join(', ') : (nd.tags || '');
+      $('#fCat').value = nd.category || ''; $('#fTopic').value = nd.topic || ''; $('#fSec').value = nd.security_level || 'public';
+      if (nd.summary) draft = { ...collect(), summary: nd.summary };
+      else draft = collect();
+      report = r.report;
+      showReport();
+      toast(`已自动重构 ${r.changes.length} 项并复检：${({ pass: '通过', pass_with_warnings: '通过（带警告）', needs_refactor: '仍需重构', rejected: '拒绝入库' }[report.decision] || '')}`);
     } catch (e) { toast(e.message); }
   });
 }
+
+/* ---------- 编辑 ---------- */
 function openEditModal() {
   const it = state.item;
   modal(`<h2>编辑条目 <span class="muted" style="margin-left:0">当前 v${esc(it.version)}</span></h2>
@@ -249,7 +413,7 @@ function openEditModal() {
     <div class="field"><label class="lb" for="fTopic">主题</label><input type="text" id="fTopic" value="${esc(it.topic)}"></div>
     <div class="field"><label class="lb" for="fTags">标签（逗号分隔）</label><input type="text" id="fTags" value="${esc((it.tags || []).join(', '))}"></div>
     <div class="field"><label class="lb" for="fBody">正文</label><textarea id="fBody">${esc(it.body)}</textarea></div>
-    <div class="hint">保存会升版本、写快照；若已加入白名单，内容变更会让白名单变为「已过期」。</div>
+    <div class="hint">保存会升版本、写快照；若条目正处于受保护白名单，内容变更会让保护标记变为「已过期」（仍视为受保护，需重新确认或移出）。</div>
     <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="fSave" type="button">保存新版本</button></div>`);
   $('#fSave').onclick = () => once($('#fSave'), async () => {
     try {
@@ -274,7 +438,7 @@ function openImportModal() {
       <div class="field"><label class="lb" for="impTopic">主题（留空用站点名）</label><input type="text" id="impTopic" value="" placeholder="留空则用站点名" maxlength="24"></div>
     </div>
     <div class="field"><label class="lb" for="impTags">标签（逗号分隔，可选）</label><input type="text" id="impTags" placeholder="网页剪藏, 待整理"></div>
-    <div class="hint">只访问你提交的这一个页面：不递归抓取站内链接、不登录、不绕过付费墙，遵守 robots.txt；自动去除导航、评论与页脚；原始页面存入该条目的「扩展/」目录；抓取与入库全程记入软件日志。</div>
+    <div class="hint">只访问你提交的这一个页面：不递归抓取站内链接、不登录、不绕过付费墙，遵守 robots.txt；自动去除导航、评论与页脚；原始页面存入该条目的「扩展/」目录；抓取与入库全程记入软件日志。新条目默认为「公开」密级（抓取内容不做合规重构）。</div>
     ${gate}
     <div class="imp-msg" id="impMsg"></div>
     <div class="foot">
@@ -328,16 +492,16 @@ function openSettingsModal() {
       <select id="setZoom">${['90', '100', '110', '125'].map(z => `<option value="${z}" ${z === zoom ? 'selected' : ''}>${z}%</option>`).join('')}</select></div>
     <hr>
     <h3>出站网络请求（总开关）</h3>
-    <div class="hint" style="margin-bottom:6px">当前：<b>${outbound ? '已开启' : '已关闭（默认）'}</b>。开启后外部请求（当前仅「网页抓取」）才会出站；敏感库始终禁止出站；开关变更写软件日志。</div>
+    <div class="hint" style="margin-bottom:6px">当前：<b>${outbound ? '已开启' : '已关闭（默认）'}</b>。开启后外部请求（网页抓取 / AI 分析）才会出站；敏感库始终禁止出站；开关变更写软件日志。</div>
     <button class="btn small ${outbound ? 'danger' : ''}" id="swOutbound" type="button">${outbound ? '关闭出站网络请求' : '开启出站网络请求'}</button>
     <hr>
     <h3>当前知识库 · 出站策略</h3>
     <div class="hint" style="margin-bottom:6px">${esc(cur.name || '')}：<b>${esc(eff)}</b>（代次 ${esc(cur.generation || 1)}，校验${cur.verified ? '通过' : '未通过：' + esc(cur.reason)}）</div>
     ${cur.mode === 'sensitive'
-      ? `<div class="hint">敏感库禁止该库内容触发任何出网请求（智能分析、总结页外部引擎、网页抓取等），白名单在敏感库也不生效。切回通用库需要输入库名确认。</div>
+      ? `<div class="hint">敏感库禁止该库内容触发任何出网请求（智能分析、总结页外部引擎、网页抓取等），且库内全部条目禁止导出。切回通用库需要输入库名确认。</div>
          <div class="field" style="margin-top:6px"><input type="text" id="egConfirm" placeholder="输入库名以确认：${esc(cur.name || '')}"></div>
          <button class="btn small" id="egToStd" type="button">改为通用库</button>`
-      : `<div class="hint">通用库下：网页抓取已可用（仍需开启上方「出站网络请求」总开关）；智能分析 / 总结页外部引擎尚未接入。白名单相关规则仍为 v0.1 旧口径，将在下一迭代对齐为「受软件保护」。</div>
+      : `<div class="hint">通用库下：网页抓取已可用（仍需开启上方「出站网络请求」总开关）。白名单已对齐为「受软件保护」（禁止导出、不被外部 AI 引用）；导出拦截与密级已生效。</div>
          <div class="field" style="margin-top:6px"><input type="text" id="egReason" maxlength="100" placeholder="改为敏感库的原因（可选）"></div>
          <button class="btn small danger" id="egToSens" type="button">改为敏感库</button>`}
     <hr>
@@ -400,6 +564,12 @@ function modal(inner) {
   root.querySelector('[data-mask]').addEventListener('mousedown', e => { if (e.target.hasAttribute('data-mask')) closeModal(); });
 }
 function closeModal() { $('#modalRoot').innerHTML = ''; }
+function confirmBox(title, text, okText, onOk) {
+  modal(`<h2>${esc(title)}</h2>
+    <div class="warn-box">${esc(text)}</div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="cfOk" type="button">${esc(okText || '确认')}</button></div>`);
+  $('#cfOk').onclick = () => { const cb = onOk; closeModal(); if (cb) cb(); };
+}
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
 /* ---------- 事件绑定与启动 ---------- */

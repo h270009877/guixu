@@ -17,8 +17,12 @@ from errors import ApiError
 SCHEMA_LIB = "3.1"
 SCHEMA_ITEM = "2.1"
 POLICY_VERSION = "library-egress@1.0.0"
-WHITELIST_POLICY = "whitelist@1.0.0"
-PURPOSES = ("ai_analysis", "summary_external")
+WHITELIST_POLICY = "whitelist-protect@1.0.0"      # v0.3 起：白名单 = 受软件保护（scopes 固定 protect）
+PURPOSES = ("ai_analysis", "summary_external")    # 外部用途（仅用于判定与记录；受保护条目一律不参与）
+PROTECT_SCOPE = "protect"
+SEC_LEVELS = ("public", "internal", "private", "confidential")
+SEC_LEVEL_LABEL = {"public": "公开", "internal": "内部", "private": "私密", "confidential": "机密"}
+SENSITIVE_VAULT_NAME = "敏感资料库"               # 私密 / 机密条目自动归入的敏感库（缺失时自动创建）
 GENESIS = "genesis"
 SOURCE_KINDS = ("file", "url", "note", "web")
 DEFAULT_SETTINGS = {"outbound_enabled": False}
@@ -115,7 +119,7 @@ def _parse_scalar(s):
 
 def dump_md(fm, body):
     lines = ["---"]
-    order = ["id", "title", "type", "created", "updated", "category", "topic", "tags", "version", "content_hash"]
+    order = ["id", "title", "type", "security_level", "created", "updated", "category", "topic", "tags", "version", "content_hash"]
     for k in order:
         if k in fm and fm[k] is not None and fm[k] != "":
             lines.append(f"{k}: {_yaml_scalar(fm[k])}")
@@ -690,27 +694,28 @@ class Core:
         return self._append_chained(os.path.join(folder, "操作日志.jsonl"), fields)
 
     def whitelist_state(self, fm, manifest, cur_hash, folder):
-        base = {"state": "unmarked", "scopes": [], "mark_id": None, "bound_content_hash": None, "marked_at": None}
+        """白名单 = 受软件保护（v0.3 起）：state != unmarked 即受保护（禁止导出、不被外部 AI 引用）。
+        旧数据（scopes 为 ai_analysis / summary_external）一律按受保护处理。"""
+        base = {"state": "unmarked", "scopes": [], "mark_id": None, "bound_content_hash": None, "marked_at": None, "protected": False}
         block = fm.get("whitelist")
         if not block:
             return base
         if not isinstance(block, dict) or not block.get("mark_id") or not isinstance(block.get("scopes"), list):
-            return {**base, "state": "pending", "mark_id": (block or {}).get("mark_id") if isinstance(block, dict) else None}
+            return {**base, "state": "pending", "protected": True, "mark_id": (block or {}).get("mark_id") if isinstance(block, dict) else None}
         mirror = (manifest or {}).get("whitelist") or {}
         if mirror.get("mark_id") != block.get("mark_id") or list(mirror.get("scopes") or []) != list(block.get("scopes") or []):
-            return {**base, "state": "pending", "mark_id": block.get("mark_id")}
+            return {**base, "state": "pending", "protected": True, "mark_id": block.get("mark_id")}
         evs, path = self._events(folder)
         if not evs or not self._chain_ok(evs):
-            return {**base, "state": "pending", "mark_id": block.get("mark_id")}
+            return {**base, "state": "pending", "protected": True, "mark_id": block.get("mark_id")}
         last = None
         for ev in reversed(evs):
             if ev.get("action") in ("whitelist_set", "whitelist_clear"):
                 last = ev
                 break
         if not last or last.get("action") != "whitelist_set" or (last.get("detail") or {}).get("mark_id") != block.get("mark_id"):
-            return {**base, "state": "pending", "mark_id": block.get("mark_id")}
-        scopes = [s for s in block.get("scopes") or [] if s in PURPOSES]
-        res = {**base, "scopes": scopes, "mark_id": block.get("mark_id"),
+            return {**base, "state": "pending", "protected": True, "mark_id": block.get("mark_id")}
+        res = {**base, "scopes": [PROTECT_SCOPE], "protected": True, "mark_id": block.get("mark_id"),
                "bound_content_hash": block.get("bound_content_hash"), "marked_at": block.get("marked_at")}
         if block.get("bound_content_hash") != cur_hash:
             res["state"] = "stale"
@@ -727,15 +732,37 @@ class Core:
         wl = self.whitelist_state(fm, manifest, cur, folder)
         lib_id, lib_name = self._lib_of_path(folder, ctx)
         eff = self.effective_egress(lib_id, (ctx or {}).get("reg"), ctx)
-        wl["library_blocked"] = eff["mode"] != "standard"
+        wl["library_blocked"] = False          # 兼容旧字段；受保护语义下白名单在敏感库内同样有效（敏感库本来就禁导出/出网）
         src = fm.get("source")
+        lvl = self.security_of(fm)
+        exp_blocked = None
+        if wl["protected"]:
+            exp_blocked = "protected_whitelist"
+        elif eff["mode"] != "standard":
+            exp_blocked = "library_sensitive"
         return {"id": fm["id"], "title": fm["title"], "type": fm.get("type") or "note",
                 "source": src if isinstance(src, dict) else None,
+                "security_level": lvl, "security_label": SEC_LEVEL_LABEL[lvl],
+                "protected": bool(wl["protected"]),
+                "export_blocked": bool(exp_blocked), "export_blocked_reason": exp_blocked,
                 "category": fm.get("category", ""), "topic": fm.get("topic", ""),
                 "tags": fm.get("tags", []), "version": fm.get("version", 1), "created": fm.get("created"),
                 "updated": fm.get("updated"), "content_hash": cur, "body": body,
                 "library_id": lib_id, "library_name": lib_name, "library_mode": eff["mode"],
                 "whitelist": wl, "folder": os.path.relpath(folder, self.root).replace("\\", "/")}
+
+    @staticmethod
+    def security_of(fm):
+        v = fm.get("security_level") if isinstance(fm, dict) else None
+        return v if v in SEC_LEVELS else "public"
+
+    @staticmethod
+    def norm_security_level(level, default="public"):
+        if level is None or level == "":
+            return default
+        if level not in SEC_LEVELS:
+            raise ApiError("bad_security_level", "security_level 只能是 public / internal / private / confidential", 400)
+        return level
 
     def list_items(self, lib_id=None, limit=500):
         reg = self._registry()
@@ -753,7 +780,8 @@ class Core:
                 it = self.get_item(iid, ctx=ctx)
             except (ApiError, OSError, sqlite3.Error):
                 continue
-            out.append({k: it[k] for k in ("id", "title", "type", "source", "category", "topic", "tags", "version", "updated", "whitelist", "library_id")})
+            out.append({k: it[k] for k in ("id", "title", "type", "source", "category", "topic", "tags", "version", "updated",
+                                           "whitelist", "library_id", "security_level", "security_label", "protected")})
         return out
 
     @staticmethod
@@ -805,8 +833,59 @@ class Core:
             out.append(("/".join(parts), data))
         return out
 
+    # ---- 库归属工具（敏感资料库 / 移动条目） ----
+    def _ensure_sensitive_vault(self):
+        """私密 / 机密条目归入的敏感库：优先已有「敏感资料库」，否则自动创建（sensitive）。"""
+        for e in self._registry().get("libraries", []):
+            if e.get("name") == SENSITIVE_VAULT_NAME:
+                return e["library_id"]
+        entry = self.create_library(SENSITIVE_VAULT_NAME, "私密 / 机密条目自动归入（禁止导出与出网）", mode="sensitive")
+        return entry["library_id"]
+
+    def _standard_library_id(self, prefer=None):
+        """找一个通用库作为「解除保护后转出敏感库」的落点：优先 prefer，其次当前库，再次首个通用库。"""
+        reg = self._registry()
+        libs = reg.get("libraries", [])
+        for cand in (prefer, reg.get("current_library_id")):
+            if cand and any(e.get("library_id") == cand for e in libs) and self.effective_egress(cand, reg)["mode"] == "standard":
+                return cand
+        for e in libs:
+            if self.effective_egress(e["library_id"], reg)["mode"] == "standard":
+                return e["library_id"]
+        return None
+
+    def _move_item_to_lib(self, item_id, target_lib_id, reason=""):
+        """把条目目录移动到另一个库（保持 类别/主题/条目 相对路径），同步索引与事件链。调用方须持锁。"""
+        folder = self._path_of(item_id)
+        old_lib_id, _ = self._lib_of_path(folder)
+        if old_lib_id == target_lib_id:
+            return folder
+        reg = self._registry()
+        old_e = next((e for e in reg["libraries"] if e["library_id"] == old_lib_id), None)
+        new_e = next((e for e in reg["libraries"] if e["library_id"] == target_lib_id), None)
+        if not new_e:
+            raise ApiError("library_not_found", "目标知识库不存在", 404)
+        fm, body, manifest = self._read_item(folder)
+        old_dir = os.path.join(self.root, *old_e["path"].split("/")) if old_e else os.path.dirname(folder)
+        new_dir = os.path.join(self.root, *new_e["path"].split("/"))
+        rel = os.path.relpath(folder, old_dir)
+        target = os.path.join(new_dir, rel)
+        if os.path.exists(target):
+            target = target + "_moved_" + rand_code()
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.move(folder, target)
+        ev = self._item_event(target, "move_library", {"from": old_lib_id, "to": target_lib_id, "reason": str(reason or "")[:100]})
+        manifest["log_head"] = ev["event_hash"]
+        write_json_atomic(os.path.join(target, "清单.json"), manifest)
+        self._index_drop(item_id)
+        self._index_put(target_lib_id, fm, body, os.path.relpath(target, self.root).replace("\\", "/"))
+        self.log("item_move", f"条目「{fm.get('title', item_id)}」移入知识库「{new_e['name']}」",
+                 {"item_id": item_id, "from": old_lib_id, "to": target_lib_id, "reason": str(reason or "")[:100]})
+        return target
+
     def create_item(self, lib_id, title, body, category="", topic="", tags=None,
-                    type=None, source=None, extras=None, event_action=None, event_detail=None):
+                    type=None, source=None, extras=None, event_action=None, event_detail=None,
+                    security_level=None, confirm_sensitive=False, compliance_report=None):
         title = ("" if title is None else str(title)).strip()
         category = ("" if category is None else str(category)).strip()
         topic = ("" if topic is None else str(topic)).strip()
@@ -817,6 +896,12 @@ class Core:
         body = "" if body is None else body
         if not isinstance(body, str):
             raise ApiError("bad_body", "正文必须是字符串", 400)
+        level = self.norm_security_level(security_level)
+        if level in ("private", "confidential"):
+            if not confirm_sensitive:
+                raise ApiError("confirm_required",
+                               "「私密 / 机密」条目会自动归入敏感资料库（禁止导出与出网）；请确认后重新提交（confirm_sensitive=true）", 409)
+            lib_id = self._ensure_sensitive_vault()
         reg = self._registry()
         entry = next((e for e in reg.get("libraries", []) if e.get("library_id") == lib_id), None)
         if not entry:
@@ -826,8 +911,12 @@ class Core:
         tags = norm_tags(tags)
         source_n = self._norm_source(source)
         extra_files = self._norm_extras(extras)
+        if compliance_report is not None:
+            if not isinstance(compliance_report, dict):
+                raise ApiError("bad_request", "compliance_report 必须是对象", 400)
+            extra_files.append(("扩展/合规报告.json", (json.dumps(compliance_report, ensure_ascii=False, indent=2) + "\n").encode("utf-8")))
         fm = {"id": "", "title": title, "created": ts, "updated": ts, "category": category,
-              "topic": topic, "tags": tags, "version": 1}
+              "topic": topic, "tags": tags, "version": 1, "security_level": level}
         if type:
             fm["type"] = str(type).strip()
         if source_n:
@@ -835,6 +924,13 @@ class Core:
         self._next_item_id(lib_dir, entry["name"], fm)
         h = content_hash(fm, body)
         fm["content_hash"] = h
+        wl_block = None
+        if level == "confidential":
+            wl_block = {"mark_id": "wl_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + rand_code(),
+                        "scopes": [PROTECT_SCOPE], "bound_content_hash": h, "marked_at": ts,
+                        "marked_by": "human:owner", "policy_version": WHITELIST_POLICY,
+                        "reason": "机密级自动加入受保护白名单"}
+            fm["whitelist"] = wl_block
         final = self._item_dir(lib_dir, entry["name"], fm)
         tmp = os.path.join(self.root, "临时", fm["id"])
         try:
@@ -854,13 +950,23 @@ class Core:
                     os.fsync(f.fileno())
             manifest = {"schema_version": SCHEMA_ITEM, "id": fm["id"], "title": title, "version": 1, "content_hash": h,
                         "created": ts, "updated": ts, "category": fm["category"], "topic": fm["topic"], "tags": tags,
-                        "type": fm.get("type") or "note", "source": source_n,
-                        "whitelist": None, "log_head": None}
+                        "type": fm.get("type") or "note", "security_level": level, "source": source_n,
+                        "whitelist": ({"mark_id": wl_block["mark_id"], "scopes": wl_block["scopes"],
+                                       "bound_content_hash": h, "marked_at": ts} if wl_block else None),
+                        "log_head": None}
+            if compliance_report is not None:
+                rpt = dict(compliance_report)
+                manifest["compliance"] = {"ruleset": rpt.get("ruleset"), "decision": rpt.get("decision"),
+                                          "report_sha256": "sha256:" + sha256_hex(json.dumps(rpt, ensure_ascii=False, sort_keys=True))}
             write_json_atomic(os.path.join(tmp, "清单.json"), manifest)
-            ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"), {"action": "create", "detail": {"title": title}})
+            ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"), {"action": "create", "detail": {"title": title, "security_level": level}})
             if event_action:
                 ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"),
                                           {"action": str(event_action), "detail": event_detail or {}})
+            if wl_block:
+                ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"),
+                                          {"action": "whitelist_set", "detail": {"mark_id": wl_block["mark_id"], "scopes": [PROTECT_SCOPE],
+                                                                                  "bound_content_hash": h, "auto": True, "reason": "confidential"}})
             manifest["log_head"] = ev["event_hash"]
             write_json_atomic(os.path.join(tmp, "清单.json"), manifest)
             os.makedirs(os.path.dirname(final), exist_ok=True)
@@ -870,7 +976,11 @@ class Core:
                 shutil.rmtree(tmp, ignore_errors=True)   # 失败不留半成品
             raise
         self._index_put(lib_id, fm, body, os.path.relpath(final, self.root).replace("\\", "/"))
-        self.log("item_create", f"新建条目「{title}」", {"item_id": fm["id"], "library_id": lib_id})
+        self.log("item_create", f"新建条目「{title}」", {"item_id": fm["id"], "library_id": lib_id,
+                                                         "security_level": level, "protected": bool(wl_block)})
+        if wl_block:
+            self.log("whitelist_mark", f"条目加入受保护白名单（机密级自动加入）：「{title}」",
+                     {"item_id": fm["id"], "mark_id": wl_block["mark_id"], "scopes": [PROTECT_SCOPE], "auto": True})
         return self.get_item(fm["id"])
 
     def update_item(self, item_id, fields, expected_version=None):
@@ -923,53 +1033,168 @@ class Core:
         self.log("item_edit", f"编辑条目「{fm['title']}」到 v{fm['version']}", {"item_id": item_id, "version": fm["version"]})
         return self.get_item(item_id)
 
-    # ---- 白名单 ----
-    def mark_whitelist(self, item_id, scopes, reason=""):
+    # ---- 白名单（v0.3 起 = 受软件保护：禁止导出、不被外部 AI 引用/分析） ----
+    def mark_whitelist(self, item_id, scopes=None, reason="", auto=False):
         folder = self._path_of(item_id)
         fm, body, manifest = self._read_item(folder)
-        scopes = scopes if isinstance(scopes, (list, tuple)) else ([scopes] if isinstance(scopes, str) else [])
-        seen = set()
-        clean = []
-        for s in (scopes or ["ai_analysis", "summary_external"]):
-            if s in PURPOSES and s not in seen:
-                seen.add(s); clean.append(s)
-        scopes = clean
-        if not scopes:
-            raise ApiError("bad_scopes", "至少选择一个受信任范围（ai_analysis / summary_external）", 400)
         cur = content_hash(fm, body)
         if fm.get("content_hash") and fm.get("content_hash") != cur:
             fm["content_hash"] = cur
         mark_id = "wl_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + rand_code()
         ts = now_iso()
-        block = {"mark_id": mark_id, "scopes": scopes, "bound_content_hash": cur, "marked_at": ts,
+        block = {"mark_id": mark_id, "scopes": [PROTECT_SCOPE], "bound_content_hash": cur, "marked_at": ts,
                  "marked_by": "human:owner", "policy_version": WHITELIST_POLICY}
         if reason:
             block["reason"] = str(reason)[:100]
         fm["whitelist"] = block
         write_text_atomic(os.path.join(folder, "正文.md"), dump_md(fm, body))
-        manifest["whitelist"] = {"mark_id": mark_id, "scopes": scopes, "bound_content_hash": cur, "marked_at": ts}
+        manifest["whitelist"] = {"mark_id": mark_id, "scopes": [PROTECT_SCOPE], "bound_content_hash": cur, "marked_at": ts}
         write_json_atomic(os.path.join(folder, "清单.json"), manifest)
-        ev = self._item_event(folder, "whitelist_set", {"mark_id": mark_id, "scopes": scopes, "bound_content_hash": cur})
+        ev = self._item_event(folder, "whitelist_set", {"mark_id": mark_id, "scopes": [PROTECT_SCOPE],
+                                                       "bound_content_hash": cur, "auto": bool(auto)})
         manifest["log_head"] = ev["event_hash"]
         write_json_atomic(os.path.join(folder, "清单.json"), manifest)
-        self.log("whitelist_mark", f"条目加入白名单（{'、'.join(scopes)}）", {"item_id": item_id, "mark_id": mark_id, "scopes": scopes})
+        self.log("whitelist_mark", f"条目加入受保护白名单（受软件保护：禁止导出、不被外部 AI 引用）：「{fm.get('title', item_id)}」",
+                 {"item_id": item_id, "mark_id": mark_id, "scopes": [PROTECT_SCOPE], "auto": bool(auto)})
         return self.get_item(item_id)
 
-    def clear_whitelist(self, item_id):
+    def clear_whitelist(self, item_id, new_security_level=None, move_to_library_id=None):
+        """移出白名单 = 解除保护：必须选择新的保密级别（默认内部）。
+        公开/内部 → 自动转出敏感库（回通用库）；私密 → 仍留敏感库；机密不可直接移出（须先降级）。"""
         folder = self._path_of(item_id)
         fm, body, manifest = self._read_item(folder)
         if not fm.get("whitelist"):
-            raise ApiError("not_whitelisted", "该条目未标记白名单", 400)
+            raise ApiError("not_whitelisted", "该条目未加入白名单", 400)
+        cur_lvl = self.security_of(fm)
+        if cur_lvl == "confidential":
+            raise ApiError("confidential_locked", "机密级条目不能直接移出白名单：请先把保密级别降为私密或更低", 400)
+        lvl = self.norm_security_level(new_security_level, default="internal")
+        if lvl == "confidential":
+            raise ApiError("bad_security_level", "移出白名单不能直接选择「机密」：机密级会自动加入受保护白名单", 400)
         old_id = fm["whitelist"].get("mark_id")
         fm.pop("whitelist", None)
+        fm["security_level"] = lvl
         write_text_atomic(os.path.join(folder, "正文.md"), dump_md(fm, body))
         manifest["whitelist"] = None
+        manifest["security_level"] = lvl
         write_json_atomic(os.path.join(folder, "清单.json"), manifest)
-        ev = self._item_event(folder, "whitelist_clear", {"mark_id": old_id})
+        ev = self._item_event(folder, "whitelist_clear", {"mark_id": old_id, "new_security_level": lvl})
         manifest["log_head"] = ev["event_hash"]
         write_json_atomic(os.path.join(folder, "清单.json"), manifest)
-        self.log("whitelist_unmark", "条目移出白名单", {"item_id": item_id, "mark_id": old_id})
+        self.log("whitelist_unmark", f"条目移出白名单（解除保护），新保密级别：{SEC_LEVEL_LABEL[lvl]}：「{fm.get('title', item_id)}」",
+                 {"item_id": item_id, "mark_id": old_id, "new_security_level": lvl})
+        if cur_lvl != lvl:
+            self._item_event(folder, "security_level_change", {"from": cur_lvl, "to": lvl, "via": "whitelist_clear"})
+            self.log("security_level_change", f"条目保密级别：{SEC_LEVEL_LABEL[cur_lvl]} → {SEC_LEVEL_LABEL[lvl]}",
+                     {"item_id": item_id, "from": cur_lvl, "to": lvl})
+        if lvl == "private":
+            lib_now, _ = self._lib_of_path(folder)
+            if self.effective_egress(lib_now)["mode"] != "sensitive":
+                target = self._ensure_sensitive_vault()
+                self._move_item_to_lib(item_id, target, reason="移出白名单时选择私密：归入敏感库")
+                self.log("security_sensitive_move", f"条目「{fm.get('title', item_id)}」解除保护时选择私密，已移入敏感资料库",
+                         {"item_id": item_id, "to": target, "security_level": lvl})
+        if lvl in ("public", "internal"):
+            lib_id, _ = self._lib_of_path(folder)
+            if self.effective_egress(lib_id)["mode"] != "standard":
+                target = move_to_library_id or self._standard_library_id()
+                if target and self.effective_egress(target)["mode"] == "standard":
+                    self._move_item_to_lib(item_id, target, reason="解除保护后转出敏感库")
+                    self.log("security_sensitive_move", f"条目「{fm.get('title', item_id)}」解除保护后已转回通用库",
+                             {"item_id": item_id, "to": target, "security_level": lvl})
+                else:
+                    self.log("security_sensitive_move", f"条目「{fm.get('title', item_id)}」解除保护，但当前没有可用的通用库，仍留在敏感库",
+                             {"item_id": item_id, "to": None, "security_level": lvl})
         return self.get_item(item_id)
+
+    # ---- 条目保密级别（security_level） ----
+    def set_security_level(self, item_id, level, confirm=False):
+        """改条目保密级别。私密/机密且当前不在敏感库时需 confirm；机密自动加入受保护白名单。"""
+        lvl = self.norm_security_level(level)
+        folder = self._path_of(item_id)
+        fm, body, manifest = self._read_item(folder)
+        cur_lvl = self.security_of(fm)
+        lib_id, _ = self._lib_of_path(folder)
+        eff_mode = self.effective_egress(lib_id)["mode"]
+        if lvl == cur_lvl:
+            return self.get_item(item_id)
+        if lvl in ("private", "confidential") and eff_mode != "sensitive" and not confirm:
+            raise ApiError("confirm_required",
+                           f"改为「{SEC_LEVEL_LABEL[lvl]}」会将该条目移入敏感资料库（禁止导出与出网）；请确认后重试（confirm=true）", 409)
+        fm["security_level"] = lvl
+        write_text_atomic(os.path.join(folder, "正文.md"), dump_md(fm, body))
+        manifest["security_level"] = lvl
+        write_json_atomic(os.path.join(folder, "清单.json"), manifest)
+        ev = self._item_event(folder, "security_level_change", {"from": cur_lvl, "to": lvl})
+        manifest["log_head"] = ev["event_hash"]
+        write_json_atomic(os.path.join(folder, "清单.json"), manifest)
+        self.log("security_level_change", f"条目「{fm.get('title', item_id)}」保密级别：{SEC_LEVEL_LABEL[cur_lvl]} → {SEC_LEVEL_LABEL[lvl]}",
+                 {"item_id": item_id, "from": cur_lvl, "to": lvl, "confirm": bool(confirm)})
+        if lvl in ("private", "confidential") and eff_mode != "sensitive":
+            target = self._ensure_sensitive_vault()
+            self._move_item_to_lib(item_id, target, reason=f"保密级别改为{SEC_LEVEL_LABEL[lvl]}")
+            self.log("security_sensitive_move", f"条目「{fm.get('title', item_id)}」因保密级别改为{SEC_LEVEL_LABEL[lvl]}已移入敏感资料库",
+                     {"item_id": item_id, "to": target, "security_level": lvl})
+        if lvl == "confidential":
+            cur = self.get_item(item_id)
+            if cur["whitelist"]["state"] != "active":
+                self.mark_whitelist(item_id, reason="机密级自动加入受保护白名单", auto=True)
+        return self.get_item(item_id)
+
+    # ---- 导出（受保护白名单 / 敏感库 一律拦截） ----
+    def export_item(self, item_id, fmt="md"):
+        fmt = (fmt or "md").strip().lower()
+        if fmt not in ("md", "txt"):
+            raise ApiError("bad_request", "format 只能是 md 或 txt", 400)
+        folder = self._path_of(item_id)
+        fm, body, manifest = self._read_item(folder)
+        cur = content_hash(fm, body)
+        wl = self.whitelist_state(fm, manifest, cur, folder)
+        lib_id, lib_name = self._lib_of_path(folder)
+        eff = self.effective_egress(lib_id)
+        if wl["state"] != "unmarked":
+            self.log("export_blocked", f"拒绝导出：条目「{fm.get('title', item_id)}」处于受保护白名单", 
+                     {"item_id": item_id, "code": "protected_whitelist", "format": fmt})
+            raise ApiError("export_blocked",
+                           "该条目处于「受软件保护」状态（白名单）：禁止导出；如需导出，请先移出白名单并选择新的保密级别", 403)
+        if eff["mode"] != "standard":
+            self.log("export_blocked", f"拒绝导出：条目「{fm.get('title', item_id)}」位于敏感库「{lib_name}」",
+                     {"item_id": item_id, "code": "library_sensitive", "format": fmt})
+            raise ApiError("export_blocked", f"该条目位于敏感库「{lib_name}」：禁止导出（可先解除保护/调整密级并移出敏感库）", 403)
+        content = dump_md(fm, body) if fmt == "md" else body
+        sha = "sha256:" + sha256_hex(content)
+        ext = "md" if fmt == "md" else "txt"
+        filename = f"{clean_title(fm.get('title', '未命名'), 48)}.{ext}"
+        self.log("export_ok", f"导出条目「{fm.get('title', item_id)}」（{ext}）",
+                 {"item_id": item_id, "format": ext, "library_id": lib_id, "size": len(content.encode("utf-8")), "sha256": sha})
+        return {"ok": True, "item_id": item_id, "title": fm.get("title", ""), "filename": filename,
+                "format": ext, "content": content, "sha256": sha, "size": len(content.encode("utf-8"))}
+
+    # ---- 启动检查：机密级但未受保护 → 自动补标并移入敏感库 ----
+    def reconcile_protection(self):
+        out = {"backfilled": [], "moved": []}
+        rows = [r[0] for r in self.db.execute("SELECT id FROM docs").fetchall()]
+        for iid in rows:
+            try:
+                folder = self._path_of(iid)
+                fm, body, manifest = self._read_item(folder)
+                if self.security_of(fm) != "confidential":
+                    continue
+                lib_id, _ = self._lib_of_path(folder)
+                eff_mode = self.effective_egress(lib_id)["mode"]
+                if eff_mode != "sensitive":
+                    target = self._ensure_sensitive_vault()
+                    self._move_item_to_lib(iid, target, reason="启动检查：机密级条目应在敏感库")
+                    out["moved"].append(iid)
+                it = self.get_item(iid)
+                if it["whitelist"]["state"] != "active":
+                    self.mark_whitelist(iid, reason="启动补标：机密级条目自动受保护", auto=True)
+                    self.log("whitelist_backfill", f"启动补标：机密级条目「{fm.get('title', iid)}」自动加入受保护白名单",
+                             {"item_id": iid})
+                    out["backfilled"].append(iid)
+            except (ApiError, OSError, sqlite3.Error) as e:
+                self.log("whitelist_backfill", f"启动补标跳过 {iid}：{getattr(e, 'code', e.__class__.__name__)}", {"item_id": iid})
+        return out
 
     # ---- 检索 ----
     def search(self, q, lib_id=None, limit=50):
@@ -1008,40 +1233,52 @@ class Core:
             self.log("search", f"检索「{q}」命中 {len(rows)} 条", {"q": q, "hits": len(rows), "library_id": lib_id})
         return rows
 
-    # ---- 出站判定（MVP：本地判定，不存在任何真实外部调用） ----
+    # ---- 出站判定（本地判定，不发任何请求；v0.3 口径：未受保护 且 通用库 且 总开关开启） ----
     def check_egress(self, lib_id, item_ids, purpose, dry=True):
         lib_id = lib_id or self.current_library()
         item_ids = self._norm_ids(item_ids)
         eff = self.effective_egress(lib_id)
+        outbound = bool(self.get_settings().get("outbound_enabled"))
         base = {"library_id": lib_id, "effective_mode": eff["mode"], "policy_verified": eff["verified"],
-                "purpose": purpose, "network": "none", "note": "v0.1.0 未接入任何真实外部引擎；本接口只做出站判定"}
+                "outbound_enabled": outbound, "purpose": purpose, "network": "none",
+                "note": "本地判定：只给出可否出站，不发任何请求（真实出站仅由 AI 网关在确认后执行）"}
         if eff["mode"] != "standard":
             self.log("egress_blocked", "出站被拒绝：当前库为敏感库", {"library_id": lib_id, "reason": "library_sensitive", "item_ids": item_ids})
             return {**base, "allowed": False, "reason": "library_sensitive", "items": []}
         if purpose not in PURPOSES:
             return {**base, "allowed": False, "reason": "invalid_purpose", "items": []}
+        if not outbound:
+            self.log("egress_blocked", "出站被拒绝：「出站网络请求」总开关未开启", {"library_id": lib_id, "reason": "outbound_disabled", "item_ids": item_ids})
+            return {**base, "allowed": False, "reason": "outbound_disabled", "items": []}
         items = []
         allowed = True
+        first_reason = None
         for iid in item_ids:
             try:
                 it = self.get_item(iid)
             except (ApiError, OSError):
-                items.append({"id": iid, "ok": False, "reason": "item_not_found"}); allowed = False; continue
+                items.append({"id": iid, "ok": False, "reason": "item_not_found"}); allowed = False
+                first_reason = first_reason or "item_not_found"; continue
             wl = it["whitelist"]
             if it["library_id"] != lib_id:
                 items.append({"id": iid, "ok": False, "reason": "item_not_in_library"}); allowed = False
-            elif wl["state"] != "active":
-                reason = "whitelist_" + wl["state"]
-                items.append({"id": iid, "ok": False, "reason": reason}); allowed = False
-            elif purpose not in wl["scopes"]:
-                items.append({"id": iid, "ok": False, "reason": "scope_mismatch"}); allowed = False
+                first_reason = first_reason or "item_not_in_library"
+            elif wl["state"] == "active":
+                items.append({"id": iid, "ok": False, "reason": "protected_whitelist"}); allowed = False
+                first_reason = first_reason or "protected_whitelist"
+            elif wl["state"] == "stale":
+                items.append({"id": iid, "ok": False, "reason": "protected_stale"}); allowed = False
+                first_reason = first_reason or "protected_stale"
+            elif wl["state"] == "pending":
+                items.append({"id": iid, "ok": False, "reason": "protected_pending"}); allowed = False
+                first_reason = first_reason or "protected_pending"
             else:
-                items.append({"id": iid, "ok": True, "reason": "ok", "mark_id": wl["mark_id"]})
+                items.append({"id": iid, "ok": True, "reason": "ok"})
         if allowed:
-            self.log("egress_allowed", f"出站判定通过（{purpose}，{len(items)} 条）", {"library_id": lib_id, "purpose": purpose, "item_ids": item_ids})
-            return {**base, "allowed": True, "reason": "allowed_local_simulation", "items": items}
-        self.log("egress_blocked", "出站被拒绝：白名单未生效", {"library_id": lib_id, "purpose": purpose, "item_ids": item_ids})
-        return {**base, "allowed": False, "reason": "whitelist_not_effective", "items": items}
+            self.log("egress_allowed", f"出站候选中（{purpose}，{len(items)} 条，均可出站）", {"library_id": lib_id, "purpose": purpose, "item_ids": item_ids})
+            return {**base, "allowed": True, "reason": "allowed", "items": items}
+        self.log("egress_blocked", f"出站被拒绝：{first_reason}", {"library_id": lib_id, "purpose": purpose, "item_ids": item_ids, "reason": first_reason})
+        return {**base, "allowed": False, "reason": first_reason or "rejected", "items": items}
 
     @staticmethod
     def _norm_ids(item_ids):

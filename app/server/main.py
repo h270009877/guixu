@@ -41,6 +41,9 @@ def main():
     if args.reindex:
         core.reindex()
     core.log("app_start", f"归墟 v{APP_VERSION} 启动", {"port": args.port, "bind": "127.0.0.1"})
+    rb = core.reconcile_protection()            # 启动检查：机密级但未受保护的条目自动补标并移入敏感库
+    if rb["backfilled"] or rb["moved"]:
+        print(f"启动检查：补标 {len(rb['backfilled'])} 条 / 移入敏感库 {len(rb['moved'])} 条", flush=True)
     app = create_app(core, RuntimeConfig())
     print(f"归墟 v{APP_VERSION} 已启动：http://127.0.0.1:{args.port}/  （数据目录：{core.root}）", flush=True)
     try:

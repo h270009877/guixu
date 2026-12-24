@@ -19,7 +19,9 @@ def create_item(payload: dict | None = Body(default=None), core: Core = Depends(
     with core.lock:
         lib_id = b.get("library_id") or core.current_library()
         it = core.create_item(lib_id, b.get("title", ""), b.get("body", ""), b.get("category", ""),
-                              b.get("topic", ""), b.get("tags"), type=b.get("type"), source=b.get("source"))
+                              b.get("topic", ""), b.get("tags"), type=b.get("type"), source=b.get("source"),
+                              security_level=b.get("security_level"), confirm_sensitive=bool(b.get("confirm_sensitive")),
+                              compliance_report=b.get("compliance_report"))
         return {"ok": True, "item": it}
 
 
@@ -39,12 +41,28 @@ def update_item(item_id: str, payload: dict | None = Body(default=None), core: C
 
 @router.post("/{item_id}/whitelist")
 def mark_whitelist(item_id: str, payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """加入白名单 = 受软件保护（禁止导出、不被外部 AI 引用/分析）。scopes 固定 protect。"""
     b = payload or {}
     with core.lock:
         return {"ok": True, "item": core.mark_whitelist(item_id, b.get("scopes"), b.get("reason", ""))}
 
 
 @router.delete("/{item_id}/whitelist")
-def clear_whitelist(item_id: str, core: Core = Depends(get_core)):
+def clear_whitelist(item_id: str, new_security_level: str | None = Query(default=None),
+                    move_to_library_id: str | None = Query(default=None), core: Core = Depends(get_core)):
+    """移出白名单 = 解除保护：必须选择新的保密级别（默认 internal）；公开/内部自动转出敏感库。"""
     with core.lock:
-        return {"ok": True, "item": core.clear_whitelist(item_id)}
+        return {"ok": True, "item": core.clear_whitelist(item_id, new_security_level, move_to_library_id)}
+
+
+@router.post("/{item_id}/security")
+def set_security_level(item_id: str, payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    b = payload or {}
+    with core.lock:
+        return {"ok": True, "item": core.set_security_level(item_id, b.get("level"), confirm=bool(b.get("confirm")))}
+
+
+@router.get("/{item_id}/export")
+def export_item(item_id: str, format: str = Query(default="md"), core: Core = Depends(get_core)):
+    with core.lock:
+        return core.export_item(item_id, format)

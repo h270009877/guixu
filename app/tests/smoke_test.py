@@ -88,53 +88,86 @@ def main():
         sid = e["item"]["id"]
         check("敏感库内可新建条目", st == 201)
 
-        # 白名单
-        st, w = c.call("POST", f"/api/v1/items/{iid}/whitelist", {"scopes": ["ai_analysis", "summary_external"], "reason": "冒烟测试"})
+        # 设置：出站总开关（默认关闭；开启后写 ai_switch_on）
+        st, s0 = c.call("GET", "/api/v1/settings")
+        check("设置默认出站总开关关闭", st == 200 and s0["settings"]["outbound_enabled"] is False, s0)
+        st, s1 = c.call("PATCH", "/api/v1/settings", {"outbound_enabled": "yes"})
+        check("设置类型错误 → 400", st == 400 and s1["error"]["code"] == "bad_request", s1)
+        st, g0 = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": [iid], "purpose": "ai_analysis"})
+        check("总开关关闭 → 出站一律拒绝 outbound_disabled", st == 200 and g0["allowed"] is False and g0["reason"] == "outbound_disabled", g0)
+        st, s1 = c.call("PATCH", "/api/v1/settings", {"outbound_enabled": True})
+        check("开启出站总开关并落盘", st == 200 and s1["settings"]["outbound_enabled"] is True and os.path.isfile(os.path.join(data, "设置", "设置.json")), s1)
+        st, g0 = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": [iid], "purpose": "ai_analysis"})
+        check("通用库 + 未受保护 + 总开关开启 → 允许出站", st == 200 and g0["allowed"] is True and g0["reason"] == "allowed", g0)
+
+        # 保密级别默认 public / 非法值被拒
+        check("条目默认密级 public", it.get("security_level") == "public" and it.get("security_label") == "公开" and it.get("protected") is False, it.get("security_level"))
+        st, e = c.call("POST", "/api/v1/items", {"library_id": std["library_id"], "title": "非法密级条目", "topic": "自动化", "body": "## 一\n\n" + "正" * 60, "security_level": "top-secret"})
+        check("非法密级 → 400 bad_security_level", st == 400 and e["error"]["code"] == "bad_security_level", e)
+        st, e = c.call("POST", "/api/v1/items", {"library_id": std["library_id"], "title": "私密未确认条目", "topic": "自动化", "body": "## 一\n\n" + "密" * 60, "security_level": "private"})
+        check("私密未确认 → 409 confirm_required（不落盘）", st == 409 and e["error"]["code"] == "confirm_required", e)
+
+        # 白名单 = 受软件保护（禁止导出、不被外部 AI 引用；scopes 固定 protect）
+        st, w = c.call("POST", f"/api/v1/items/{iid}/whitelist", {"reason": "冒烟测试"})
         wl = w["item"]["whitelist"]
-        check("加入白名单 → active", st == 200 and wl["state"] == "active" and wl["library_blocked"] is False, wl)
+        check("加入白名单 → active 且受保护（scopes 固定 protect）", st == 200 and wl["state"] == "active" and wl["protected"] is True and wl["scopes"] == ["protect"], wl)
         check("标记不升版本、不改 updated", w["item"]["version"] == 1 and w["item"]["updated"] == it["updated"])
         with open(os.path.join(folder, "正文.md"), encoding="utf-8") as f:
             md = f.read()
-        check("标记持久化在 正文.md frontmatter", "whitelist:" in md and wl["mark_id"] in md and "bound_content_hash" in md)
+        check("标记持久化在 正文.md frontmatter", "whitelist:" in md and wl["mark_id"] in md and "bound_content_hash" in md and "scopes: [\"protect\"]" in md, md[:300])
         check("标记后 content_hash 不变", w["item"]["content_hash"] == it["content_hash"])
+        st, ex = c.call("GET", f"/api/v1/items/{iid}/export?format=md")
+        check("受保护条目禁止导出 → 403 export_blocked", st == 403 and ex["error"]["code"] == "export_blocked", ex)
 
-        # 出站判定
+        # 出站判定（v0.3 口径：受保护一律拒绝）
         st, g = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": [iid], "purpose": "ai_analysis"})
-        check("通用库+白名单生效+范围匹配 → 允许", st == 200 and g["allowed"] is True, g)
+        check("受保护（白名单）条目 → 出站拒绝 protected_whitelist", st == 200 and g["allowed"] is False and g["items"][0]["reason"] == "protected_whitelist", g)
         st, g2 = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": [iid], "purpose": "other_purpose"})
         check("非法用途被拒", g2["allowed"] is False and g2["reason"] == "invalid_purpose", g2)
         st, g3 = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": ["kb_19990101_0001"], "purpose": "ai_analysis"})
         check("不存在条目被拒", g3["allowed"] is False)
 
-        # 修改 → stale
+        # 修改 → 保护转 stale（仍不许出站）
         st, u = c.call("PATCH", f"/api/v1/items/{iid}", {"body": "## 一、用途\n正文被修改。\n", "expected_version": 1})
-        check("编辑升到 v2 且白名单转 stale", st == 200 and u["item"]["version"] == 2 and u["item"]["whitelist"]["state"] == "stale", u.get("item", {}).get("whitelist"))
+        check("编辑升到 v2 且保护状态转 stale", st == 200 and u["item"]["version"] == 2 and u["item"]["whitelist"]["state"] == "stale", u.get("item", {}).get("whitelist"))
         st, g = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": [iid], "purpose": "ai_analysis"})
-        check("stale → 出站拒绝", g["allowed"] is False and g["items"][0]["reason"] == "whitelist_stale", g)
+        check("stale → 出站拒绝 protected_stale", g["allowed"] is False and g["items"][0]["reason"] == "protected_stale", g)
         st, e = c.call("PATCH", f"/api/v1/items/{iid}", {"body": "x", "expected_version": 1})
         check("旧版本号写入冲突 409", st == 409 and e["error"]["code"] == "version_conflict", e)
-        st, w = c.call("POST", f"/api/v1/items/{iid}/whitelist", {"scopes": ["ai_analysis"]})
-        check("重新确认 → active 且只剩 ai_analysis", w["item"]["whitelist"]["state"] == "active" and w["item"]["whitelist"]["scopes"] == ["ai_analysis"], w["item"]["whitelist"])
-        st, g = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": [iid], "purpose": "summary_external"})
-        check("范围不含 summary_external → scope_mismatch", g["allowed"] is False and g["items"][0]["reason"] == "scope_mismatch", g)
+        st, w = c.call("POST", f"/api/v1/items/{iid}/whitelist", {})
+        check("重新标记 → active", w["item"]["whitelist"]["state"] == "active" and w["item"]["whitelist"]["scopes"] == ["protect"], w["item"]["whitelist"])
 
-        # 外部篡改 → pending
+        # 外部篡改 → pending（仍视为受保护）
         mp = os.path.join(folder, "清单.json")
         m = json.load(open(mp, encoding="utf-8"))
         m["whitelist"]["mark_id"] = "wl_tampered_0000"
         json.dump(m, open(mp, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         st, it2 = c.call("GET", f"/api/v1/items/{iid}")
-        check("只改清单镜像 → pending", it2["item"]["whitelist"]["state"] == "pending", it2["item"]["whitelist"])
+        check("只改清单镜像 → pending", it2["item"]["whitelist"]["state"] == "pending" and it2["item"]["protected"] is True, it2["item"]["whitelist"])
         st, g = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": [iid], "purpose": "ai_analysis"})
-        check("pending → 出站拒绝", g["allowed"] is False and g["items"][0]["reason"] == "whitelist_pending", g)
-        st, w = c.call("POST", f"/api/v1/items/{iid}/whitelist", {"scopes": ["ai_analysis", "summary_external"]})
+        check("pending → 出站拒绝 protected_pending", g["allowed"] is False and g["items"][0]["reason"] == "protected_pending", g)
+        st, w = c.call("POST", f"/api/v1/items/{iid}/whitelist", {})
         check("重新标记修复 pending → active", w["item"]["whitelist"]["state"] == "active", w["item"]["whitelist"])
 
+        # 移出白名单 = 解除保护：必须选新密级（默认内部；不能选机密）
+        st, e = c.call("DELETE", f"/api/v1/items/{iid}/whitelist?new_security_level=confidential")
+        check("移出白名单不能直接选机密 → 400", st == 400 and e["error"]["code"] == "bad_security_level", e)
+        st, cl = c.call("DELETE", f"/api/v1/items/{iid}/whitelist?new_security_level=internal")
+        check("移出白名单（选内部）→ 解除保护且密级=内部", st == 200 and cl["item"]["whitelist"]["state"] == "unmarked" and cl["item"]["protected"] is False and cl["item"]["security_level"] == "internal", cl.get("item", {}).get("whitelist"))
+        st, g = c.call("POST", "/api/v1/egress/check", {"library_id": std["library_id"], "item_ids": [iid], "purpose": "ai_analysis"})
+        check("解除保护后 → 允许出站", g["allowed"] is True, g)
+        st, ex = c.call("GET", f"/api/v1/items/{iid}/export?format=md")
+        check("解除保护后可导出（含 YAML 头与新密级）", st == 200 and ex.get("ok") is True and 'security_level: "internal"' in ex.get("content", "") and ex.get("sha256", "").startswith("sha256:"), str(ex)[:120])
+
         # 敏感库
-        st, w2 = c.call("POST", f"/api/v1/items/{sid}/whitelist", {"scopes": ["ai_analysis", "summary_external"]})
-        check("敏感库内条目也可挂白名单（但 library_blocked）", w2["item"]["whitelist"]["state"] == "active" and w2["item"]["whitelist"]["library_blocked"] is True, w2["item"]["whitelist"])
+        st, w2 = c.call("POST", f"/api/v1/items/{sid}/whitelist", {"reason": "敏感库内也可加"})
+        check("敏感库内条目也可加入受保护白名单", w2["item"]["whitelist"]["state"] == "active", w2.get("item", {}).get("whitelist"))
+        st, r = c.call("POST", "/api/v1/items", {"library_id": sens["library_id"], "title": "敏感库未保护条目", "topic": "T", "body": "敏感库内的普通条目正文，用于导出拦截与改回通用库测试。"})
+        sid2 = r["item"]["id"]
+        st, e = c.call("GET", f"/api/v1/items/{sid2}/export")
+        check("敏感库条目禁止导出 → 403 export_blocked", st == 403 and e["error"]["code"] == "export_blocked", e)
         st, g = c.call("POST", "/api/v1/egress/check", {"library_id": sens["library_id"], "item_ids": [sid], "purpose": "ai_analysis"})
-        check("敏感库 → 一律拒绝（即使白名单生效）", g["allowed"] is False and g["reason"] == "library_sensitive", g)
+        check("敏感库 → 一律拒绝", g["allowed"] is False and g["reason"] == "library_sensitive", g)
         st, e = c.call("POST", f"/api/v1/libraries/{sens['library_id']}/egress", {"mode": "standard"})
         check("敏感→通用未输库名 → 拒绝", st == 400 and e["error"]["code"] == "confirm_name_required", e)
         st, e = c.call("POST", f"/api/v1/libraries/{sens['library_id']}/egress", {"mode": "standard", "confirm_name": "错名"})
@@ -142,7 +175,9 @@ def main():
         st, l = c.call("POST", f"/api/v1/libraries/{sens['library_id']}/egress", {"mode": "standard", "confirm_name": "客户合同库"})
         check("输入库名确认 → 改为通用库 gen+1", st == 200 and next(x for x in l["libraries"] if x["library_id"] == sens["library_id"])["mode"] == "standard", l)
         st, g = c.call("POST", "/api/v1/egress/check", {"library_id": sens["library_id"], "item_ids": [sid], "purpose": "ai_analysis"})
-        check("改回通用后，白名单生效 → 允许", g["allowed"] is True, g)
+        check("改回通用后，受保护条目仍被拒绝", g["allowed"] is False and g["items"][0]["reason"] == "protected_whitelist", g)
+        st, g = c.call("POST", "/api/v1/egress/check", {"library_id": sens["library_id"], "item_ids": [sid2], "purpose": "ai_analysis"})
+        check("改回通用后，未受保护条目允许出站", g["allowed"] is True, g)
 
         # 库策略双源不一致 → fail-closed
         lp = os.path.join(data, "知识库", "客户合同库", "库信息.json")
@@ -160,7 +195,8 @@ def main():
         check("条目日志哈希链全部完整", lv["item_logs_bad"] == [], lv["item_logs_bad"])
         st, lg = c.call("GET", "/api/v1/logs?limit=300")
         acts = [x["action"] for x in lg["logs"]]
-        for a in ("whitelist_mark", "egress_blocked", "egress_allowed", "library_egress_change", "item_create", "search"):
+        for a in ("whitelist_mark", "whitelist_unmark", "egress_blocked", "egress_allowed", "export_ok", "export_blocked",
+                  "security_level_change", "ai_switch_on", "library_egress_change", "item_create", "search"):
             check("软件日志含动作 " + a, a in acts)
 
         # Origin 防护

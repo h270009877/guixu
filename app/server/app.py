@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import config as C
 from core import ApiError, Core
-from routers import capture, egress, health, items, libraries, logs, search
+from routers import capture, compliance, egress, health, items, libraries, logs, search
 from routers import settings as settings_router
 
 MIME = {
@@ -116,7 +116,7 @@ def create_app(core: Core, cfg: C.RuntimeConfig | None = None) -> FastAPI:
         return _json_err(500, "internal_error", "服务内部错误")
 
     for r in (health.router, libraries.router, items.router, search.router, egress.router,
-              logs.router, settings_router.router, capture.router):
+              logs.router, settings_router.router, capture.router, compliance.router):
         app.include_router(r)
 
     def _static_file(rel):

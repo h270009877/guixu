@@ -10,6 +10,7 @@
 """
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -164,7 +165,7 @@ def main():
 
         # ---------- 1) 设置与出站策略 ----------
         r = c.get("/api/v1/health")
-        check("/health 就绪且版本 0.2.0", r.status_code == 200 and r.json()["version"] == "0.2.0", r.text[:120])
+        check("/health 就绪且版本号合法", r.status_code == 200 and re.match(r"^\d+\.\d+\.\d+$", r.json().get("version", "")), r.text[:120])
 
         libs = c.get("/api/v1/libraries").json()["libraries"]
         std = next(l for l in libs if l["mode"] == "standard")
