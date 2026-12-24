@@ -1,0 +1,64 @@
+/* ═══════════════════════════════════════════════════════════════
+   归墟 · 原型 v5.0 · 智能分析「分析项目」文件占位池 + 分析方向 + 开始分析
+   （并入自布局调整草图 v4，2026-12-24）
+   ═══════════════════════════════════════════════════════════════ */
+
+.v5aip-box{margin-top:16px;padding:16px 18px 18px;border:1px solid var(--line);border-radius:14px;background:#FCFCFA}
+.v5aip-hint h3{font-size:13.5px;font-weight:650;line-height:1.6;color:var(--ink);margin-bottom:6px}
+.v5aip-hint p{font-size:12.5px;line-height:1.85;color:var(--ink-2);margin-top:4px;max-width:none;text-align:left}
+.v5aip-hint p b{color:#8F5C2B;font-weight:650}
+.v5aip-hint .v5aip-conn{margin-top:8px;font-size:11.5px;color:var(--ink-3)}
+.v5aip-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+
+.v5aip-sec{margin-top:16px}
+.v5aip-lb{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px;font-weight:650;color:var(--ink);margin-bottom:8px}
+.v5aip-lb .sub{font-size:11.5px;font-weight:400;color:var(--ink-3)}
+.v5aip-lb .sub b{color:#8F5C2B;font-weight:650}
+.v5aip-lb .v5aip-excl{font-size:11px;font-weight:400;color:#A5533F;background:#FBF0EC;border:1px solid #F0D9D1;border-radius:999px;padding:1px 9px}
+
+.v5aip-poolwrap{border:1px solid #E9E4D9;border-radius:14px;background:linear-gradient(180deg,#FDFBF6 0%,#FAF7F0 100%);padding:12px;transition:border-color .15s,box-shadow .15s,background .15s}
+.v5aip-poolwrap.is-drag{border-color:#C9A15A;background:#FFFCF3;box-shadow:0 0 0 3px rgba(201,161,90,.18)}
+.v5aip-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+
+.v5aip-slot{position:relative;display:flex;aspect-ratio:1/0.94;min-width:0;border-radius:11px;padding:0;font-family:inherit}
+.v5aip-slot.empty{flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1.5px dashed #DCD2C2;background:#FFFDF9;color:#A69B88;cursor:pointer;transition:border-color .14s,background .14s,color .14s,transform .14s}
+.v5aip-slot.empty:hover{border-color:#DDB358;background:#FDF7EB;color:#9A6429;transform:translateY(-1px)}
+.v5aip-slot.empty .ic{width:19px;height:19px;stroke-width:1.5}
+.v5aip-slot.empty span{font-size:10.5px;font-weight:600;letter-spacing:.02em;line-height:1.25;text-align:center}
+
+.v5aip-slot.full{flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 8px 8px;overflow:hidden;border:1px solid #EBE4D8;background:#fff;box-shadow:0 2px 8px rgba(60,45,20,.05)}
+.v5aip-ext{flex:none;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font:700 10px var(--font-mono);letter-spacing:.02em;color:#8A6A36;background:linear-gradient(180deg,#FBF4E4,#F3E7D0);border:1px solid #EADCC2}
+.v5aip-ext.k-img{color:#5F7046;background:linear-gradient(180deg,#F1F5E8,#E6EEDA);border-color:#DAE4C7}
+.v5aip-ext.k-video{color:#655587;background:linear-gradient(180deg,#F2EEF8,#E8E1F2);border-color:#DDD3EB}
+.v5aip-ext.k-audio{color:#446E7D;background:linear-gradient(180deg,#EAF3F5,#DBEBEF);border-color:#CBE0E6}
+.v5aip-ext.k-pdf{color:#A5533F;background:linear-gradient(180deg,#FAEEEA,#F4E0DA);border-color:#EBD1C9}
+.v5aip-ext.k-word{color:#3F6091;background:linear-gradient(180deg,#ECF1F9,#DFE8F5);border-color:#CEDBEE}
+.v5aip-ext.k-excel{color:#4A764D;background:linear-gradient(180deg,#ECF5EC,#DFEDE0);border-color:#CDE1CE}
+.v5aip-ext.k-ppt{color:#A6602F;background:linear-gradient(180deg,#FBF0E6,#F5E5D4);border-color:#EED6C1}
+.v5aip-name{width:100%;font-size:10.5px;line-height:1.35;color:#4A463F;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.v5aip-kind{font-size:9.5px;color:#A69B88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.v5aip-slot.full:hover{border-color:#E3D6BC}
+.v5aip-rm{position:absolute;right:5px;top:5px;width:18px;height:18px;border-radius:50%;border:0;padding:0;background:rgba(76,64,48,.58);color:#fff;display:none;align-items:center;justify-content:center;cursor:pointer}
+.v5aip-slot.full:hover .v5aip-rm,.v5aip-slot.full:focus-within .v5aip-rm{display:flex}
+.v5aip-rm:hover{background:#8F5C2B}
+.v5aip-rm .ic{width:9px;height:9px;stroke-width:2.6}
+
+.v5aip-tip{margin-top:8px;font-size:11px;line-height:1.65;color:var(--ink-3)}
+
+.v5aip-dir{display:block;width:100%;min-height:88px;padding:11px 12px;border:1px solid var(--line-2);border-radius:11px;background:#fff;font:inherit;font-size:13px;line-height:1.75;color:var(--ink);resize:vertical;text-align:left}
+.v5aip-dir::placeholder{color:#A9A9A1}
+.v5aip-dir:focus{outline:0;border-color:#C9A15A;box-shadow:0 0 0 3px rgba(201,161,90,.14)}
+
+.v5aip-foot{display:flex;align-items:center;gap:14px;margin-top:14px}
+.v5aip-foot .note{flex:1;min-width:0;font-size:11.5px;line-height:1.65;color:var(--ink-3)}
+.v5aip-start{flex:none;height:38px;padding:0 22px;border:0;border-radius:10px;background:var(--v5-gold-grad);color:#fff;font-size:13.5px;font-weight:650;letter-spacing:.02em;display:inline-flex;align-items:center;gap:7px;cursor:pointer;box-shadow:0 4px 12px rgba(154,100,41,.25);transition:filter .15s,transform .12s}
+.v5aip-start:hover{filter:brightness(1.05)}
+.v5aip-start:active{transform:translateY(1px)}
+.v5aip-start .ic{width:15px;height:15px}
+.v5aip-start .ic use{stroke-width:2}
+
+@media (max-width:760px){
+  .v5aip-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .v5aip-foot{flex-direction:column;align-items:stretch}
+  .v5aip-start{justify-content:center}
+}

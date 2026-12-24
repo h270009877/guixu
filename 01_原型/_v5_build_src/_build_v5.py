@@ -2,7 +2,7 @@
 """v5.0 构建：在 v4.0 原型 HTML 上叠加新皮肤（_v5.css + 多个 v5 逻辑脚本）。
 
 用法：python _build_v5.py
-输入：01_原型/归墟·本地知识库_界面原型_v4.0.html、_v5.css、_v5*.js、_v5_logo.png
+输入：01_原型/归墟·本地知识库_界面原型_v4.0.html、_v5*.css、_v5*.js、_v5_logo.png
 输出：01_原型/归墟·本地知识库_界面原型_v5.0.html（单文件、零外部依赖）
 """
 import base64
@@ -15,8 +15,15 @@ PROTO = os.path.dirname(HERE)
 OUT_NAME = '归墟·本地知识库_界面原型_v5.0.html'
 BASE_NAME = '归墟·本地知识库_界面原型_v4.0.html'
 
-# 拼接顺序即覆盖顺序：后加载者覆盖同名函数
+# 样式拼接顺序：_v5.css（皮肤）→ 布局与交互 → 白名单=受软件保护 → 智能分析占位池
+CSS_PARTS = ('_v5.css', '_v5_layout.css', '_v5_protect.css', '_v5_aipool.css')
+
+# 拼接顺序即覆盖顺序：后加载者覆盖同名函数（在 init 之前执行）
 JS_PARTS = ('_v5.js', '_v5_note.js', '_v5_imp.js', '_v5_rich.js', '_v5_sec.js')
+
+# init 之后执行（与布局调整草图 v4 的独立 <script> 等价）：
+# 布局与交互（页面标签/多选框/分类入口）、白名单=受软件保护、智能分析占位池
+TAIL_PARTS = ('_v5_layout.js', '_v5_protect.js', '_v5_aipool.js')
 
 TITLE_OLD = '<title>归墟 · 本地知识库 — 界面原型 v4.0（v3.1 标签图谱 + v3.2 总结页 + v3.3 智能分析 + v3.4 白名单/库级出站）</title>'
 TITLE_NEW = '<title>归墟 · 本地知识库 — 界面原型 v5.0（白色高级风 · 工作台 + 全部知识 + 图谱 + 智能分析 + 白名单）</title>'
@@ -28,7 +35,8 @@ NOTE_BLOCK = ('\n\n    <!-- 图文知识笔记（外链 + 指令 → 多页图�
               '    <section class="note-wrap" id="noteWrap"></section>')
 TAIL_OLD = 'init();\ninitV4();\n</script>'
 TAIL_NEW = ('/* init calls moved to end (v5) */\n\n/* ═══ v5.0 skin logic ═══ */\n%s\n\n'
-            'init();\ninitV4();\ninitV5();\n</script>')
+            'init();\ninitV4();\ninitV5();\n\n'
+            '/* ═══ v5.0 layout / whitelist-protect / ai-pool (after init) ═══ */\n%s\n</script>')
 
 
 def read_text(path):
@@ -46,9 +54,19 @@ def write_text(path, text):
     os.replace(tmp, path)
 
 
-def load_js():
+def load_css():
     parts = []
-    for name in JS_PARTS:
+    for name in CSS_PARTS:
+        p = os.path.join(HERE, name)
+        if not os.path.isfile(p):
+            raise SystemExit('缺少样式：' + p)
+        parts.append('/* ── ' + name + ' ── */\n' + read_text(p))
+    return '\n\n'.join(parts)
+
+
+def load_js(names=JS_PARTS):
+    parts = []
+    for name in names:
         p = os.path.join(HERE, name)
         if not os.path.isfile(p):
             raise SystemExit('缺少脚本：' + p)
@@ -75,8 +93,9 @@ def inject_home(s):
 
 def main():
     src = read_text(os.path.join(PROTO, BASE_NAME))
-    css = read_text(os.path.join(HERE, '_v5.css'))
-    js = load_js()
+    css = load_css()
+    js = load_js(JS_PARTS)
+    tail_js = load_js(TAIL_PARTS)
     s = src
 
     # 1) 标题 / 副标题
@@ -92,10 +111,11 @@ def main():
         raise SystemExit('未找到 </style>')
     s = s[:idx] + '\n/* ═══ v5.0 skin ═══ */\n' + css + '\n' + s[idx:]
 
-    # 4) 脚本：初始化调用挪到 v5 代码之后，避免访问尚未声明的 const V5（TDZ）
+    # 4) 脚本：初始化调用挪到 v5 代码之后，避免访问尚未声明的 const V5（TDZ）；
+    #    布局/白名单受保护/智能分析占位池的覆盖脚本放在 initV5 之后执行
     if TAIL_OLD not in s:
         raise SystemExit('未找到初始化尾部锚点：init(); initV4();')
-    s = s.replace(TAIL_OLD, TAIL_NEW % js, 1)
+    s = s.replace(TAIL_OLD, TAIL_NEW % (js, tail_js), 1)
 
     out = os.path.join(PROTO, OUT_NAME)
     write_text(out, s)

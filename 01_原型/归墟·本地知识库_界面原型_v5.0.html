@@ -992,6 +992,7 @@ textarea.input{height:auto;min-height:126px;padding:9px 11px;line-height:1.7;res
 
 
 /* ═══ v5.0 skin ═══ */
+/* ── _v5.css ── */
 /* ═══════════════════════════════════════════════════════════════
    v5.0 · 白色高级风 · 黑灰 + 金棕渐变（新皮肤，覆盖 v4 样式）
    只做"皮"：不改任何业务逻辑；工作台为新增首页。
@@ -2063,6 +2064,363 @@ body{color:var(--ink);font-size:13.5px}
 .ac-note.sec-note{margin-top:6px; padding:7px 9px; border:1px solid #EFE6D6; border-radius:9px; background:#FDFBF7; color:#6B5A3E; font-size:11px; line-height:1.65}
 .ac-note.sec-note b{color:#5A3417}
 .ac-row .sec-badge.ac-sec{flex:none; margin-left:2px}
+
+
+/* ── _v5_layout.css ── */
+/* ═══════════════════════════════════════════════════════════════
+   归墟 · 原型 v5.0 · 布局与交互（并入自布局调整草图 v4，2026-12-24）
+   ① 三栏比例按参考图：左 ~11% / 列表 ~18% / 详情 ~71%
+      最左侧为宽侧栏：logo + 导入按钮 + 图标文字导航 + 底部存储卡
+   ② 风格、色调不变；圆角整体减半（窗口 34→16、卡片 24→12、列表项 14→8）
+   ③ 分类入口仅「全部知识」视图显示；列表顶部保密级别筛选下拉
+   ④ 浏览区顶部页面标签（= 列表多选勾选的条目；≥2 个时右侧「智能分析」）
+   ⑤ 列表多选框 20×20：与标题首行 / 类型图标同轴，仅多选框自身可点选
+   ═══════════════════════════════════════════════════════════════ */
+:root{
+  --dr-side:clamp(158px, 10.6vw, 204px);
+  --dr-list:clamp(262px, 18.2vw, 340px);
+}
+
+/* ── 1) 窗口外框：留白收窄、圆角减半 ── */
+.app{
+  width:calc(100vw - 24px) !important; max-width:1900px;
+  height:calc(100vh - 24px) !important; margin:12px auto !important;
+  border-radius:16px !important;
+  grid-template-columns:var(--dr-side) minmax(0,1fr) !important;
+  box-shadow:0 28px 70px rgba(42,48,88,.15), inset 0 0 0 1px rgba(255,255,255,.7);
+}
+.app > .titlebar{height:72px; padding:12px 16px 4px 10px; gap:12px}
+.app > .lib-banner{margin:0 16px 8px 10px; border-radius:8px}
+.app > .workspace{padding:2px 14px 16px 8px; gap:10px}
+
+/* ── 2) 三栏比例 ── */
+.workspace > .list-pane{width:var(--dr-list); border-radius:12px}
+.workspace > .detail-pane,
+.workspace > .spec-wrap,
+.workspace > .log-wrap,
+.workspace > .graph-wrap,
+.workspace > .ai-wrap{border-radius:12px}
+.workspace > .home-wrap{padding:0 0 4px}
+
+/* ── 3) 最左侧：宽侧栏（参考图左列布局，白/黑/金棕配色调不变） ── */
+.app > .sidebar{
+  width:auto !important; align-items:stretch !important;
+  padding:16px 10px 14px !important; gap:0 !important;
+  background:#FBFBFD; border-right:1px solid #EDEFF4;
+  overflow-y:auto !important; scrollbar-width:none;
+}
+.app > .sidebar::-webkit-scrollbar{display:none}
+.v5-nhead{
+  flex-direction:row !important; align-items:center; justify-content:flex-start;
+  gap:9px; margin:1px 4px 14px !important; padding:0 2px;
+}
+.v5-logo{width:34px !important; height:34px !important; flex:none; filter:drop-shadow(0 3px 6px rgba(22,28,52,.12))}
+.v5-ntext{display:flex; flex-direction:column; min-width:0; line-height:1.12}
+.v5-ntext b{font-size:15px; font-weight:800; letter-spacing:.08em; color:#121316; white-space:nowrap}
+.v5-ntext small{font-size:10px; font-weight:600; color:#8E939C; margin-top:3px; letter-spacing:.04em; white-space:nowrap}
+.sidebar > nav#sideNav{
+  align-items:stretch !important; gap:2px !important; width:100%; margin:0 !important;
+}
+
+/* 导入资料：黑色主按钮 */
+.v5n-import{
+  display:flex; align-items:center; justify-content:center; gap:6px; width:100%; height:38px;
+  flex:none; margin:0 0 10px; padding:0 10px;
+  border:none; border-radius:12px; background:#141518; color:#fff;
+  font-size:12.5px; font-weight:700; letter-spacing:.02em;
+  box-shadow:0 8px 16px rgba(22,28,52,.16);
+  transition:background .12s, transform .12s;
+}
+.v5n-import:hover{background:#26282E; transform:translateY(-1px)}
+.v5n-import .ic{width:14px; height:14px}
+
+/* 导航：图标 + 文字 + 右侧计数 */
+.v5n-item{
+  width:100% !important; height:36px !important; flex:none;
+  justify-content:flex-start !important; gap:9px;
+  padding:0 10px 0 12px !important; border-radius:10px;
+  font-size:12.5px; font-weight:600; color:#5B6069;
+}
+.v5n-item:hover{background:#EEF0F5; color:#121316}
+.v5n-item.on{
+  background:#fff; color:#121316; border-color:#ECEEF4;
+  box-shadow:0 6px 14px rgba(22,28,52,.08);
+}
+.v5n-item.on::before{display:none !important}
+.v5n-item.on::after{
+  content:""; position:absolute; left:0; top:10px; bottom:10px; width:3px;
+  border-radius:0 3px 3px 0; background:#141518;
+}
+.v5n-item .ic{width:16px !important; height:16px !important}
+.v5n-tx{flex:1; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5n-count{flex:none; font-size:11px; font-weight:700; color:#9CA0AA; font-variant-numeric:tabular-nums}
+.v5n-item.on .v5n-count{color:#96702F}
+.v5n-count.is-v{font-size:10px; font-weight:600; color:#B3B7C0}
+.v5n-lock{flex:none; font-size:10px; font-weight:700; color:#A94C3B}
+.v5n-sep{height:1px; background:#EDEFF4; margin:8px 6px; flex:none}
+
+/* 分类入口（从列表顶部移入侧栏） */
+.v5n-grp{font-size:10.5px; font-weight:700; color:#9CA0AA; letter-spacing:.08em; padding:4px 10px 4px; flex:none}
+.v5n-cat{
+  display:flex; align-items:center; gap:7px; width:100%; height:30px; flex:none;
+  padding:0 10px 0 22px; border:1px solid transparent; border-radius:8px;
+  background:transparent; color:#5B6069; font-size:12px; font-weight:600; text-align:left;
+  transition:background .12s, color .12s, box-shadow .12s;
+}
+.v5n-cat::before{content:""; width:4px; height:4px; border-radius:50%; background:#C9CDD6; flex:none}
+.v5n-cat:hover{background:#EEF0F5; color:#121316}
+.v5n-cat.on{background:#fff; border-color:#ECEEF4; color:#121316; box-shadow:0 4px 10px rgba(22,28,52,.06)}
+.v5n-cat.on::before{background:#96702F}
+.v5n-cat-tx{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5n-cat.on .v5n-count{color:#96702F}
+
+/* 底部：存储卡 + 本地账户 */
+.v5-nfoot{
+  margin-top:auto !important; flex-direction:column !important; align-items:stretch !important;
+  gap:8px !important; width:100%; padding-top:10px;
+}
+.v5n-store{
+  background:#fff; border:1px solid #ECEEF4; border-radius:12px;
+  padding:10px 11px 9px; box-shadow:0 6px 14px rgba(22,28,52,.05);
+}
+.v5n-store-top{display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; font-weight:600; color:#5B6069}
+.v5n-store-top b{font-size:11px; font-weight:800; color:#121316; white-space:nowrap}
+.v5n-store-bar{height:5px; border-radius:999px; background:#F1F2F6; margin:8px 0 6px; overflow:hidden}
+.v5n-store-bar i{display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#E3BC6A 0%,#C08C46 52%,#7A4A22 100%)}
+.v5n-store small{display:block; font-size:10.5px; color:#9CA0AA; line-height:1.45}
+.v5n-account{display:flex; align-items:center; gap:8px; padding:0 4px}
+.v5n-account .v5-avatar{width:28px; height:28px; font-size:11.5px; box-shadow:0 3px 8px rgba(22,28,52,.14); flex:none}
+.v5n-acc-tx{display:flex; flex-direction:column; min-width:0; line-height:1.3}
+.v5n-acc-tx b{font-size:11.5px; font-weight:700; color:#3A3D45}
+.v5n-acc-tx small{font-size:10px; color:#9CA0AA; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+
+/* ── 4) 圆角整体减半（卡片 24→12、内卡 16→8、列表项 14→8） ── */
+.list-item{border-radius:8px}
+.li-check{border-radius:4px}
+.batch-bar{border-radius:8px}
+.hm-card,.hm-stat,.hm-black,.hm-ai,.hm-types,.sec-row,.modal,.sum-onebox,.sum-sec,.ai-confirm{border-radius:12px}
+.hm-side{border-radius:12px}
+.cmp-sec,.sec-cf-list,.cmp-diff,.imp-card{border-radius:8px}
+.list-pane .list-item.active::before{border-radius:0 3px 3px 0}
+
+/* ── 5) 条目类型图标：缩到标题字高（16px），默认灰白渐变，选中金色渐变 ── */
+.list-pane .type-ic,
+.hm-row .type-ic{
+  width:16px !important; height:16px !important; border-radius:5px !important;
+  margin-top:2px;
+  background:linear-gradient(135deg,#FFFFFF 0%,#F1F2F6 48%,#E2E5EB 100%) !important;
+  color:#6B7078 !important; border:1px solid #E3E6EE !important;
+  box-shadow:0 1px 2px rgba(22,28,52,.05) !important;
+}
+.list-pane .type-ic .ic,
+.hm-row .type-ic .ic{width:10px !important; height:10px !important; color:#6B7078 !important}
+.list-item.active .type-ic,
+.li-check.on + .list-item .type-ic{
+  background:var(--v5-gold-grad) !important; color:#fff !important;
+  border-color:transparent !important; box-shadow:0 4px 10px rgba(150,100,45,.22) !important;
+}
+.list-item.active .type-ic .ic,
+.li-check.on + .list-item .type-ic .ic{color:#fff !important}
+
+/* ── 6) 列表顶部：保密级别筛选 ── */
+.v5-secf{
+  display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 6px 0 9px;
+  border:1px solid var(--line); border-radius:999px; background:#fff;
+  color:#5B6069; font-size:12px; font-weight:600; white-space:nowrap;
+}
+.v5-secf .ic{width:12px; height:12px; color:#9CA0AA}
+.v5-secf select{
+  appearance:none; -webkit-appearance:none; border:0; outline:0; background:transparent;
+  font:inherit; color:inherit; margin:0; padding:0 14px 0 0; cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%238E939C' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position:right 0 center;
+}
+.v5-secf.on{border-color:#E3CB9F; background:#FBF5EA; color:#7A4A22}
+.v5-secf.on .ic{color:#96702F}
+.v5-secf.on select{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2396702F' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+}
+#listFilters .v5-chips{margin-top:0}
+
+/* 工作台网格在小宽度下也按新侧栏留白 */
+@media (max-width:1120px){
+  .app{min-width:0; border-radius:16px !important}
+  .app > .workspace{padding:2px 12px 12px 4px; gap:10px}
+  .v5n-store-top{font-size:10.5px}
+  .v5n-store-top b{font-size:10.5px}
+  .workspace > .list-pane{width:var(--dr-list)}
+  .hm-grid{grid-template-columns:minmax(0,1fr) 250px; gap:10px}
+  .app > .sidebar{padding:14px 10px 12px !important}
+}
+
+/* ── 7) 条目前多选框：大小 = 标题行高（13.5px × 1.5 = 20px）；与标题前的类型 ICON 同轴对齐；
+        只有多选框自身可点选（标题 / 正文 / 周围空白不触发勾选） ── */
+.list-row{position:relative}
+.li-check{
+  position:absolute !important;
+  left:10px !important;
+  /* 列表项：1px 边框 + 10px 上内边距 = 11；标题首行高 20.25px，多选框 20px 垂直居中 → top 11px */
+  top:11px !important;
+  margin:0 !important;
+  width:20px !important; height:20px !important;
+  border-radius:5px !important;
+  z-index:3 !important;          /* 盖在 .list-item 之上，否则点击会被列表项拦截 */
+}
+.li-check .ic{width:11px !important; height:11px !important; stroke-width:2.6; pointer-events:none}
+.li-check:hover{border-color:#C9A15A}
+.li-check:focus-visible{outline:2px solid #C9A15A; outline-offset:1px}
+
+/* ── 8) 浏览区顶部：页面标签栏（类似浏览器多标签页） ── */
+.detail-pane > .v5-tabbar{
+  position:sticky; top:0; z-index:9; display:flex; align-items:stretch; gap:8px;
+  height:40px; padding:0 14px 0 16px; box-sizing:border-box;
+  background:rgba(249,249,247,.96); backdrop-filter:blur(8px);
+  border-bottom:1px solid #ECEEF4;
+}
+.v5-tabbar[hidden]{display:none}
+.v5-tablist{flex:1; min-width:0; display:flex; align-items:flex-end; gap:4px; overflow-x:auto; scrollbar-width:none}
+.v5-tablist::-webkit-scrollbar{display:none}
+.v5-ptab{
+  position:relative; flex:none; max-width:196px; height:30px; display:inline-flex; align-items:center; gap:5px;
+  padding:0 5px 0 8px; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0;
+  background:transparent; color:#7A7F88; font-size:12px; font-weight:600; cursor:pointer; user-select:none;
+  transition:background .12s, color .12s;
+}
+.v5-ptab:hover{background:#F1F2F6; color:#3A3D45}
+.v5-ptab.on{background:#fff; color:#121316; border-color:#ECEEF4; box-shadow:0 5px 12px rgba(22,28,52,.06)}
+.v5-ptab.on::before{content:""; position:absolute; left:10px; right:10px; bottom:-1px; height:2px; border-radius:2px 2px 0 0; background:linear-gradient(90deg,#E3BC6A,#96702F)}
+.v5-ptab.on::after{content:""; position:absolute; left:0; right:0; bottom:-1px; height:1px; background:#fff}
+.v5-ptab-ic{
+  width:14px; height:14px; flex:none; display:inline-flex; align-items:center; justify-content:center;
+  border-radius:4px; background:linear-gradient(135deg,#FFFFFF 0%,#F1F2F6 48%,#E2E5EB 100%);
+  color:#6B7078; border:1px solid #E3E6EE;
+}
+.v5-ptab.on .v5-ptab-ic{background:var(--v5-gold-grad); color:#fff; border-color:transparent}
+.v5-ptab-ic .ic{width:9px; height:9px}
+.v5-ptab-tx{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.v5-ptab-x{
+  flex:none; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center;
+  border-radius:4px; color:#9CA0AA; margin-left:1px;
+}
+.v5-ptab-x:hover{background:#ECEEF4; color:#3A3D45}
+.v5-ptab-x .ic{width:9px; height:9px; stroke-width:2.4}
+.v5-tab-ai{
+  flex:none; align-self:center; display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 11px;
+  border:none; border-radius:999px; background:var(--v5-gold-grad); color:#fff;
+  font-size:11.5px; font-weight:700; letter-spacing:.02em; cursor:pointer;
+  box-shadow:0 4px 10px rgba(122,74,34,.22);
+}
+.v5-tab-ai:hover{filter:brightness(1.06)}
+.v5-tab-ai .ic{width:12px; height:12px}
+/* 有标签栏时：详情工具行下移 40px（内部吸顶的页签由 v5RichSyncTabs 覆盖重算） */
+.detail-pane.has-v5tabbar .detail-top{top:40px}
+
+
+/* ── _v5_protect.css ── */
+/* ═══════════════════════════════════════════════════════════════
+   归墟 · 原型 v5.0 · 白名单 = 受软件保护（并入自布局调整草图 v4，2026-12-24）
+   移出白名单弹窗的「选择新保密级别」单选 + 保密级别模块抖动警示 5 秒
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 移出白名单弹窗：新密级选择 */
+.wlrm-opts{display:flex;flex-direction:column;gap:6px;margin:10px 0 8px}
+.wlrm-opt{
+  position:relative; display:flex; align-items:center; gap:9px; padding:9px 11px;
+  border:1px solid #ECEEF4; border-radius:8px; background:#fff; cursor:pointer;
+  transition:border-color .12s, background .12s;
+}
+.wlrm-opt:hover{border-color:#E3CB9F; background:#FDFAF4}
+.wlrm-opt input{position:absolute; opacity:0; pointer-events:none}
+.wlrm-dot{width:14px; height:14px; border-radius:50%; border:1.5px solid #C9CDD6; flex:none; position:relative}
+.wlrm-opt input:checked + .wlrm-dot{border-color:#96702F}
+.wlrm-opt input:checked + .wlrm-dot::after{content:""; position:absolute; inset:2.5px; border-radius:50%; background:linear-gradient(135deg,#DDB358,#96702F)}
+.wlrm-tx{display:flex; flex-direction:column; min-width:0; line-height:1.35}
+.wlrm-tx b{font-size:12.5px; font-weight:700; color:#121316}
+.wlrm-tx small{font-size:11px; color:#8E939C}
+.wlrm-opt input:checked ~ .wlrm-tx b{color:#7A4A22}
+
+/* 移出白名单后：保密级别模块抖动 + 警示 5 秒（0.5s × 10） */
+@keyframes v5SecShake{
+  0%,100%{transform:translateX(0)}
+  15%,45%,75%{transform:translateX(-4px)}
+  30%,60%,90%{transform:translateX(4px)}
+}
+.sec-row.sec-alert{
+  animation:v5SecShake .5s ease-in-out 10;
+  border-color:#E2A79B !important;
+  background:linear-gradient(180deg,#FFF7F4 0%,#FFFDFC 100%) !important;
+  box-shadow:0 0 0 3px rgba(169,76,59,.12), 0 8px 20px rgba(169,76,59,.14) !important;
+}
+@media (prefers-reduced-motion: reduce){
+  .sec-row.sec-alert{animation:none; box-shadow:0 0 0 3px rgba(169,76,59,.18) !important}
+}
+
+
+/* ── _v5_aipool.css ── */
+/* ═══════════════════════════════════════════════════════════════
+   归墟 · 原型 v5.0 · 智能分析「分析项目」文件占位池 + 分析方向 + 开始分析
+   （并入自布局调整草图 v4，2026-12-24）
+   ═══════════════════════════════════════════════════════════════ */
+
+.v5aip-box{margin-top:16px;padding:16px 18px 18px;border:1px solid var(--line);border-radius:14px;background:#FCFCFA}
+.v5aip-hint h3{font-size:13.5px;font-weight:650;line-height:1.6;color:var(--ink);margin-bottom:6px}
+.v5aip-hint p{font-size:12.5px;line-height:1.85;color:var(--ink-2);margin-top:4px;max-width:none;text-align:left}
+.v5aip-hint p b{color:#8F5C2B;font-weight:650}
+.v5aip-hint .v5aip-conn{margin-top:8px;font-size:11.5px;color:var(--ink-3)}
+.v5aip-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+
+.v5aip-sec{margin-top:16px}
+.v5aip-lb{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px;font-weight:650;color:var(--ink);margin-bottom:8px}
+.v5aip-lb .sub{font-size:11.5px;font-weight:400;color:var(--ink-3)}
+.v5aip-lb .sub b{color:#8F5C2B;font-weight:650}
+.v5aip-lb .v5aip-excl{font-size:11px;font-weight:400;color:#A5533F;background:#FBF0EC;border:1px solid #F0D9D1;border-radius:999px;padding:1px 9px}
+
+.v5aip-poolwrap{border:1px solid #E9E4D9;border-radius:14px;background:linear-gradient(180deg,#FDFBF6 0%,#FAF7F0 100%);padding:12px;transition:border-color .15s,box-shadow .15s,background .15s}
+.v5aip-poolwrap.is-drag{border-color:#C9A15A;background:#FFFCF3;box-shadow:0 0 0 3px rgba(201,161,90,.18)}
+.v5aip-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+
+.v5aip-slot{position:relative;display:flex;aspect-ratio:1/0.94;min-width:0;border-radius:11px;padding:0;font-family:inherit}
+.v5aip-slot.empty{flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1.5px dashed #DCD2C2;background:#FFFDF9;color:#A69B88;cursor:pointer;transition:border-color .14s,background .14s,color .14s,transform .14s}
+.v5aip-slot.empty:hover{border-color:#DDB358;background:#FDF7EB;color:#9A6429;transform:translateY(-1px)}
+.v5aip-slot.empty .ic{width:19px;height:19px;stroke-width:1.5}
+.v5aip-slot.empty span{font-size:10.5px;font-weight:600;letter-spacing:.02em;line-height:1.25;text-align:center}
+
+.v5aip-slot.full{flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 8px 8px;overflow:hidden;border:1px solid #EBE4D8;background:#fff;box-shadow:0 2px 8px rgba(60,45,20,.05)}
+.v5aip-ext{flex:none;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font:700 10px var(--font-mono);letter-spacing:.02em;color:#8A6A36;background:linear-gradient(180deg,#FBF4E4,#F3E7D0);border:1px solid #EADCC2}
+.v5aip-ext.k-img{color:#5F7046;background:linear-gradient(180deg,#F1F5E8,#E6EEDA);border-color:#DAE4C7}
+.v5aip-ext.k-video{color:#655587;background:linear-gradient(180deg,#F2EEF8,#E8E1F2);border-color:#DDD3EB}
+.v5aip-ext.k-audio{color:#446E7D;background:linear-gradient(180deg,#EAF3F5,#DBEBEF);border-color:#CBE0E6}
+.v5aip-ext.k-pdf{color:#A5533F;background:linear-gradient(180deg,#FAEEEA,#F4E0DA);border-color:#EBD1C9}
+.v5aip-ext.k-word{color:#3F6091;background:linear-gradient(180deg,#ECF1F9,#DFE8F5);border-color:#CEDBEE}
+.v5aip-ext.k-excel{color:#4A764D;background:linear-gradient(180deg,#ECF5EC,#DFEDE0);border-color:#CDE1CE}
+.v5aip-ext.k-ppt{color:#A6602F;background:linear-gradient(180deg,#FBF0E6,#F5E5D4);border-color:#EED6C1}
+.v5aip-name{width:100%;font-size:10.5px;line-height:1.35;color:#4A463F;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.v5aip-kind{font-size:9.5px;color:#A69B88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.v5aip-slot.full:hover{border-color:#E3D6BC}
+.v5aip-rm{position:absolute;right:5px;top:5px;width:18px;height:18px;border-radius:50%;border:0;padding:0;background:rgba(76,64,48,.58);color:#fff;display:none;align-items:center;justify-content:center;cursor:pointer}
+.v5aip-slot.full:hover .v5aip-rm,.v5aip-slot.full:focus-within .v5aip-rm{display:flex}
+.v5aip-rm:hover{background:#8F5C2B}
+.v5aip-rm .ic{width:9px;height:9px;stroke-width:2.6}
+
+.v5aip-tip{margin-top:8px;font-size:11px;line-height:1.65;color:var(--ink-3)}
+
+.v5aip-dir{display:block;width:100%;min-height:88px;padding:11px 12px;border:1px solid var(--line-2);border-radius:11px;background:#fff;font:inherit;font-size:13px;line-height:1.75;color:var(--ink);resize:vertical;text-align:left}
+.v5aip-dir::placeholder{color:#A9A9A1}
+.v5aip-dir:focus{outline:0;border-color:#C9A15A;box-shadow:0 0 0 3px rgba(201,161,90,.14)}
+
+.v5aip-foot{display:flex;align-items:center;gap:14px;margin-top:14px}
+.v5aip-foot .note{flex:1;min-width:0;font-size:11.5px;line-height:1.65;color:var(--ink-3)}
+.v5aip-start{flex:none;height:38px;padding:0 22px;border:0;border-radius:10px;background:var(--v5-gold-grad);color:#fff;font-size:13.5px;font-weight:650;letter-spacing:.02em;display:inline-flex;align-items:center;gap:7px;cursor:pointer;box-shadow:0 4px 12px rgba(154,100,41,.25);transition:filter .15s,transform .12s}
+.v5aip-start:hover{filter:brightness(1.05)}
+.v5aip-start:active{transform:translateY(1px)}
+.v5aip-start .ic{width:15px;height:15px}
+.v5aip-start .ic use{stroke-width:2}
+
+@media (max-width:760px){
+  .v5aip-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .v5aip-foot{flex-direction:column;align-items:stretch}
+  .v5aip-start{justify-content:center}
+}
 
 </style>
 </head>
@@ -12547,6 +12905,1181 @@ document.addEventListener('click', function (e) {
 init();
 initV4();
 initV5();
+
+/* ═══ v5.0 layout / whitelist-protect / ai-pool (after init) ═══ */
+/* ═══════════════════════════════════════════════════════════════
+   归墟 · 原型 v5.0 · 布局与交互（并入自布局调整草图 v4，2026-12-24；initV5 之后执行）
+   ① 侧栏：宽侧栏 + 分类入口（仅「全部知识」视图、未搜索时显示）
+   ② 列表顶部：保密级别筛选（公开/内部/私密/机密）+ 标签 chips
+   ③ 筛选状态：state.secFilter（补默认值）
+   ④ 浏览区顶部：页面标签 = 左侧列表多选勾选的条目（可切换、可关闭）；
+      点标签 × = 取消该篇多选；标签数 ≥ 2 时右侧出现「智能分析」按钮，
+      把勾选标签页资料送 AI 分析汇总（受保护白名单 / 敏感库不出站）
+   ⑤ 列表多选框：20×20，与标题首行同轴，点击多选
+   ═══════════════════════════════════════════════════════════════ */
+(function () {
+  var logoSrc = '';
+  if (typeof state.secFilter === 'undefined') state.secFilter = '';
+
+  window.renderSidebar = function () {
+    var nav = document.querySelector('#sideNav'); if (!nav) return;
+    var active = (typeof activeItems === 'function') ? activeItems() : [];
+    var v = state.view || 'home';
+    var inboxN = active.filter(function (i) { return i.category === '未分类'; }).length;
+    var sens = (typeof isSensitive === 'function') ? isSensitive() : false;
+    var searching = !!String(state.search || '').trim();
+    var navOn = function (view) {
+      return (v === view || (v === 'note' && view === 'home')) && !searching && !state.onlyWl;
+    };
+    var item = function (view, icon, label, extra) {
+      var on = navOn(view) ? ' on' : '';
+      var act = view === 'ai' ? 'ai-open' : 'nav';
+      return '<button class="v5n-item' + on + '" data-view="' + view + '" data-action="' + act + '" title="' + label + '">' +
+        '<svg class="ic"><use href="#' + icon + '"/></svg>' +
+        '<span class="v5n-tx">' + label + '</span>' + (extra || '') + '</button>';
+    };
+
+    var h = '';
+    h += '<button class="v5n-import" data-action="import" title="导入资料（文档 / 网页 / 粘贴文本）">' +
+         '<svg class="ic"><use href="#i-plus"/></svg><span>导入资料</span></button>';
+    h += item('home', 'i-grid', '工作台');
+    h += item('all', 'i-book', '全部知识', '<span class="v5n-count">' + active.length + '</span>');
+    h += item('inbox', 'i-inbox', '收件箱', inboxN ? '<span class="v5n-count">' + inboxN + '</span>' : '');
+    h += item('graph', 'i-graph', '关键词图谱');
+    h += item('ai', 'i-sparkle', '智能分析', sens ? '<span class="v5n-lock">已禁用</span>' : '');
+    h += item('log', 'i-log', '操作日志');
+    h += '<div class="v5n-sep"></div>';
+    h += item('spec', 'i-db', '数据格式', '<span class="v5n-count is-v">v1.0</span>');
+    h += '<button class="v5n-item" data-action="settings" title="设置">' +
+         '<svg class="ic"><use href="#i-settings"/></svg><span class="v5n-tx">设置</span></button>';
+
+    /* 分类入口：只在导航切到「全部知识」时显示（其它视图一律不显示） */
+    var cats = (typeof CATS !== 'undefined') ? CATS.filter(function (c) {
+      return active.some(function (i) { return i.category === c.name; });
+    }) : [];
+    if (cats.length && v === 'all' && !searching) {
+      var allOn = v === 'all' && !searching && !state.category && !state.tag && !state.onlyWl;
+      h += '<div class="v5n-sep"></div><div class="v5n-grp">分类</div>';
+      h += '<button class="v5n-cat' + (allOn ? ' on' : '') + '" data-action="nav" data-view="all" title="全部资料">' +
+           '<span class="v5n-cat-tx">全部</span><span class="v5n-count">' + active.length + '</span></button>';
+      h += cats.map(function (c) {
+        var n = active.filter(function (i) { return i.category === c.name; }).length;
+        var on = v === 'all' && !searching && state.category === c.name && !state.onlyWl;
+        return '<button class="v5n-cat' + (on ? ' on' : '') + '" data-action="cat" data-cat="' + esc(c.name) + '" title="分类：' + esc(c.name) + '">' +
+          '<span class="v5n-cat-tx">' + esc(c.name) + '</span><span class="v5n-count">' + n + '</span></button>';
+      }).join('');
+    }
+    nav.innerHTML = h;
+
+    /* 顶部 logo 行：横排 logo + 名称/副标题 */
+    var head = document.querySelector('.v5-nhead');
+    if (head) {
+      var img = head.querySelector('img');
+      if (img && !logoSrc) logoSrc = img.getAttribute('src') || '';
+      if (head.getAttribute('data-draft') !== '1' && logoSrc) {
+        head.setAttribute('data-draft', '1');
+        head.innerHTML = '<div class="v5-logo"><img src="' + logoSrc + '" alt="归墟 Logo" draggable="false"></div>' +
+          '<div class="v5-ntext"><b>归墟</b><small>本地知识库</small></div>';
+      }
+    }
+
+    /* 底部：本地存储卡 + 本地账户 */
+    var foot = document.querySelector('.v5-nfoot');
+    if (foot) {
+      var sumN = active.filter(function (i) { return !!i.sum; }).length;
+      var libN = (typeof LIBRARIES !== 'undefined' && LIBRARIES.length) ? LIBRARIES.length : 0;
+      var pct = active.length ? Math.round(sumN / active.length * 100) : 0;
+      foot.innerHTML =
+        '<div class="v5n-store">' +
+          '<div class="v5n-store-top"><span>本地存储</span><b>' + active.length + ' 篇 · ' + libN + ' 库</b></div>' +
+          '<div class="v5n-store-bar"><i style="width:' + Math.max(6, pct) + '%"></i></div>' +
+          '<small>摘要 ' + sumN + ' / ' + active.length + ' · 仅存本机</small>' +
+        '</div>' +
+        '<div class="v5n-account">' +
+          '<div class="v5-avatar">归</div>' +
+          '<div class="v5n-acc-tx"><b>本地账户</b><small>仅本机 · 离线可用</small></div>' +
+        '</div>';
+    }
+
+    /* 保留旧侧栏容器清空逻辑（v4 遗留） */
+    var c = document.querySelector('#sideCats'), tg = document.querySelector('#sideTags'), sc = document.querySelector('#storageCard');
+    if (c) c.innerHTML = '';
+    if (tg) tg.innerHTML = '';
+    if (sc) sc.innerHTML = '';
+  };
+
+  /* ── 列表顶部筛选行：保密级别下拉 + 标签 chips（分类已移至侧栏） ── */
+  window.v5ListChips = function () {
+    var f = document.querySelector('#listFilters'); if (!f) return;
+    Array.prototype.forEach.call(f.querySelectorAll('.v5-secf, .v5-chips'), function (el) { el.remove(); });
+    var searching = !!String(state.search || '').trim();
+    if (searching || state.view !== 'all') return;
+    var active = activeItems();
+    var lv = state.secFilter || '';
+    var opts = [['', '保密级别'], ['public', '公开'], ['internal', '内部'], ['private', '私密'], ['confidential', '机密']];
+    var h = '<label class="v5-secf' + (lv ? ' on' : '') + '" title="按保密级别筛选">' +
+      '<svg class="ic"><use href="#i-shield"/></svg>' +
+      '<select id="v5SecFilter" aria-label="按保密级别筛选">' +
+      opts.map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === lv ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></label>';
+
+    var tc = {}; active.forEach(function (i) { (i.tags || []).forEach(function (t) { tc[t] = (tc[t] || 0) + 1; }); });
+    var tags = Object.keys(tc).sort(function (a, b) { return tc[b] - tc[a] || a.localeCompare(b, 'zh'); }).slice(0, 8);
+    if (tags.length) {
+      h += '<div class="v5-chips">' +
+        tags.map(function (t) {
+          return '<button class="v5-chip ' + (state.tag === t ? 'on' : '') + '" data-action="tag" data-tag="' + esc(t) + '">#' + esc(t) + '<i>' + tc[t] + '</i></button>';
+        }).join('') + '</div>';
+    }
+    f.innerHTML += h; f.hidden = false;
+  };
+
+  /* 保密级别筛选：作用于「全部资料」列表（与分类 / 标签 / 仅看白名单 取交集） */
+  var __baseCurrentList = currentList;
+  window.currentList = function () {
+    var cur = __baseCurrentList();
+    var lv = state.secFilter || '';
+    if (lv && cur.kind === 'all') {
+      var get = (typeof v5SecOf === 'function') ? v5SecOf : function (it) { return it.secLevel || 'public'; };
+      cur.items = cur.items.filter(function (it) { return get(it) === lv; });
+    }
+    return cur;
+  };
+
+  /* renderList 后补回筛选控件（排序 / 勾选条目等直接调 renderList 时也不丢控件） */
+  var __baseRenderList = renderList;
+  window.renderList = function () {
+    __baseRenderList();
+    if (typeof v5ListChips === 'function') v5ListChips();
+    var lv = state.secFilter || '';
+    if (lv && state.view === 'all') {
+      var box = document.querySelector('#listScroll');
+      if (box && box.querySelector('.empty') && !box.querySelector('.list-item')) {
+        var h3 = box.querySelector('.empty h3'), p = box.querySelector('.empty p');
+        var lb = (typeof v5SecLabel === 'function') ? v5SecLabel(lv) : lv;
+        if (h3) h3.textContent = '没有该密级的条目';
+        if (p) p.textContent = '当前筛选：保密级别 = ' + lb + '；可在列表顶部切回其他级别。';
+      }
+    }
+  };
+
+  /* 保密级别下拉切换 */
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t || t.id !== 'v5SecFilter') return;
+    state.secFilter = t.value || '';
+    renderAll();
+  });
+
+  /* ══════════════════════════════════════════════════════════════
+     页面标签（浏览区顶部，类似浏览器多标签页）
+     · 标签 = 左侧列表中「多选打勾」的条目（按勾选顺序），未勾选的打开不生成标签
+     · 勾选 / 取消勾选即增删标签；点标签切换查看；点 × 关闭（= 取消该条勾选，
+       关当前标签则激活相邻标签）
+     · 标签数 ≥ 2 时，标签栏右侧出现「智能分析」按钮：
+       把标签页资料（未受白名单保护的）送智能分析 / 汇总
+     ══════════════════════════════════════════════════════════════ */
+
+  function v5TabList() {
+    var out = [];
+    if (!state.sel || typeof state.sel.forEach !== 'function') return out;
+    state.sel.forEach(function (id) {
+      var it = ITEMS.find(function (i) { return i.id === id; });
+      if (it && !it.deletedAt && (it.lib || 'lib_ds') === state.library) out.push(it);
+    });
+    return out;
+  }
+  function v5TabBar() {
+    var pane = document.querySelector('#detailPane'); if (!pane) return null;
+    var bar = document.getElementById('v5TabBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'v5TabBar'; bar.className = 'v5-tabbar'; bar.setAttribute('role', 'tablist');
+      pane.insertBefore(bar, pane.firstChild);
+    }
+    return bar;
+  }
+  function v5TabsRender() {
+    var pane = document.querySelector('#detailPane'); if (!pane) return;
+    var bar = v5TabBar(); if (!bar) return;
+    var tabs = v5TabList();
+    if (!tabs.length) {
+      bar.hidden = true; bar.innerHTML = '';
+      pane.classList.remove('has-v5tabbar');
+      if (typeof v5RichSyncTabs === 'function') { try { v5RichSyncTabs(); } catch (e) {} }
+      return;
+    }
+    bar.hidden = false; pane.classList.add('has-v5tabbar');
+    var h = '<div class="v5-tablist">';
+    tabs.forEach(function (it) {
+      var T = (typeof TYPES !== 'undefined' && TYPES[it.type]) || { icon: 'i-hash' };
+      var on = it.id === state.selectedId;
+      h += '<div class="v5-ptab' + (on ? ' on' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-v5tab="' + esc(it.id) + '" title="' + esc(it.title) + '">' +
+        '<span class="v5-ptab-ic"><svg class="ic"><use href="#' + T.icon + '"/></svg></span>' +
+        '<span class="v5-ptab-tx">' + esc(it.title) + '</span>' +
+        '<span class="v5-ptab-x" data-v5tab-close="' + esc(it.id) + '" title="关闭标签页" aria-label="关闭标签页"><svg class="ic"><use href="#i-close"/></svg></span>' +
+        '</div>';
+    });
+    h += '</div>';
+    if (tabs.length >= 2) {
+      h += '<button class="v5-tab-ai" id="v5TabAi" title="把当前勾选的 ' + tabs.length + ' 个标签页资料送智能分析 / 汇总"><svg class="ic"><use href="#i-sparkle"/></svg>智能分析</button>';
+    }
+    bar.innerHTML = h;
+    if (typeof v5RichSyncTabs === 'function') { try { v5RichSyncTabs(); } catch (e) {} }
+  }
+
+  function v5TabActivate(id) {
+    var it = ITEMS.find(function (i) { return i.id === id; }); if (!it) return;
+    state._v5Empty = false;
+    state.selectedId = id;
+    state.detailTab = it.sum ? 'summary' : 'body';
+    state.recent = [id].concat((state.recent || []).filter(function (x) { return x !== id; })).slice(0, 12);
+    renderAll();
+    var dp = document.getElementById('detailPane'); if (dp) dp.scrollTop = 0;
+  }
+  function v5TabClose(id) {
+    if (!state.sel || typeof state.sel.has !== 'function' || !state.sel.has(id)) return;
+    var arr = v5TabList();
+    var i = arr.findIndex(function (it) { return it.id === id; });
+    state.sel.delete(id);
+    if (state.selectedId === id) {
+      var rest = v5TabList();
+      var nid = rest.length ? (rest[i] || rest[i - 1] || rest[rest.length - 1]).id : null;
+      if (nid) { v5TabActivate(nid); return; }
+    }
+    renderAll();
+  }
+  window.v5TabClose = v5TabClose;
+
+  /* 「智能分析」按钮：把勾选的标签页文件送进智能分析页的「分析项目」占位池 */
+  function v5TabAi() {
+    var tabs = v5TabList();
+    if (tabs.length < 2) return;
+    if (typeof isSensitive === 'function' && isSensitive()) {
+      AI.stage = 'sensitive';
+      if (typeof enterAiMode === 'function') enterAiMode();
+      renderAll(); return;
+    }
+    var usable = tabs.filter(function (it) { return wlState(it) !== 'active'; });
+    var blocked = tabs.length - usable.length;
+    if (!usable.length) {
+      toast('当前 ' + tabs.length + ' 个标签页均受软件保护（白名单），不能送 AI 分析；请先在详情页点「移出白名单」解除保护');
+      return;
+    }
+    if (typeof window.v5AiPoolSetFromTabs === 'function') window.v5AiPoolSetFromTabs(usable.map(function (it) { return it.id; }), blocked);
+    AI.stage = 'idle';
+    AI.query = '';
+    var gs = document.getElementById('gsearch'); if (gs) gs.value = '';
+    if (typeof enterAiMode === 'function') enterAiMode();
+    renderAll();
+    toast('已把 ' + usable.length + ' 个标签页文件放入「分析项目」占位池' + (blocked ? '；另有 ' + blocked + ' 个受白名单保护，未放入' : '') + '；填写「分析方向」后点「开始分析」');
+    setTimeout(function () { var ta = document.getElementById('v5AiDir'); if (ta) ta.focus(); }, 60);
+  }
+
+  /* 标签栏点击委托（捕获阶段，避免触发列表/详情其它委托） */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var x = t.closest('[data-v5tab-close]');
+    if (x) {
+      e.preventDefault(); e.stopPropagation();
+      v5TabClose(x.getAttribute('data-v5tab-close'));
+      return;
+    }
+    var tab = t.closest('[data-v5tab]');
+    if (tab) {
+      e.preventDefault(); e.stopPropagation();
+      var id = tab.getAttribute('data-v5tab');
+      if (id && id !== state.selectedId) v5TabActivate(id);
+      return;
+    }
+    if (t.closest('#v5TabAi')) {
+      e.preventDefault(); e.stopPropagation();
+      v5TabAi();
+    }
+  }, true);
+
+  /* 打开条目 → 只是查看，不生成页面标签（标签只来自左侧多选打勾） */
+  var __baseOpenItem = window.openItem;
+  window.openItem = function (id) {
+    var it = ITEMS.find(function (i) { return i.id === id; });
+    if (it && !it.deletedAt) state._v5Empty = false;
+    return __baseOpenItem.apply(this, arguments);
+  };
+
+  /* 列表多选 / 取消选择（以及批量清空）后同步标签栏 */
+  var __baseRenderListV3 = window.renderList;
+  window.renderList = function () {
+    var r = __baseRenderListV3.apply(this, arguments);
+    try { v5TabsRender(); } catch (e) {}
+    return r;
+  };
+  /* 切换知识库后取消空态锁定（新库沿用原型自动选中行为） */
+  var __baseSwitchLibV3 = window.switchLib;
+  window.switchLib = function () {
+    state._v5Empty = false;
+    return __baseSwitchLibV3.apply(this, arguments);
+  };
+
+  /* 总渲染后刷新标签栏（所有视图都会经过 renderAll） */
+  var __baseRenderAll = window.renderAll;
+  window.renderAll = function () {
+    var r = __baseRenderAll.apply(this, arguments);
+    try { v5TabsRender(); } catch (e) {}
+    return r;
+  };
+
+  /* 吸顶页签下移：给标签栏留出高度 */
+  var __baseRichSyncTabs = window.v5RichSyncTabs;
+  window.v5RichSyncTabs = function () {
+    __baseRichSyncTabs.apply(this, arguments);
+    var pane = document.querySelector('#detailPane'); if (!pane) return;
+    var tabs = pane.querySelector('.detail-tabs'); if (!tabs) return;
+    var top = pane.querySelector('.detail-top');
+    var bar = document.getElementById('v5TabBar');
+    var barH = (bar && !bar.hidden && bar.offsetHeight) ? bar.offsetHeight : 0;
+    var h = (top ? top.offsetHeight : 53) + barH;
+    tabs.style.top = h + 'px';
+    var pTop = pane.getBoundingClientRect().top;
+    var tTop = tabs.getBoundingClientRect().top;
+    tabs.classList.toggle('is-stuck', pane.scrollTop > 0 && (tTop - pTop) <= h + 2);
+  };
+
+  /* 从侧栏 / 顶栏发起的新分析不使用标签页范围 */
+  var __baseSidebarOpen = window.aiSidebarOpen;
+  window.aiSidebarOpen = function () { AI._tabGate = null; return __baseSidebarOpen.apply(this, arguments); };
+  var __baseOnAiClick = window.onAiClick;
+  window.onAiClick = function () { AI._tabGate = null; return __baseOnAiClick.apply(this, arguments); };
+
+  /* 立即按新侧栏重绘一次（同时挂载页面标签栏） */
+  if (typeof renderAll === 'function') {
+    try { renderAll(); } catch (e) { /* 覆盖脚本异常不影响正式逻辑 */ }
+  }
+})();
+
+
+/* ═══════════════════════════════════════════════════════════════
+   归墟 · 原型 v5.0 · 白名单 = 受软件保护（并入自布局调整草图 v4，2026-12-24）
+   · 加入白名单 = 受软件保护：禁止导出、不接受外部 AI 引用/分析
+   · 移出白名单 = 解除保护：弹窗选择新密级（默认内部）；公开/内部 → 转出敏感库；
+     私密 → 仍留敏感库；保密级别模块抖动警示 5 秒
+   · 机密级自动加入白名单（编辑改密级 + 录入入库 + 启动补标：已有机密但未受保护的条目）
+   · 批量移出白名单：需选密级的条目逐个弹窗选择（默认内部）；取消 = 跳过该篇
+   · 禁止导出：白名单（受保护）条目 + 敏感库内条目
+   · AI 出站反转：只有「不在受保护白名单」且不在敏感库的条目可被发送
+   · 文案同步（白名单行 / 首页 / 顶栏 / AI 引导页 / 设置）
+   ═══════════════════════════════════════════════════════════════ */
+(function () {
+  function libStd() {
+    return (typeof LIBRARIES !== 'undefined' && LIBRARIES.find(function (l) { return l.mode === 'standard'; })) || { id: 'lib_ds', name: '电商视觉知识库' };
+  }
+  function libSens() {
+    return (typeof LIBRARIES !== 'undefined' && LIBRARIES.find(function (l) { return l.mode === 'sensitive'; })) || null;
+  }
+  function secOf(it) { return (typeof v5SecOf === 'function') ? v5SecOf(it) : ((it && it.secLevel) || 'public'); }
+  function secLb(k) { return (typeof v5SecLabel === 'function') ? v5SecLabel(k) : k; }
+  function secNorm(k) { return (typeof v5SecNorm === 'function') ? v5SecNorm(k) : k; }
+  function secHigh(k) { var v = secNorm(k); return v === 'private' || v === 'confidential'; }
+
+  /* ── 1) 白名单状态：不再因敏感库而 blocked（保护在敏感库同样有效；敏感库内允许加/移白名单） ── */
+  window.wlState = function (it) {
+    if (!it) return 'none';
+    return (it.wl && it.wl.state) || 'none';
+  };
+  if (typeof WL_META !== 'undefined') {
+    WL_META.none = { t: '未受保护', cls: 'none', d: '未加入白名单：不受软件保护，可导出，也可被外部 AI（智能分析 / 总结页外部引擎）引用与分析。' };
+    WL_META.active = { t: '白名单 · 受软件保护', cls: 'active', d: '已加入白名单、受软件保护：禁止导出，不接受外部 AI 引用与分析。' };
+    WL_META.stale = { t: '白名单 · 已失效', cls: 'stale', d: '正文在标记后被修改，保护已失效（可导出、可被 AI 引用）；需按当前内容重新确认。' };
+    WL_META.pending = { t: '白名单 · 待复核', cls: 'pending', d: '标记未经软件写入或事件链不完整，保护不生效；请重新标记。' };
+    WL_META.blocked = { t: '白名单 · 受软件保护', cls: 'active', d: '受软件保护：禁止导出，不接受外部 AI 引用与分析。' };
+  }
+  window.wlScopeText = function () { return '受软件保护'; };
+  window.wlInfoLine = function (it) {
+    var st = window.wlState(it);
+    var meta = (typeof WL_META !== 'undefined' && WL_META[st]) || { d: '' };
+    if (st === 'none') return '未加入白名单：不受软件保护，可导出，也可被外部 AI（智能分析 / 总结页外部引擎）引用与分析。';
+    if (st === 'pending') return meta.d;
+    if (st === 'stale') return ((it.wl && it.wl.stale_reason) ? it.wl.stale_reason + '，' : '正文在标记后被修改，') + '白名单保护已失效（可导出、可被 AI 引用）；点「按当前内容重新确认」可恢复保护。';
+    return '受软件保护：禁止导出，不接受外部 AI 引用与分析 · 标记号 ' + ((it.wl && it.wl.mark_id) || '') + ' · ' + ((it.wl && it.wl.marked_at) || '');
+  };
+
+  /* ── 2) 日志动作标签 ── */
+  if (typeof ACTIONS !== 'undefined') {
+    Object.assign(ACTIONS, {
+      whitelist_auto_mark: { label: '机密自动加入白名单', cls: 'modify' },
+      whitelist_backfill: { label: '机密自动补标白名单', cls: 'modify' },
+      export_blocked: { label: '导出被拦截', cls: 'delete' }
+    });
+  }
+
+  /* ── 3) 加入白名单 = 受软件保护 ── */
+  window.wlApply = function (it, scopes, note, action) {
+    it.wl = {
+      state: 'active', mark_id: 'wm_' + randCode(8), scopes: ['protect'], note: note || '',
+      marked_at: fmtNow(), bound_hash: wlHash(it), bound_version: (it.versions && it.versions.length) || 1
+    };
+    logItem(it, 'modify', '加入白名单（受软件保护）：禁止导出、不接受外部 AI 引用与分析（仅元数据；不升版本、不写版本快照）', {
+      method: 'ui_click',
+      details: { whitelist_mark_id: it.wl.mark_id, whitelist_protect: true, bound_content_hash: it.wl.bound_hash, note: it.wl.note }
+    });
+    var pre = action === 'whitelist_reconfirm' ? '重新确认白名单（受软件保护）：'
+      : action === 'whitelist_auto_mark' ? '机密级自动加入白名单（受软件保护）：'
+        : action === 'whitelist_backfill' ? '机密级自动补标白名单（受软件保护）：'
+          : '加入白名单（受软件保护）：';
+    pushAppLog(action || 'whitelist_mark', pre + it.id + '「' + it.title + '」（标记 ' + it.wl.mark_id + '）', {
+      feature: 'whitelist', silent: true,
+      details: { item_id: it.id, whitelist_mark_id: it.wl.mark_id, whitelist_protect: true, bound_content_hash: it.wl.bound_hash }
+    });
+  };
+
+  window.openWlDlg = function (it, relabel) {
+    var st = window.wlState(it);
+    var re = !!relabel || st === 'stale' || st === 'pending';
+    confirmDlg({
+      title: re ? '重新确认白名单（受软件保护）' : '加入白名单（受软件保护）',
+      desc: '「' + it.title + '」 · ' + it.id,
+      okLabel: re ? '按当前内容重新确认' : '加入白名单',
+      html: '<p class="code-note" style="margin-top:0">加入白名单后该条目<b>受软件保护</b>：<b>禁止导出</b>，也<b>不接受外部 AI 引用与分析</b>（智能分析、总结页外部引擎都不会发送它）。</p>'
+        + '<ul class="sec-cf-list">'
+        + '<li>标记随 <code>正文.md</code> frontmatter 持久保存；<b>不升版本、不写版本快照</b>。</li>'
+        + '<li>绑定内容指纹：正文一改，保护自动失效，需要重新确认。</li>'
+        + '<li>要导出、或要让外部 AI 引用分析它时，在详情页点「移出白名单」即可解除。</li>'
+        + '</ul>',
+      onOk: function () {
+        var it2 = ITEMS.find(function (x) { return x.id === it.id; }); if (!it2) return;
+        var re2 = re || window.wlState(it2) === 'pending';
+        window.wlApply(it2, ['protect'], '', re2 ? 'whitelist_reconfirm' : 'whitelist_mark');
+        renderAll();
+        toast(re2 ? '已按当前内容重新确认白名单 · 受软件保护' : '已加入白名单 · 受软件保护（禁止导出、不参与外部 AI 引用与分析）');
+      }
+    });
+  };
+  window.wlReconfirm = function (it) {
+    window.wlApply(it, ['protect'], (it.wl && it.wl.note) || '', 'whitelist_reconfirm');
+    renderAll();
+    toast('已按当前内容重新确认白名单（' + it.wl.mark_id + '）· 继续受软件保护');
+  };
+
+  /* ── 4) 移出白名单：选新密级 / 转出敏感库 / 抖动 5 秒 ── */
+  function shake5s() {
+    var row = document.getElementById('v5SecRow'); if (!row) return;
+    row.classList.remove('sec-alert');
+    void row.offsetWidth;
+    row.classList.add('sec-alert');
+    clearTimeout(shake5s._t);
+    shake5s._t = setTimeout(function () { row.classList.remove('sec-alert'); }, 5000);
+  }
+  window.v5SecShake = shake5s;
+
+  /* 移出白名单的数据变更（不含界面切换与提示），返回本次变更信息 */
+  function applyRemove(it, pick) {
+    var sens = libSens(), std = libStd();
+    var lvBefore = secOf(it);
+    var fromLib = it.lib || 'lib_ds';
+    var inSens = !!sens && fromLib === sens.id;
+    var to = pick ? secNorm(pick) : lvBefore;
+    var high = secHigh(to);
+
+    /* 清标记（base wlClear 负责写「移出白名单」日志） */
+    if (typeof window.wlClear === 'function') window.wlClear(it); else it.wl = null;
+
+    if (pick && to !== lvBefore) {
+      it.secLevel = to;
+      logItem(it, 'modify', '移出白名单后调整保密级别：' + secLb(lvBefore) + ' → ' + secLb(to) + '（提醒：核对密级模块）', {
+        method: 'ui_click', details: { security_level: to, security_level_before: lvBefore }
+      });
+      pushAppLog('security_level_change', '移出白名单时调整保密级别：' + it.id + '「' + it.title + '」' + secLb(lvBefore) + ' → ' + secLb(to), {
+        feature: 'security', silent: true, details: { item_id: it.id, from: lvBefore, to: to }
+      });
+    }
+
+    var movedOut = false, movedIn = false;
+    if (high && sens && (it.lib || 'lib_ds') !== sens.id) {
+      it.lib = sens.id; movedIn = true;
+      pushAppLog('security_sensitive_move', '移入敏感库：' + it.id + '「' + it.title + '」（保密级别 ' + secLb(to) + '）→「' + sens.name + '」', {
+        feature: 'security', silent: true, details: { item_id: it.id, security_level: to, library_id: sens.id, from_library: fromLib, reason: 'whitelist_removed' }
+      });
+      logItem(it, 'move', '按所选保密级别【' + secLb(to) + '】自动移入敏感库「' + sens.name + '」', {
+        method: 'ui_click', details: { library_id: sens.id, security_level: to }
+      });
+    } else if (!high && inSens) {
+      it.lib = std.id; movedOut = true;
+      pushAppLog('security_sensitive_move', '移出敏感库：' + it.id + '「' + it.title + '」（移出白名单，保密级别改为 ' + secLb(to) + '）→「' + std.name + '」', {
+        feature: 'security', silent: true, details: { item_id: it.id, library_id: std.id, from_library: fromLib, reason: 'whitelist_removed', security_level: to }
+      });
+      logItem(it, 'move', '移出白名单并转出敏感库「' + sens.name + '」→「' + std.name + '」：保密级别调整为【' + secLb(to) + '】', {
+        method: 'ui_click', details: { library_id: std.id, from_library: fromLib, security_level: to }
+      });
+    }
+    return { id: it.id, lvBefore: lvBefore, to: to, high: high, pick: !!pick, inSens: inSens, movedOut: movedOut, movedIn: movedIn };
+  }
+
+  function tailOf(info) {
+    if (info.movedOut) return '；保密级别已改为【' + secLb(info.to) + '】，并已转出敏感库';
+    if (info.movedIn) return '；保密级别【' + secLb(info.to) + '】已自动移入敏感库（仍禁止导出）';
+    if (info.high) return '；保密级别【' + secLb(info.to) + '】仍留在敏感库，仍禁止导出';
+    if (info.pick) return '；保密级别已改为【' + secLb(info.to) + '】';
+    return '';
+  }
+
+  function doRemove(it, pick) {
+    var info = applyRemove(it, pick);
+
+    /* 条目换库后保持选中；必要时切到条目所在库 */
+    var target = it.lib || 'lib_ds';
+    if (state.library !== target) {
+      state.library = target; state.category = null; state.tag = null; state.view = 'all';
+      state.onlyWl = false; state.sel = new Set();
+      if (typeof clearSearchUI === 'function') clearSearchUI();
+    }
+    state._v5Empty = false;
+    state.selectedId = it.id;
+    if (typeof renderAll === 'function') renderAll();
+    setTimeout(shake5s, 60);
+    toast('已移出白名单：不再受软件保护，可导出、可被外部 AI 引用' + tailOf(info));
+    return info;
+  }
+
+  function levelOpt(val, name, note, checked) {
+    return '<label class="wlrm-opt"><input type="radio" name="v5WlrmLv" value="' + val + '"' + (checked ? ' checked' : '') + '>'
+      + '<span class="wlrm-dot"></span><span class="wlrm-tx"><b>' + name + '</b><small>' + note + '</small></span></label>';
+  }
+  function levelOptsHtml(std) {
+    return '<div class="wlrm-opts">'
+      + levelOpt('internal', '内部（默认）', '移出敏感库 → 回到「' + std.name + '」· 仅提示不拦截', true)
+      + levelOpt('public', '公开', '移出敏感库 → 回到「' + std.name + '」· 可导出、可被 AI 引用', false)
+      + levelOpt('private', '私密', '仍留在敏感库 · 仍禁止导出与出网', false)
+      + '</div>';
+  }
+
+  window.wlRemove = function (it) {
+    var sens = libSens();
+    var lv = secOf(it);
+    var inSens = !!sens && (it.lib || 'lib_ds') === sens.id;
+    var high = secHigh(lv);
+
+    if (!inSens && !high) {
+      confirmDlg({
+        title: '移出白名单（解除受保护）', desc: '「' + it.title + '」', okLabel: '确认移出白名单', danger: true,
+        html: '<p class="code-note" style="margin-top:0">移出白名单后该条目<b>不再受软件保护</b>：<b>文件可以导出</b>，也会被外部 AI（智能分析 / 总结页外部引擎）引用与分析。</p>'
+          + '<p class="code-note">只清标记，<b>不动正文、不升版本</b>；事件写入操作日志（哈希链）。</p>',
+        onOk: function () { doRemove(it, null); }
+      });
+      return;
+    }
+
+    var std = libStd();
+    confirmDlg({
+      title: '移出白名单 · 选择新的保密级别',
+      desc: '「' + it.title + '」 · 当前【' + secLb(lv) + '】' + (inSens ? ' · 位于敏感库「' + sens.name + '」' : ''),
+      okLabel: '确认移出白名单',
+      danger: true,
+      html: '<p class="code-note" style="margin-top:0">移出白名单后该条目<b>不再受软件保护</b>：可以导出，也会被外部 AI 引用与分析。但「私密 / 机密」必须留在敏感库，请先选择新的保密级别：</p>'
+        + levelOptsHtml(std)
+        + '<p class="code-note" style="margin-bottom:0">确认后：公开 / 内部 → 转出敏感库；私密 → 留在敏感库。保密级别模块会抖动警示 5 秒，提醒你核对密级。</p>',
+      onOk: function () {
+        var sel = document.querySelector('input[name="v5WlrmLv"]:checked');
+        doRemove(it, sel ? sel.value : 'internal');
+      }
+    });
+  };
+
+  /* 取消（× / 取消 / 背景 / Esc）时通知批量流程跳过当前篇 */
+  if (typeof window.closeModal === 'function') {
+    var __baseCloseModal = window.closeModal;
+    window.closeModal = function () {
+      var pending = null;
+      if (typeof DLG !== 'undefined' && DLG && DLG._v5Cancel && state.modal === 'confirm') {
+        if (DLG.cb) pending = DLG._v5Cancel; /* 未点确认 → 视为取消 */
+        DLG._v5Cancel = null;
+      }
+      var r = __baseCloseModal.apply(this, arguments);
+      if (pending) { try { pending(); } catch (e) {} }
+      return r;
+    };
+  }
+
+  /* 批量移出：需要选密级的条目逐个弹窗（默认内部）；取消 = 跳过该篇并继续 */
+  function askBatchLevel(it, lv, inSens, no, total, done) {
+    var sens = libSens(), std = libStd();
+    var remain = total - no;
+    DLG._v5Cancel = function () { done(null); };
+    confirmDlg({
+      title: '批量移出白名单 · 选择新的保密级别（' + no + ' / ' + total + '）',
+      desc: '「' + it.title + '」 · 当前【' + secLb(lv) + '】' + (inSens ? ' · 位于敏感库「' + sens.name + '」' : '') + ' · 剩余 ' + remain + ' 篇待处理',
+      okLabel: no === total ? '确认移出白名单' : '确认，处理下一篇',
+      danger: true,
+      html: '<p class="code-note" style="margin-top:0">移出白名单后该条目<b>不再受软件保护</b>：可以导出，也会被外部 AI 引用与分析。但「私密 / 机密」必须留在敏感库，请先选择新的保密级别：</p>'
+        + levelOptsHtml(std)
+        + '<p class="code-note" style="margin-bottom:0">确认后：公开 / 内部 → 转出敏感库；私密 → 留在敏感库；保密级别模块会抖动警示 5 秒。点「取消」= 跳过这一篇，继续处理剩余条目。</p>',
+      onOk: function () {
+        if (typeof DLG !== 'undefined' && DLG) DLG._v5Cancel = null;
+        var sel = document.querySelector('input[name="v5WlrmLv"]:checked');
+        done(sel ? sel.value : 'internal');
+      }
+    });
+  }
+
+  window.batchWhitelist = function (add) {
+    var ids = Array.from(state.sel || []);
+    if (add) {
+      var ok = 0, skip = 0, fail = 0;
+      ids.forEach(function (id) {
+        var it = ITEMS.find(function (i) { return i.id === id; });
+        if (!it) { fail++; return; }
+        if (window.wlState(it) === 'active') { skip++; return; }
+        window.wlApply(it, ['protect'], '', 'whitelist_batch_mark'); ok++;
+      });
+      state.sel = new Set();
+      pushAppLog('whitelist_batch_mark', '批量加入白名单（受软件保护）：成功 ' + ok + '、跳过 ' + skip + '、失败 ' + fail, { feature: 'whitelist', silent: true, details: { op: 'add', ok: ok, skip: skip, fail: fail } });
+      renderAll();
+      toast('批量加入白名单（受软件保护）：成功 ' + ok + '、跳过 ' + skip + '、失败 ' + fail);
+      return;
+    }
+
+    /* 批量移出 */
+    var sens = libSens();
+    var targets = [], skip0 = 0;
+    ids.forEach(function (id) {
+      var it = ITEMS.find(function (i) { return i.id === id; });
+      if (!it || !it.wl) { skip0++; return; }
+      targets.push(it);
+    });
+    state.sel = new Set();
+    if (!targets.length) {
+      pushAppLog('whitelist_batch_mark', '批量移出白名单：所选条目均未加入白名单（跳过 ' + skip0 + '）', { feature: 'whitelist', silent: true, details: { op: 'remove', ok: 0, skip: skip0 } });
+      renderAll();
+      toast('批量移出白名单：所选条目均未加入白名单，无需移出');
+      return;
+    }
+
+    var total = targets.length, idx = 0;
+    var removed = 0, skipped = skip0, moved = 0, changed = 0, changedIds = [];
+    function account(info) {
+      removed++;
+      if (info.movedOut) moved++;
+      if (info.pick && info.to !== info.lvBefore) { changed++; changedIds.push(info.id); }
+    }
+    function finish() {
+      pushAppLog('whitelist_batch_mark', '批量移出白名单：成功 ' + removed + '、跳过 ' + skipped
+        + (changed ? '、其中 ' + changed + ' 篇按所选调整了保密级别' : '')
+        + (moved ? '、' + moved + ' 篇转出敏感库' : ''), {
+        feature: 'whitelist', silent: true,
+        details: { op: 'remove', ok: removed, skip: skipped, changed_level: changed, moved_out: moved }
+      });
+      state._v5Empty = false;
+      if (typeof renderAll === 'function') renderAll();
+      if (changedIds.indexOf(state.selectedId) >= 0) setTimeout(shake5s, 60);
+      toast('批量移出白名单：已移出 ' + removed + ' 篇' + (skipped ? '、跳过 ' + skipped + ' 篇' : '')
+        + (changed ? '；' + changed + ' 篇已按所选调整密级' : '') + '。移出后不再受软件保护，可导出、可被 AI 引用');
+    }
+    function next() {
+      if (idx >= total) { finish(); return; }
+      var it = targets[idx], no = ++idx;
+      var lv = secOf(it), inSens = !!sens && (it.lib || 'lib_ds') === sens.id, high = secHigh(lv);
+      if (!inSens && !high) {
+        account(applyRemove(it, null));
+        setTimeout(next, 0);
+        return;
+      }
+      askBatchLevel(it, lv, inSens, no, total, function (val) {
+        if (val === null) { skipped++; setTimeout(next, 0); return; }
+        account(applyRemove(it, val));
+        setTimeout(next, 0);
+      });
+    }
+    next();
+  };
+
+  /* ── 5) 机密级 → 自动加入白名单（编辑改密级 + 录入入库 + 启动补标） ── */
+  if (typeof window.v5SecApplyChange === 'function') {
+    var __baseSecApply = window.v5SecApplyChange;
+    window.v5SecApplyChange = function (item, level) {
+      var r = __baseSecApply.apply(this, arguments);
+      try {
+        var to = secNorm(level);
+        if (r && item && to === 'confidential' && window.wlState(item) !== 'active') {
+          window.wlApply(item, ['protect'], '', 'whitelist_auto_mark');
+          renderAll();
+          toast('已设为【机密】：自动移入敏感库并加入白名单（受软件保护，禁止导出、不参与外部 AI 引用）');
+        }
+      } catch (e) {}
+      return r;
+    };
+  }
+  if (typeof window.commitCompliance === 'function') {
+    var __baseCommit = window.commitCompliance;
+    window.commitCompliance = function () {
+      var before = ITEMS.map(function (i) { return i.id; });
+      var r = __baseCommit.apply(this, arguments);
+      try {
+        var created = ITEMS.filter(function (i) { return before.indexOf(i.id) < 0; });
+        var marked = 0;
+        created.forEach(function (it) {
+          if (secOf(it) === 'confidential' && window.wlState(it) !== 'active') {
+            window.wlApply(it, ['protect'], '', 'whitelist_auto_mark'); marked++;
+          }
+        });
+        if (marked) {
+          renderAll();
+          toast('已导入 ' + created.length + ' 篇 · ' + marked + ' 篇【机密】级已自动加入白名单（受软件保护，禁止导出、不参与外部 AI 引用）');
+        }
+      } catch (e) {}
+      return r;
+    };
+  }
+
+  /* 启动补标：已有【机密】但尚未受白名单保护的条目（含已失效/待复核）→ 自动补标并归入敏感库 */
+  function backfillConfidential(quiet) {
+    var sens = libSens();
+    var now = fmtNow();
+    var hit = [];
+    var list = (typeof ITEMS !== 'undefined' && ITEMS) ? ITEMS : [];
+    list.forEach(function (it) {
+      if (!it || it.deletedAt) return;
+      if (secOf(it) !== 'confidential') return;
+      if (window.wlState(it) === 'active') return;
+      var prev = window.wlState(it);
+      it.wl = {
+        state: 'active', mark_id: 'wm_' + randCode(8), scopes: ['protect'], note: '',
+        marked_at: now, bound_hash: wlHash(it), bound_version: (it.versions && it.versions.length) || 1
+      };
+      logItem(it, 'modify', '启动检查：机密级条目自动补标白名单（受软件保护）：禁止导出、不接受外部 AI 引用与分析（仅元数据；不升版本、不写版本快照）', {
+        method: 'system',
+        details: { whitelist_mark_id: it.wl.mark_id, whitelist_protect: true, bound_content_hash: it.wl.bound_hash, backfill: true, prev_wl_state: prev }
+      });
+      if (sens && (it.lib || 'lib_ds') !== sens.id) {
+        var fromLib = it.lib || 'lib_ds';
+        it.lib = sens.id;
+        logItem(it, 'move', '机密级条目补标白名单时自动移入敏感库「' + sens.name + '」', {
+          method: 'system', details: { library_id: sens.id, from_library: fromLib, reason: 'confidential_backfill' }
+        });
+        pushAppLog('security_sensitive_move', '机密级自动移入敏感库（启动补标）：' + it.id + '「' + it.title + '」→「' + sens.name + '」', {
+          feature: 'security', silent: true, details: { item_id: it.id, library_id: sens.id, from_library: fromLib, reason: 'confidential_backfill' }
+        });
+      }
+      hit.push(it);
+    });
+    if (hit.length) {
+      pushAppLog('whitelist_backfill', '启动检查：' + hit.length + ' 篇【机密】级条目自动补标白名单（受软件保护）：'
+        + hit.map(function (x) { return x.id + '「' + x.title + '」（标记 ' + x.wl.mark_id + '）'; }).join('、'), {
+        feature: 'whitelist', silent: true,
+        details: { backfill: true, count: hit.length, item_ids: hit.map(function (x) { return x.id; }) }
+      });
+    }
+    if (hit.length && !quiet) {
+      try { renderAll(); } catch (e) {}
+      toast('启动检查：已为 ' + hit.length + ' 篇【机密】级条目自动补标白名单（受软件保护）');
+    }
+    return hit.length;
+  }
+  window.v5WlBackfill = backfillConfidential;
+
+  /* ── 6) 禁止导出：白名单（受保护）+ 敏感库 ── */
+  if (typeof window.exportMd === 'function') {
+    var __baseExport = window.exportMd;
+    window.exportMd = function () {
+      var it = ITEMS.find(function (i) { return i.id === state.selectedId; });
+      if (!it) return;
+      var sens = libSens();
+      var lv = secOf(it);
+      var inSens = !!sens && (it.lib || 'lib_ds') === sens.id;
+      var prot = window.wlState(it) === 'active';
+      if (prot || inSens) {
+        var why = prot ? '该条目在白名单中（受软件保护）' : '该条目在敏感库「' + sens.name + '」中';
+        var hint = prot ? '请先在详情页点「移出白名单」解除保护后再导出' : '敏感库内资料一律禁止导出' + (secHigh(lv) ? '（当前密级：' + secLb(lv) + '）' : '');
+        pushAppLog('export_blocked', '拦截导出：' + it.id + '「' + it.title + '」· ' + why, {
+          silent: true, details: { item_id: it.id, reason: prot ? 'whitelist_protected' : 'sensitive_library', security_level: lv }
+        });
+        toast('无法导出：' + why + '；' + hint);
+        return;
+      }
+      return __baseExport.apply(this, arguments);
+    };
+  }
+
+  /* ── 7) AI 出站：候选 = 未受白名单保护（敏感库禁用不变） ── */
+  window.aiGate = function () {
+    var all = activeItems();
+    if (typeof isSensitive === 'function' && isSensitive()) return { ok: [], chunks: 0, tokens: 0, mask: 3, excluded: all.length };
+    var ids = AI._tabGate, pool = [];
+    if (ids && ids.length) {
+      AI._tabGate = null;
+      ids.forEach(function (id) {
+        var it = ITEMS.find(function (i) { return i.id === id; });
+        if (it && !it.deletedAt && (it.lib || 'lib_ds') === state.library && window.wlState(it) !== 'active' && pool.indexOf(it) < 0) pool.push(it);
+      });
+    } else {
+      pool = all.filter(function (it) { return window.wlState(it) !== 'active'; });
+    }
+    var q = AI.query || '';
+    var words = q.replace(/[，。？：、,.:?!！\s]+/g, ' ').split(' ').filter(function (w) { return w.length >= 2; });
+    var scored = pool.map(function (it) {
+      var hay = (it.title + ' ' + it.tags.join(' ') + ' ' + it.body).toLowerCase();
+      var sc = 0;
+      words.forEach(function (w) { if (hay.indexOf(w.toLowerCase()) >= 0) sc++; });
+      if (it.tags.some(function (t) { return q.indexOf(t) >= 0; })) sc += 2;
+      return { it: it, sc: sc };
+    }).sort(function (a, b) { return b.sc - a.sc || String(b.it.updatedAt).localeCompare(String(a.it.updatedAt)); });
+    var ok = scored.slice(0, 8).map(function (x) { return x.it; });
+    var chunks = 0; ok.forEach(function (it) { chunks += buildChunks(it).length; });
+    var tokens = Math.min(9000, Math.round(ok.reduce(function (n, it) { return n + estTokens(it.body || ''); }, 0) + ok.length * 120));
+    return { ok: ok, chunks: Math.min(24, chunks), tokens: tokens, mask: 3 + ok.length, excluded: all.length - ok.length };
+  };
+
+  /* ── 8) 文案同步 ── */
+  var __baseConfirm = window.confirmDlg;
+  window.confirmDlg = function (o) {
+    if (o && typeof o.html === 'string') o.html = o.html.replace(/白名单在此库不生效/g, '库内资料一律禁止导出与出网（白名单保护仍有效）');
+    return __baseConfirm.apply(this, arguments);
+  };
+
+  var __baseAiConfirm = window.aiConfirmHtml;
+  window.aiConfirmHtml = function () {
+    var h = String(__baseAiConfirm.apply(this, arguments) || '');
+    return h.replace('篇白名单资料', '篇可出站资料')
+      .replace('（未标白名单 / 已失效 / 待复核）', '（受白名单保护 / 已失效 / 待复核）')
+      .replace('（没有白名单生效的条目）', '（没有可出站的条目）');
+  };
+  window.aiNoWlHtml = function () {
+    var all = activeItems();
+    var prot = all.filter(function (i) { return window.wlState(i) === 'active'; }).length;
+    return aiTopHtml('智能分析 · 没有可出站的资料', esc(clamp(AI.query, 40)))
+      + '<div class="ai-empty"><div class="em-ic"><svg class="ic"><use href="#i-shield"/></svg></div>'
+      + '<h3>没有可出站的资料</h3>'
+      + '<p>本次本地检索覆盖 ' + all.length + ' 篇：其中 <b>' + prot + '</b> 篇在受保护白名单中（禁止导出、不接受外部 AI 引用/分析），其余 ' + (all.length - prot) + ' 篇未命中与问题相关的内容。没有合格资料时不会调用 DeepSeek，以免编造结论。</p>'
+      + '<p class="code-note">要分析受保护的条目：打开它 → 在详情页点「移出白名单」解除保护后再试。</p>'
+      + '<div class="acts"><button class="btn btn-ghost" data-action="ai-exit">返回列表</button></div></div>';
+  };
+  var __baseAiOffline = window.aiOfflineHtml;
+  window.aiOfflineHtml = function () {
+    return String(__baseAiOffline.apply(this, arguments) || '').replace('且只发送白名单生效的条目', '且只发送未受白名单保护的条目');
+  };
+  var __baseAiSensitive = window.aiSensitiveHtml;
+  window.aiSensitiveHtml = function () {
+    return String(__baseAiSensitive.apply(this, arguments) || '').replace('没有“仍然发送”的入口，白名单在此库也不生效。', '没有“仍然发送”的入口；库内资料一律禁止导出与出网。');
+  };
+  var __baseAiIdle = window.aiIdleHtml;
+  window.aiIdleHtml = function () {
+    return String(__baseAiIdle.apply(this, arguments) || '')
+      .replace('先在本地检索白名单资料', '先在本地检索可出站资料')
+      .replace('自动检索白名单资料', '自动检索可出站资料');
+  };
+  var __baseAiProgress = window.aiProgressHtml;
+  window.aiProgressHtml = function () {
+    return String(__baseAiProgress.apply(this, arguments) || '').replace('正在本地检索白名单资料', '正在本地检索可出站资料');
+  };
+
+  var __baseSyncTop = window.syncTop;
+  window.syncTop = function () {
+    var r = __baseSyncTop.apply(this, arguments);
+    var sub = document.getElementById('v5Sub');
+    if (sub && state.view === 'ai') sub.textContent = sub.textContent.replace('仅白名单内的资料可出网', '仅未受保护（非白名单）的资料可出网');
+    return r;
+  };
+  var __baseRenderHome = window.renderHome;
+  window.renderHome = function () {
+    var r = __baseRenderHome.apply(this, arguments);
+    var hw = document.querySelector('#homeWrap');
+    if (hw) {
+      Array.prototype.forEach.call(hw.querySelectorAll('.hm-k'), function (el) {
+        if (el.textContent.trim() === '白名单条目') el.textContent = '受保护条目';
+      });
+      Array.prototype.forEach.call(hw.querySelectorAll('.hm-ai-note'), function (el) {
+        el.textContent = el.textContent.replace('仅白名单可出网', '仅未受保护条目可出网');
+      });
+    }
+    return r;
+  };
+  var __baseAiSettings = window.v5AiSettingsHtml;
+  window.v5AiSettingsHtml = function () {
+    return String(__baseAiSettings.apply(this, arguments) || '').replace('开启后，<b>白名单生效</b>的资料会在确认后发送至下方接口', '开启后，<b>未受白名单保护</b>的资料会在确认后发送至下方接口');
+  };
+
+  /* 启动补标（已有【机密】但未受保护 → 自动加入白名单；无命中时静默） */
+  try { backfillConfidential(false); } catch (e) {}
+
+  /* 立即重绘（新语义生效） */
+  try { renderAll(); } catch (e) {}
+})();
+
+
+/* ═══════════════════════════════════════════════════════════════
+   归墟 · 原型 v5.0 · 智能分析：文件占位池 + 分析方向 + 开始分析
+   （并入自布局调整草图 v4，2026-12-24）
+   · 智能分析空闲页新增「分析项目」文件占位池：默认一行 6 格，
+     第 6 格填满后自动出现第二行，第二行最后一个填满后再出现第三行…
+   · 页面标签栏「智能分析」→ 把勾选的标签页文件放进占位池（受白名单保护的除外）
+   · 支持把外部文件（图片 / 视频 / PDF / 音频 / Word / Excel / PPT / 文本）
+     拖入占位池，或点击空占位框选择文件（原型：只记录文件名与大小，不读取内容）
+   · 「分析方向」文本框 + 「开始分析」按钮：按占位池范围检索并进入发送前确认
+   ═══════════════════════════════════════════════════════════════ */
+(function () {
+  if (typeof window === 'undefined') return;
+
+  var COLS = 6;
+  var V5AI = window.V5AIPool = { pool: [], dir: '', scopeIds: null, excluded: 0 };
+  var seq = 0;
+
+  var EXT_KIND = {
+    image: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg', 'heic', 'tif', 'tiff'],
+    video: ['mp4', 'mov', 'webm', 'm4v', 'avi', 'mkv', 'wmv'],
+    audio: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'wma'],
+    pdf: ['pdf'],
+    word: ['doc', 'docx', 'rtf'],
+    excel: ['xls', 'xlsx', 'csv'],
+    ppt: ['ppt', 'pptx'],
+    text: ['txt', 'md', 'markdown', 'json', 'html', 'htm']
+  };
+  var KIND_LB = { image: '图片', video: '视频', audio: '音频', pdf: 'PDF', word: 'Word', excel: 'Excel', ppt: 'PPT', text: '文本', other: '文件' };
+  var KIND_CLS = { image: 'k-img', video: 'k-video', audio: 'k-audio', pdf: 'k-pdf', word: 'k-word', excel: 'k-excel', ppt: 'k-ppt', text: 'k-text' };
+
+  function kindOf(ext) {
+    ext = String(ext || '').toLowerCase();
+    for (var k in EXT_KIND) { if (EXT_KIND[k].indexOf(ext) >= 0) return k; }
+    return null;
+  }
+  function fmtSize(n) {
+    n = Number(n) || 0;
+    if (!n) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+  function kbExt(it) {
+    if (it.type === 'pdf') return 'pdf';
+    if (it.type === 'json') return 'json';
+    if (it.type === 'web') return 'html';
+    return 'md';
+  }
+  function kbEntry(it) {
+    var ext = kbExt(it);
+    seq++;
+    return {
+      id: 'aip_kb_' + it.id, uid: 'aip_' + seq, src: 'kb', itemId: it.id,
+      name: it.title + '.' + ext, ext: ext, kind: kindOf(ext) || 'text', size: 0, label: '知识库条目'
+    };
+  }
+  function slotTotal(n) { return (Math.floor(n / COLS) + 1) * COLS; }
+
+  function slotHtml(e) {
+    var cls = KIND_CLS[e.kind] || '';
+    var meta = (KIND_LB[e.kind] || '文件') + (e.size ? ' · ' + fmtSize(e.size) : '') + ' · ' + (e.label || '本机文件');
+    return '<div class="v5aip-slot full" data-aip-id="' + esc(e.uid) + '" title="' + esc(e.name + ' · ' + meta) + '">'
+      + '<span class="v5aip-ext ' + cls + '">' + esc(String(e.ext || 'FILE').toUpperCase().slice(0, 4)) + '</span>'
+      + '<span class="v5aip-name">' + esc(e.name) + '</span>'
+      + '<span class="v5aip-kind">' + esc(meta) + '</span>'
+      + '<button type="button" class="v5aip-rm" data-aip-rm="' + esc(e.uid) + '" title="移出占位框" aria-label="移出占位框"><svg class="ic"><use href="#i-close"/></svg></button>'
+      + '</div>';
+  }
+  function poolHtml() {
+    var n = V5AI.pool.length;
+    var total = slotTotal(n);
+    var h = '';
+    for (var i = 0; i < total; i++) {
+      if (i < n) h += slotHtml(V5AI.pool[i]);
+      else h += '<button type="button" class="v5aip-slot empty" data-aip-pick="1" title="点击选择文件，或把文件拖到这里">'
+        + '<svg class="ic"><use href="#i-doc"/></svg><span>附件占位框</span></button>';
+    }
+    return '<div class="v5aip-grid">' + h + '</div>';
+  }
+
+  /* ── 智能分析空闲页（覆盖） ── */
+  window.aiIdleHtml = function () {
+    var n = V5AI.pool.length;
+    var total = slotTotal(n);
+    var rows = total / COLS;
+    var chips = '';
+    if (typeof DEMO_MAIN !== 'undefined' && typeof DEMO_SEED !== 'undefined' && typeof DEMO_LETTER !== 'undefined') {
+      chips = [DEMO_MAIN.q, DEMO_SEED.q, DEMO_LETTER.q].map(function (q, i) {
+        return '<button class="ai-chip" data-action="ai-ask" data-q="' + esc(q) + '"><span class="k">试试 ' + (i + 1) + '</span>' + esc(q) + '</button>';
+      }).join('');
+    }
+    var conn;
+    if (AI.on && AI.connected) conn = '已连接 DeepSeek（' + esc(AI.config.model_fast) + '）：点「开始分析」后先本地检索、生成确认卡，你确认后才会发送。';
+    else if (AI.connected && !AI.on) conn = '已连接 ' + esc(typeof v5AiProvName === 'function' ? v5AiProvName() : '模型') + '，但设置里的「总开关」还没打开：点「开始分析」或下面的示例问题，会提示你一键开启。';
+    else conn = '当前未连接：点击顶部【智能分析】或在设置 → AI 大模型接入里配置并测试连接。';
+    var excl = V5AI.excluded
+      ? '<span class="v5aip-excl">另有 ' + V5AI.excluded + ' 个标签页受白名单保护，未放入占位池（不可送 AI 分析）</span>'
+      : '';
+    return (typeof aiTopHtml === 'function' ? aiTopHtml('智能分析', '把问题交给 DeepSeek：先在本地检索可出站资料，再由你确认后发送，结论带引用可回原文核对。') : '')
+      + '<div class="v5aip-box">'
+      + '<div class="v5aip-hint">'
+      + '<h3>在顶部搜索框输入问题，然后点「智能分析」；也可以在下方放入文件、填写「分析方向」后点「开始分析」</h3>'
+      + '<p>在文件浏览区有多个文件时，点击页面标签后面的<b>【智能分析】</b>按钮，文件会发送到这里的<b>文件占位框</b>中；也可以把外部的图片、视频、PDF、音频、Word / Excel / PPT 等办公文件<b>拖到占位框</b>里（或点击空占位框选择文件）。</p>'
+      + '<p>占位框数量默认 <b>6 个</b>：第 6 个填满后自动出现第二行，第二行最后一个占位框填满时自动出现第三行，以此类推（第四行、第五行…）。占位框作为本次需要分析的文件占位池，供 AI 引用检索。</p>'
+      + '<div class="v5aip-chips">' + chips + '</div>'
+      + '<p class="v5aip-conn">' + conn + '</p>'
+      + '</div>'
+      + '<div class="v5aip-sec">'
+      + '<div class="v5aip-lb">分析项目'
+      + '<span class="sub">已放入 <b>' + n + '</b> 个文件 · 占位池 ' + total + ' 格（' + rows + ' 行，满 ' + COLS + ' 个自动增行）</span>'
+      + excl + '</div>'
+      + '<div class="v5aip-poolwrap" id="v5AiPoolWrap">' + poolHtml() + '</div>'
+      + '<div class="v5aip-tip">支持：图片（JPG / PNG / WebP / GIF）· 视频（MP4 / MOV / WebM）· PDF · 音频（MP3 / WAV / M4A）· Word / Excel / PPT · Markdown / TXT。把文件拖到上方占位池即可加入；外部文件原型仅记录文件名与大小，不读取真实内容。</div>'
+      + '<input type="file" id="v5AiFile" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,.svg,.mp4,.mov,.webm,.m4v,.avi,.mkv,.mp3,.wav,.m4a,.aac,.flac,.ogg,.pdf,.doc,.docx,.rtf,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.md,.markdown,.json,.html,.htm">'
+      + '</div>'
+      + '<div class="v5aip-sec">'
+      + '<div class="v5aip-lb">分析方向</div>'
+      + '<textarea id="v5AiDir" class="v5aip-dir" rows="3" spellcheck="false" placeholder="输入需要对文件进行的分析方向，如：对上述文件进行推断 XXX 的数据可能性，如果提高 XX，是否一样达成效果。">' + esc(V5AI.dir || '') + '</textarea>'
+      + '</div>'
+      + '<div class="v5aip-foot">'
+      + '<span class="note">原型演示：不发起任何真实网络请求；分析数据为内置示例。点「开始分析」后先本地检索，再进入发送前确认，只有未受白名单保护的资料才会出站。</span>'
+      + '<button type="button" class="v5aip-start" id="v5AiStart"><svg class="ic"><use href="#i-sparkle"/></svg>开始分析</button>'
+      + '</div>'
+      + '</div>';
+  };
+
+  function rerender() { try { if (typeof renderAll === 'function') renderAll(); } catch (e) {} }
+
+  /* ── 由标签栏「智能分析」调用：把勾选的标签页文件放进占位池 ── */
+  window.v5AiPoolSetFromTabs = function (ids, blocked) {
+    V5AI.pool = [];
+    V5AI.scopeIds = null;
+    (ids || []).forEach(function (id) {
+      var it = ITEMS.find(function (i) { return i.id === id; });
+      if (it) V5AI.pool.push(kbEntry(it));
+    });
+    V5AI.excluded = blocked || 0;
+  };
+
+  /* ── 外部文件：拖入 / 选择 ── */
+  function addFiles(fileList) {
+    var arr = Array.prototype.slice.call(fileList || []);
+    if (!arr.length) return 0;
+    var added = 0, bad = [];
+    arr.forEach(function (f) {
+      var nm = String((f && f.name) || '');
+      var dot = nm.lastIndexOf('.');
+      var ext = dot >= 0 ? nm.slice(dot + 1).toLowerCase() : '';
+      var kind = kindOf(ext);
+      if (!nm || !kind) { if (nm) bad.push(nm); return; }
+      seq++;
+      V5AI.pool.push({ id: 'aip_l_' + seq, uid: 'aip_' + seq, src: 'local', name: nm, ext: ext, kind: kind, size: f.size || 0, label: '本机文件' });
+      added++;
+    });
+    if (bad.length) toast('已忽略不支持的文件类型：' + bad.slice(0, 3).map(function (x) { return '「' + x + '」'; }).join('、') + (bad.length > 3 ? ' 等 ' + bad.length + ' 个' : ''));
+    if (added) { rerender(); toast('已放入 ' + added + ' 个文件到「分析项目」占位池（共 ' + V5AI.pool.length + ' 个）'); }
+    return added;
+  }
+  window.v5AiPoolAddFiles = addFiles;
+
+  /* ── 开始分析 ── */
+  function startAnalysis() {
+    var pool = V5AI.pool || [];
+    var dir = String(V5AI.dir || '').trim();
+    var gs = document.getElementById('gsearch');
+    if (!pool.length && !dir) {
+      var q0 = gs ? String(gs.value || '').trim() : '';
+      if (!q0) {
+        toast('请先在「分析项目」放入文件，或填写「分析方向」');
+        var ta0 = document.getElementById('v5AiDir'); if (ta0) ta0.focus();
+        return;
+      }
+      V5AI.scopeIds = null; AI._tabGate = null;
+      if (typeof enterAiMode === 'function') enterAiMode();
+      if (typeof aiBegin === 'function') aiBegin(q0);
+      return;
+    }
+    if (typeof isSensitive === 'function' && isSensitive()) {
+      AI.stage = 'sensitive';
+      if (typeof enterAiMode === 'function') enterAiMode();
+      renderAll(); return;
+    }
+    var kb = pool.filter(function (e) { return e.src === 'kb' && e.itemId; });
+    var q;
+    if (pool.length) {
+      var names = pool.map(function (e) { return '「' + e.name + '」'; }).join('、');
+      if (names.length > 90) names = names.slice(0, 90) + '…';
+      if (dir) q = clamp(dir, 120) + ' ｜ 分析项目（' + pool.length + ' 个）：' + names;
+      else q = '请对「分析项目」中的 ' + pool.length + ' 个文件做汇总分析：' + names;
+    } else {
+      q = clamp(dir, 160);
+    }
+    V5AI.scopeIds = kb.length ? kb.map(function (e) { return e.itemId; }) : null;
+    AI._tabGate = V5AI.scopeIds ? V5AI.scopeIds.slice() : null;
+    if (gs) gs.value = q;
+    AI.query = q;
+    if (typeof enterAiMode === 'function') enterAiMode();
+    if (typeof aiBegin === 'function') aiBegin(q);
+  }
+  window.v5AiPoolStart = startAnalysis;
+
+  /* ── 出站范围：分析项目里的知识库条目（重试也保持同一范围） ── */
+  var __baseGate = window.aiGate;
+  if (typeof __baseGate === 'function') {
+    window.aiGate = function () {
+      if (V5AI.scopeIds && V5AI.scopeIds.length && !AI._tabGate) AI._tabGate = V5AI.scopeIds.slice();
+      return __baseGate.apply(this, arguments);
+    };
+  }
+  var __baseOnAi = window.onAiClick;
+  if (typeof __baseOnAi === 'function') {
+    window.onAiClick = function () { V5AI.scopeIds = null; return __baseOnAi.apply(this, arguments); };
+  }
+  var __baseSide = window.aiSidebarOpen;
+  if (typeof __baseSide === 'function') {
+    window.aiSidebarOpen = function () { V5AI.scopeIds = null; V5AI.excluded = 0; return __baseSide.apply(this, arguments); };
+  }
+
+  /* ── 事件：移出文件 / 点击空占位框 / 开始分析 / 记录分析方向 ── */
+  document.addEventListener('click', function (e) {
+    var t = e.target; if (!t || !t.closest) return;
+    var rm = t.closest('[data-aip-rm]');
+    if (rm) {
+      e.preventDefault(); e.stopPropagation();
+      var uid = rm.getAttribute('data-aip-rm');
+      V5AI.pool = V5AI.pool.filter(function (x) { return x.uid !== uid; });
+      rerender(); return;
+    }
+    var pick = t.closest('[data-aip-pick]');
+    if (pick) {
+      e.preventDefault(); e.stopPropagation();
+      var fi = document.getElementById('v5AiFile'); if (fi) fi.click();
+      return;
+    }
+    if (t.closest('#v5AiStart')) {
+      e.preventDefault(); e.stopPropagation();
+      startAnalysis(); return;
+    }
+    if (t.closest('[data-action="ai-ask"]')) { V5AI.scopeIds = null; }
+  }, true);
+
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t && t.id === 'v5AiFile') {
+      addFiles(t.files);
+      try { t.value = ''; } catch (err) {}
+    }
+  }, true);
+
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'v5AiDir') V5AI.dir = e.target.value;
+  }, true);
+
+  /* ── 拖拽：把外部文件拖进占位池 ── */
+  function inPool(t) { return !!(t && t.closest && t.closest('#v5AiPoolWrap')); }
+  document.addEventListener('dragover', function (e) {
+    if (!inPool(e.target)) return;
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {}
+    var w = document.getElementById('v5AiPoolWrap'); if (w) w.classList.add('is-drag');
+  }, true);
+  document.addEventListener('dragleave', function (e) {
+    var w = document.getElementById('v5AiPoolWrap'); if (!w) return;
+    if (!e.relatedTarget || !w.contains(e.relatedTarget)) w.classList.remove('is-drag');
+  }, true);
+  document.addEventListener('drop', function (e) {
+    if (!inPool(e.target)) return;
+    e.preventDefault(); e.stopPropagation();
+    var w = document.getElementById('v5AiPoolWrap'); if (w) w.classList.remove('is-drag');
+    var f = e.dataTransfer && e.dataTransfer.files;
+    if (f && f.length) addFiles(f);
+    else toast('没有检测到文件：请把本机文件拖到占位框中');
+  }, true);
+})();
+
 </script>
 </body>
 </html>

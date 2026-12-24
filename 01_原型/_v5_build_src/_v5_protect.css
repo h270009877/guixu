@@ -1,0 +1,37 @@
+/* ═══════════════════════════════════════════════════════════════
+   归墟 · 原型 v5.0 · 白名单 = 受软件保护（并入自布局调整草图 v4，2026-12-24）
+   移出白名单弹窗的「选择新保密级别」单选 + 保密级别模块抖动警示 5 秒
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 移出白名单弹窗：新密级选择 */
+.wlrm-opts{display:flex;flex-direction:column;gap:6px;margin:10px 0 8px}
+.wlrm-opt{
+  position:relative; display:flex; align-items:center; gap:9px; padding:9px 11px;
+  border:1px solid #ECEEF4; border-radius:8px; background:#fff; cursor:pointer;
+  transition:border-color .12s, background .12s;
+}
+.wlrm-opt:hover{border-color:#E3CB9F; background:#FDFAF4}
+.wlrm-opt input{position:absolute; opacity:0; pointer-events:none}
+.wlrm-dot{width:14px; height:14px; border-radius:50%; border:1.5px solid #C9CDD6; flex:none; position:relative}
+.wlrm-opt input:checked + .wlrm-dot{border-color:#96702F}
+.wlrm-opt input:checked + .wlrm-dot::after{content:""; position:absolute; inset:2.5px; border-radius:50%; background:linear-gradient(135deg,#DDB358,#96702F)}
+.wlrm-tx{display:flex; flex-direction:column; min-width:0; line-height:1.35}
+.wlrm-tx b{font-size:12.5px; font-weight:700; color:#121316}
+.wlrm-tx small{font-size:11px; color:#8E939C}
+.wlrm-opt input:checked ~ .wlrm-tx b{color:#7A4A22}
+
+/* 移出白名单后：保密级别模块抖动 + 警示 5 秒（0.5s × 10） */
+@keyframes v5SecShake{
+  0%,100%{transform:translateX(0)}
+  15%,45%,75%{transform:translateX(-4px)}
+  30%,60%,90%{transform:translateX(4px)}
+}
+.sec-row.sec-alert{
+  animation:v5SecShake .5s ease-in-out 10;
+  border-color:#E2A79B !important;
+  background:linear-gradient(180deg,#FFF7F4 0%,#FFFDFC 100%) !important;
+  box-shadow:0 0 0 3px rgba(169,76,59,.12), 0 8px 20px rgba(169,76,59,.14) !important;
+}
+@media (prefers-reduced-motion: reduce){
+  .sec-row.sec-alert{animation:none; box-shadow:0 0 0 3px rgba(169,76,59,.18) !important}
+}

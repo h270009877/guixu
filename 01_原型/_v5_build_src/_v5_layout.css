@@ -1,0 +1,247 @@
+/* ═══════════════════════════════════════════════════════════════
+   归墟 · 原型 v5.0 · 布局与交互（并入自布局调整草图 v4，2026-12-24）
+   ① 三栏比例按参考图：左 ~11% / 列表 ~18% / 详情 ~71%
+      最左侧为宽侧栏：logo + 导入按钮 + 图标文字导航 + 底部存储卡
+   ② 风格、色调不变；圆角整体减半（窗口 34→16、卡片 24→12、列表项 14→8）
+   ③ 分类入口仅「全部知识」视图显示；列表顶部保密级别筛选下拉
+   ④ 浏览区顶部页面标签（= 列表多选勾选的条目；≥2 个时右侧「智能分析」）
+   ⑤ 列表多选框 20×20：与标题首行 / 类型图标同轴，仅多选框自身可点选
+   ═══════════════════════════════════════════════════════════════ */
+:root{
+  --dr-side:clamp(158px, 10.6vw, 204px);
+  --dr-list:clamp(262px, 18.2vw, 340px);
+}
+
+/* ── 1) 窗口外框：留白收窄、圆角减半 ── */
+.app{
+  width:calc(100vw - 24px) !important; max-width:1900px;
+  height:calc(100vh - 24px) !important; margin:12px auto !important;
+  border-radius:16px !important;
+  grid-template-columns:var(--dr-side) minmax(0,1fr) !important;
+  box-shadow:0 28px 70px rgba(42,48,88,.15), inset 0 0 0 1px rgba(255,255,255,.7);
+}
+.app > .titlebar{height:72px; padding:12px 16px 4px 10px; gap:12px}
+.app > .lib-banner{margin:0 16px 8px 10px; border-radius:8px}
+.app > .workspace{padding:2px 14px 16px 8px; gap:10px}
+
+/* ── 2) 三栏比例 ── */
+.workspace > .list-pane{width:var(--dr-list); border-radius:12px}
+.workspace > .detail-pane,
+.workspace > .spec-wrap,
+.workspace > .log-wrap,
+.workspace > .graph-wrap,
+.workspace > .ai-wrap{border-radius:12px}
+.workspace > .home-wrap{padding:0 0 4px}
+
+/* ── 3) 最左侧：宽侧栏（参考图左列布局，白/黑/金棕配色调不变） ── */
+.app > .sidebar{
+  width:auto !important; align-items:stretch !important;
+  padding:16px 10px 14px !important; gap:0 !important;
+  background:#FBFBFD; border-right:1px solid #EDEFF4;
+  overflow-y:auto !important; scrollbar-width:none;
+}
+.app > .sidebar::-webkit-scrollbar{display:none}
+.v5-nhead{
+  flex-direction:row !important; align-items:center; justify-content:flex-start;
+  gap:9px; margin:1px 4px 14px !important; padding:0 2px;
+}
+.v5-logo{width:34px !important; height:34px !important; flex:none; filter:drop-shadow(0 3px 6px rgba(22,28,52,.12))}
+.v5-ntext{display:flex; flex-direction:column; min-width:0; line-height:1.12}
+.v5-ntext b{font-size:15px; font-weight:800; letter-spacing:.08em; color:#121316; white-space:nowrap}
+.v5-ntext small{font-size:10px; font-weight:600; color:#8E939C; margin-top:3px; letter-spacing:.04em; white-space:nowrap}
+.sidebar > nav#sideNav{
+  align-items:stretch !important; gap:2px !important; width:100%; margin:0 !important;
+}
+
+/* 导入资料：黑色主按钮 */
+.v5n-import{
+  display:flex; align-items:center; justify-content:center; gap:6px; width:100%; height:38px;
+  flex:none; margin:0 0 10px; padding:0 10px;
+  border:none; border-radius:12px; background:#141518; color:#fff;
+  font-size:12.5px; font-weight:700; letter-spacing:.02em;
+  box-shadow:0 8px 16px rgba(22,28,52,.16);
+  transition:background .12s, transform .12s;
+}
+.v5n-import:hover{background:#26282E; transform:translateY(-1px)}
+.v5n-import .ic{width:14px; height:14px}
+
+/* 导航：图标 + 文字 + 右侧计数 */
+.v5n-item{
+  width:100% !important; height:36px !important; flex:none;
+  justify-content:flex-start !important; gap:9px;
+  padding:0 10px 0 12px !important; border-radius:10px;
+  font-size:12.5px; font-weight:600; color:#5B6069;
+}
+.v5n-item:hover{background:#EEF0F5; color:#121316}
+.v5n-item.on{
+  background:#fff; color:#121316; border-color:#ECEEF4;
+  box-shadow:0 6px 14px rgba(22,28,52,.08);
+}
+.v5n-item.on::before{display:none !important}
+.v5n-item.on::after{
+  content:""; position:absolute; left:0; top:10px; bottom:10px; width:3px;
+  border-radius:0 3px 3px 0; background:#141518;
+}
+.v5n-item .ic{width:16px !important; height:16px !important}
+.v5n-tx{flex:1; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5n-count{flex:none; font-size:11px; font-weight:700; color:#9CA0AA; font-variant-numeric:tabular-nums}
+.v5n-item.on .v5n-count{color:#96702F}
+.v5n-count.is-v{font-size:10px; font-weight:600; color:#B3B7C0}
+.v5n-lock{flex:none; font-size:10px; font-weight:700; color:#A94C3B}
+.v5n-sep{height:1px; background:#EDEFF4; margin:8px 6px; flex:none}
+
+/* 分类入口（从列表顶部移入侧栏） */
+.v5n-grp{font-size:10.5px; font-weight:700; color:#9CA0AA; letter-spacing:.08em; padding:4px 10px 4px; flex:none}
+.v5n-cat{
+  display:flex; align-items:center; gap:7px; width:100%; height:30px; flex:none;
+  padding:0 10px 0 22px; border:1px solid transparent; border-radius:8px;
+  background:transparent; color:#5B6069; font-size:12px; font-weight:600; text-align:left;
+  transition:background .12s, color .12s, box-shadow .12s;
+}
+.v5n-cat::before{content:""; width:4px; height:4px; border-radius:50%; background:#C9CDD6; flex:none}
+.v5n-cat:hover{background:#EEF0F5; color:#121316}
+.v5n-cat.on{background:#fff; border-color:#ECEEF4; color:#121316; box-shadow:0 4px 10px rgba(22,28,52,.06)}
+.v5n-cat.on::before{background:#96702F}
+.v5n-cat-tx{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.v5n-cat.on .v5n-count{color:#96702F}
+
+/* 底部：存储卡 + 本地账户 */
+.v5-nfoot{
+  margin-top:auto !important; flex-direction:column !important; align-items:stretch !important;
+  gap:8px !important; width:100%; padding-top:10px;
+}
+.v5n-store{
+  background:#fff; border:1px solid #ECEEF4; border-radius:12px;
+  padding:10px 11px 9px; box-shadow:0 6px 14px rgba(22,28,52,.05);
+}
+.v5n-store-top{display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; font-weight:600; color:#5B6069}
+.v5n-store-top b{font-size:11px; font-weight:800; color:#121316; white-space:nowrap}
+.v5n-store-bar{height:5px; border-radius:999px; background:#F1F2F6; margin:8px 0 6px; overflow:hidden}
+.v5n-store-bar i{display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#E3BC6A 0%,#C08C46 52%,#7A4A22 100%)}
+.v5n-store small{display:block; font-size:10.5px; color:#9CA0AA; line-height:1.45}
+.v5n-account{display:flex; align-items:center; gap:8px; padding:0 4px}
+.v5n-account .v5-avatar{width:28px; height:28px; font-size:11.5px; box-shadow:0 3px 8px rgba(22,28,52,.14); flex:none}
+.v5n-acc-tx{display:flex; flex-direction:column; min-width:0; line-height:1.3}
+.v5n-acc-tx b{font-size:11.5px; font-weight:700; color:#3A3D45}
+.v5n-acc-tx small{font-size:10px; color:#9CA0AA; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+
+/* ── 4) 圆角整体减半（卡片 24→12、内卡 16→8、列表项 14→8） ── */
+.list-item{border-radius:8px}
+.li-check{border-radius:4px}
+.batch-bar{border-radius:8px}
+.hm-card,.hm-stat,.hm-black,.hm-ai,.hm-types,.sec-row,.modal,.sum-onebox,.sum-sec,.ai-confirm{border-radius:12px}
+.hm-side{border-radius:12px}
+.cmp-sec,.sec-cf-list,.cmp-diff,.imp-card{border-radius:8px}
+.list-pane .list-item.active::before{border-radius:0 3px 3px 0}
+
+/* ── 5) 条目类型图标：缩到标题字高（16px），默认灰白渐变，选中金色渐变 ── */
+.list-pane .type-ic,
+.hm-row .type-ic{
+  width:16px !important; height:16px !important; border-radius:5px !important;
+  margin-top:2px;
+  background:linear-gradient(135deg,#FFFFFF 0%,#F1F2F6 48%,#E2E5EB 100%) !important;
+  color:#6B7078 !important; border:1px solid #E3E6EE !important;
+  box-shadow:0 1px 2px rgba(22,28,52,.05) !important;
+}
+.list-pane .type-ic .ic,
+.hm-row .type-ic .ic{width:10px !important; height:10px !important; color:#6B7078 !important}
+.list-item.active .type-ic,
+.li-check.on + .list-item .type-ic{
+  background:var(--v5-gold-grad) !important; color:#fff !important;
+  border-color:transparent !important; box-shadow:0 4px 10px rgba(150,100,45,.22) !important;
+}
+.list-item.active .type-ic .ic,
+.li-check.on + .list-item .type-ic .ic{color:#fff !important}
+
+/* ── 6) 列表顶部：保密级别筛选 ── */
+.v5-secf{
+  display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 6px 0 9px;
+  border:1px solid var(--line); border-radius:999px; background:#fff;
+  color:#5B6069; font-size:12px; font-weight:600; white-space:nowrap;
+}
+.v5-secf .ic{width:12px; height:12px; color:#9CA0AA}
+.v5-secf select{
+  appearance:none; -webkit-appearance:none; border:0; outline:0; background:transparent;
+  font:inherit; color:inherit; margin:0; padding:0 14px 0 0; cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%238E939C' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position:right 0 center;
+}
+.v5-secf.on{border-color:#E3CB9F; background:#FBF5EA; color:#7A4A22}
+.v5-secf.on .ic{color:#96702F}
+.v5-secf.on select{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2396702F' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+}
+#listFilters .v5-chips{margin-top:0}
+
+/* 工作台网格在小宽度下也按新侧栏留白 */
+@media (max-width:1120px){
+  .app{min-width:0; border-radius:16px !important}
+  .app > .workspace{padding:2px 12px 12px 4px; gap:10px}
+  .v5n-store-top{font-size:10.5px}
+  .v5n-store-top b{font-size:10.5px}
+  .workspace > .list-pane{width:var(--dr-list)}
+  .hm-grid{grid-template-columns:minmax(0,1fr) 250px; gap:10px}
+  .app > .sidebar{padding:14px 10px 12px !important}
+}
+
+/* ── 7) 条目前多选框：大小 = 标题行高（13.5px × 1.5 = 20px）；与标题前的类型 ICON 同轴对齐；
+        只有多选框自身可点选（标题 / 正文 / 周围空白不触发勾选） ── */
+.list-row{position:relative}
+.li-check{
+  position:absolute !important;
+  left:10px !important;
+  /* 列表项：1px 边框 + 10px 上内边距 = 11；标题首行高 20.25px，多选框 20px 垂直居中 → top 11px */
+  top:11px !important;
+  margin:0 !important;
+  width:20px !important; height:20px !important;
+  border-radius:5px !important;
+  z-index:3 !important;          /* 盖在 .list-item 之上，否则点击会被列表项拦截 */
+}
+.li-check .ic{width:11px !important; height:11px !important; stroke-width:2.6; pointer-events:none}
+.li-check:hover{border-color:#C9A15A}
+.li-check:focus-visible{outline:2px solid #C9A15A; outline-offset:1px}
+
+/* ── 8) 浏览区顶部：页面标签栏（类似浏览器多标签页） ── */
+.detail-pane > .v5-tabbar{
+  position:sticky; top:0; z-index:9; display:flex; align-items:stretch; gap:8px;
+  height:40px; padding:0 14px 0 16px; box-sizing:border-box;
+  background:rgba(249,249,247,.96); backdrop-filter:blur(8px);
+  border-bottom:1px solid #ECEEF4;
+}
+.v5-tabbar[hidden]{display:none}
+.v5-tablist{flex:1; min-width:0; display:flex; align-items:flex-end; gap:4px; overflow-x:auto; scrollbar-width:none}
+.v5-tablist::-webkit-scrollbar{display:none}
+.v5-ptab{
+  position:relative; flex:none; max-width:196px; height:30px; display:inline-flex; align-items:center; gap:5px;
+  padding:0 5px 0 8px; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0;
+  background:transparent; color:#7A7F88; font-size:12px; font-weight:600; cursor:pointer; user-select:none;
+  transition:background .12s, color .12s;
+}
+.v5-ptab:hover{background:#F1F2F6; color:#3A3D45}
+.v5-ptab.on{background:#fff; color:#121316; border-color:#ECEEF4; box-shadow:0 5px 12px rgba(22,28,52,.06)}
+.v5-ptab.on::before{content:""; position:absolute; left:10px; right:10px; bottom:-1px; height:2px; border-radius:2px 2px 0 0; background:linear-gradient(90deg,#E3BC6A,#96702F)}
+.v5-ptab.on::after{content:""; position:absolute; left:0; right:0; bottom:-1px; height:1px; background:#fff}
+.v5-ptab-ic{
+  width:14px; height:14px; flex:none; display:inline-flex; align-items:center; justify-content:center;
+  border-radius:4px; background:linear-gradient(135deg,#FFFFFF 0%,#F1F2F6 48%,#E2E5EB 100%);
+  color:#6B7078; border:1px solid #E3E6EE;
+}
+.v5-ptab.on .v5-ptab-ic{background:var(--v5-gold-grad); color:#fff; border-color:transparent}
+.v5-ptab-ic .ic{width:9px; height:9px}
+.v5-ptab-tx{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.v5-ptab-x{
+  flex:none; width:16px; height:16px; display:inline-flex; align-items:center; justify-content:center;
+  border-radius:4px; color:#9CA0AA; margin-left:1px;
+}
+.v5-ptab-x:hover{background:#ECEEF4; color:#3A3D45}
+.v5-ptab-x .ic{width:9px; height:9px; stroke-width:2.4}
+.v5-tab-ai{
+  flex:none; align-self:center; display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 11px;
+  border:none; border-radius:999px; background:var(--v5-gold-grad); color:#fff;
+  font-size:11.5px; font-weight:700; letter-spacing:.02em; cursor:pointer;
+  box-shadow:0 4px 10px rgba(122,74,34,.22);
+}
+.v5-tab-ai:hover{filter:brightness(1.06)}
+.v5-tab-ai .ic{width:12px; height:12px}
+/* 有标签栏时：详情工具行下移 40px（内部吸顶的页签由 v5RichSyncTabs 覆盖重算） */
+.detail-pane.has-v5tabbar .detail-top{top:40px}
