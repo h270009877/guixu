@@ -541,32 +541,23 @@ function bindHit() {
 /* ---------------- 模块勾选视图（未命中 / 调整 / 修改规则） ---------------- */
 function modulesHtml() {
   const items = currentItems();
-  const groups = currentGroups();
   const n = items.length;
   const keptN = items.filter(x => S.selected.has(x.id)).length;
-  const byId = itemsById();
-  const defSets = defaultSet();
   const meta = {
     miss: { head: '检测到新页面结构', pill: '未命中规则', sub: '没找到该页面的采集规则（新站点或新模板）· 请确认要入库的模块' },
     adjust: { head: '调整本次勾选', pill: '不改规则', sub: '只对这一次采集生效，不会修改站点规则；点「取消」返回规则卡' },
     edit: { head: '修改站点规则', pill: '覆盖原规则', sub: `保存时会更新原规则「${((S.pre.rule || {}).name || '')}」（同站点 + 同结构指纹只保留一条）` },
   }[S.mode] || { head: '勾选要入库的模块', pill: '', sub: '' };
-  const groupsHtml = groups.map(g => {
-    const ids = g.ids || [];
-    const rows = ids.map(id => byId[id]).filter(Boolean).map(it => {
-      const on = S.selected.has(it.id);
-      const att = it.attachment;
-      const tag = att ? `<span class="m-tag">内嵌 ${esc(att.label || '附件')}</span>` : '';
-      const sum = (it.summary || it.reason || '') + (it.default_keep ? '' : ' · 默认排除');
-      return `<label class="mrow ${on ? '' : 'off'}" data-mid="${esc(it.id)}">
-        <input type="checkbox" class="mod-cb" data-mid="${esc(it.id)}" ${on ? 'checked' : ''}>
-        <div class="m-main"><div class="m-top"><span class="kbadge">${esc(it.kind_label || it.kind)}</span><span class="m-title">${esc(it.title)}</span>${tag}</div><div class="m-sum">${esc(sum)}</div></div>
-        <code class="sel" title="页面内定位选择器">${esc(it.selector || '')}</code>
-      </label>`;
-    }).join('');
-    const dOn = ids.filter(id => defSets.has(id)).length;
-    const hint = S.mode === 'miss' ? ` · ${dOn ? dOn + ' 个默认采用' : '默认排除'}` : '';
-    return `<div class="mgroup-h"><b>${esc(g.label)}</b><span class="cnt">${ids.length} 个${hint}</span></div>${rows}`;
+  const rowsHtml = items.map(it => {
+    const on = S.selected.has(it.id);
+    const att = it.attachment;
+    const tag = att ? `<span class="m-tag">内嵌 ${esc(att.label || '附件')}</span>` : '';
+    const sum = (it.summary || it.reason || '') + (it.default_keep ? '' : ' · 默认排除');
+    return `<div class="v5st-reg ${on ? 'is-use' : 'is-drop'}" data-mid="${esc(it.id)}">
+      <button type="button" class="v5reg-tog ${on ? 'is-use' : ''}" data-mid="${esc(it.id)}" title="切换采用 / 排除">${on ? '采用' : '排除'}</button>
+      <div class="v5st-reg-tx"><b>${esc(it.title)}${tag}</b><span title="${esc(it.summary || it.reason || '')}">${esc(sum)}</span></div>
+      <code title="页面内定位选择器 · ${esc(it.kind_label || it.kind || '')}">${esc(it.selector || '')}</code>
+    </div>`;
   }).join('');
   const nameField = S.mode === 'adjust' ? '' : `<div class="field"><div class="lab"><span>规则名称</span><span>自动命名，可修改</span></div>
       <input class="inp" id="ruleNameIn" maxlength="80" value="${esc(S.ruleName || '')}" placeholder="如 站点名-图文正文提取" autocomplete="off"></div>`;
@@ -581,8 +572,12 @@ function modulesHtml() {
   const footNote = S.mode === 'miss' ? `<div class="hint" style="margin-top:8px">取消勾选「同时保存为站点规则」→ 按钮变为「仅本次抓取（不存规则）」</div>` : '';
   return `<div class="mod-head"><h4>${esc(meta.head)}</h4><span class="pill ${S.mode === 'miss' ? '' : 'warn'}">${esc(meta.pill)}</span></div>
     <p class="sub2">${esc(meta.sub)}</p>
-    <div class="mod-stats"><span>已采用 <b class="keep-n" id="mKeepN">${keptN}</b> · 排除 <b id="mExclN">${n - keptN}</b></span><span class="grow"></span><button class="link" type="button" data-act="all">全选</button><button class="link" type="button" data-act="reset">恢复默认</button></div>
-    <div class="mod-list" id="modList">${groupsHtml || `<div class="empty-note">未识别到可勾选的模块</div>`}</div>
+    <div class="v5st-callout"><span>已对这个页面做<b>结构分析</b>：识别出 <b>${n}</b> 个区域，其中 <b id="mUseN">${keptN}</b> 个含有效内容、<b id="mDropN">${n - keptN}</b> 个为无关区域（导航 / 栏目 / 广告 / 互动回复等）。逐项点「采用 / 排除」调整，录入规则后同结构页面会自动套用。</span></div>
+    <div class="v5st-head"><b>结构分析结果 · 可逐项调整采用 / 排除</b>
+      <div class="v5st-counts"><span class="is-use">采用 <b id="mKeepN">${keptN}</b></span><span class="is-drop">排除 <b id="mExclN">${n - keptN}</b></span></div>
+    </div>
+    <div class="v5st-acts"><button class="link" type="button" data-act="all">全选</button><button class="link" type="button" data-act="reset">恢复默认</button></div>
+    <div class="v5st-regs mod-list" id="modList">${rowsHtml || `<div class="empty-note">未识别到可勾选的模块</div>`}</div>
     ${nameField}${saveRow}
     <div class="msg err" id="modMsg"></div>
     <div class="pop-foot" style="margin:12px 0 0;padding:10px 0 0;background:transparent">
@@ -596,9 +591,14 @@ function syncModulesDom() {
   const k = items.filter(x => S.selected.has(x.id)).length;
   const a = $('#mKeepN'); if (a) a.textContent = k;
   const b = $('#mExclN'); if (b) b.textContent = items.length - k;
-  $$('#modList .mrow').forEach(row => {
-    const cb = row.querySelector('.mod-cb');
-    row.classList.toggle('off', !(cb && cb.checked));
+  const cu = $('#mUseN'); if (cu) cu.textContent = k;
+  const cd = $('#mDropN'); if (cd) cd.textContent = items.length - k;
+  $$('#modList .v5st-reg').forEach(row => {
+    const on = S.selected.has(row.getAttribute('data-mid'));
+    row.classList.toggle('is-use', on);
+    row.classList.toggle('is-drop', !on);
+    const btn = row.querySelector('.v5reg-tog');
+    if (btn) { btn.classList.toggle('is-use', on); btn.textContent = on ? '采用' : '排除'; }
   });
   const go = $('#modGo');
   if (go) {
@@ -609,15 +609,16 @@ function syncModulesDom() {
 }
 function applySelection(set) {
   S.selected = new Set(set);
-  $$('#modList .mod-cb').forEach(cb => { cb.checked = S.selected.has(cb.dataset.mid); });
   syncModulesDom();
 }
 function bindModules() {
   const list = $('#modList');
-  if (list) list.onchange = (ev) => {
-    const cb = ev.target;
-    if (!cb || !cb.classList || !cb.classList.contains('mod-cb')) return;
-    if (cb.checked) S.selected.add(cb.dataset.mid); else S.selected.delete(cb.dataset.mid);
+  if (list) list.onclick = (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('.v5reg-tog') : null;
+    if (!btn || !list.contains(btn)) return;
+    const mid = btn.getAttribute('data-mid');
+    if (!mid) return;
+    if (S.selected.has(mid)) S.selected.delete(mid); else S.selected.add(mid);
     const msg = $('#modMsg'); if (msg) msg.textContent = '';
     syncModulesDom();
   };

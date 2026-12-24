@@ -134,9 +134,18 @@ def main():
         js_txt = open(os.path.join(web, "app.js"), encoding="utf-8").read()
         css_txt = open(os.path.join(web, "app.css"), encoding="utf-8").read()
         check("前端含模块清单与规则库入口",
-              all(k in js_txt for k in ("mod-check", "/sniff/rules", "snRuleName", "impRuleGo", "仅本次跳过",
-                                        "录入规则库并抓取", "sniff_rule_save", "snMods", "snLocalize", "snSplit")), "")
-        check("样式含模块清单段", all(k in css_txt for k in (".sniff-mod", ".sniff-mods", ".sniff-mgroup", ".sniff-rname")), "")
+              all(k in js_txt for k in ("v5st-reg", "v5reg-tog", "结构分析结果", "/sniff/rules", "snRuleName",
+                                        "impRuleGo", "仅本次跳过", "录入规则库并抓取", "sniff_rule_save", "snMods",
+                                        "snLocalize", "snSplit")), "")
+        check("样式含模块清单段", all(k in css_txt for k in (".sniff-mod", ".sniff-mods", ".sniff-mgroup",
+                                                             ".sniff-rname", ".v5st-reg", ".v5reg-tog")), "")
+        ext_dir = os.path.normpath(os.path.join(SERVER, "..", "extension"))
+        pjs_txt = open(os.path.join(ext_dir, "popup.js"), encoding="utf-8").read()
+        pcss_txt = open(os.path.join(ext_dir, "popup.css"), encoding="utf-8").read()
+        check("插件弹窗模块清单同用 v5 结构分析卡片",
+              all(k in pjs_txt for k in ("v5st-reg", "v5reg-tog", "结构分析结果", "v5st-callout"))
+              and "mod-cb" not in pjs_txt
+              and all(k in pcss_txt for k in (".v5st-reg", ".v5reg-tog", ".v5st-callout")), "")
 
         r = c.patch("/api/v1/settings", json={"outbound_enabled": True})
         check("开启出站总开关", r.status_code == 200 and r.json()["settings"]["outbound_enabled"] is True, r.text[:120])

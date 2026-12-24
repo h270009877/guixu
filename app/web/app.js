@@ -983,25 +983,25 @@ function openImportModal() {
     const modRow = it => {
       const att = it.attachment || null;
       const attTag = att ? `<span class="sniff-att" title="${esc(att.url || '')}">内嵌 ${esc(att.label || att.ext || '附件')}</span>` : '';
-      return `<label class="sniff-mod ${it.keep ? 'on' : 'off'}" data-mid="${esc(it.id)}">
-        <input type="checkbox" class="mod-check" data-mid="${esc(it.id)}" ${it.keep ? 'checked' : ''}>
-        <span class="sniff-k">${esc(it.kind_label || it.kind)}</span>
-        <span class="sniff-modbody"><span class="sniff-modtitle">${esc(it.id)} · ${esc(it.title)}${attTag}</span><span class="sniff-modsum">${esc(it.summary || it.reason || '')}</span></span>
-        <code class="sniff-sel" title="页面内定位选择器">${esc(it.selector || '')}</code>
-      </label>`;
+      return `<div class="v5st-reg ${it.keep ? 'is-use' : 'is-drop'}" data-mid="${esc(it.id)}">
+        <button type="button" class="v5reg-tog ${it.keep ? 'is-use' : ''}" data-mid="${esc(it.id)}" title="切换采用 / 排除">${it.keep ? '采用' : '排除'}</button>
+        <div class="v5st-reg-tx"><b>${esc(it.title)}${attTag}</b><span title="${esc(it.reason || '')}">${esc(it.summary || it.reason || '')}</span></div>
+        <code title="页面内定位选择器 · ${esc(it.kind_label || it.kind)}">${esc(it.selector || '')}</code>
+      </div>`;
     };
-    const groupsHtml = (mods.groups || []).map(g => {
-      const rows = (g.ids || []).map(id => byId[id]).filter(Boolean).map(modRow).join('');
-      return `<div class="sniff-mgroup"><div class="sniff-mghead"><span class="sniff-mglabel">${esc(g.label)}</span><span class="muted">${(g.ids || []).length} 个模块 · 均可单独勾选</span></div><div class="sniff-mrows">${rows}</div></div>`;
-    }).join('');
-    const modHtml = `<div class="sniff-sec">检测到新页面结构 <span class="muted">按模块勾选本次要抓取的内容${mods.structure_key ? ' · 结构指纹 ' + esc(mods.structure_key) : ''}</span></div>
+    const regsHtml = items.map(modRow).join('');
+    const modHtml = `<div class="sniff-sec">检测到新页面结构 <span class="muted">${mods.structure_key ? '结构指纹 ' + esc(mods.structure_key) + ' · ' : ''}可逐项调整采用 / 排除</span></div>
       ${ruleLine}
+      <div class="v5st-callout"><svg class="ic"><use href="#i-shield"></use></svg><span>已对这个页面做<b>结构分析</b>：识别出 <b>${items.length}</b> 个区域，其中 <b id="stCountUse">${keptN}</b> 个含有效内容、<b id="stCountDrop">${items.length - keptN}</b> 个为无关区域（导航 / 栏目 / 广告 / 互动回复等）。录入规则后，再次探测到相同结构会自动排除无关区域、只保留有用内容。</span></div>
+      <div class="v5st-head"><b>结构分析结果 · 可逐项调整采用 / 排除</b>
+        <div class="v5st-counts"><span class="is-use">采用 <b id="stCountUse2">${keptN}</b></span><span class="is-drop">排除 <b id="stCountDrop2">${items.length - keptN}</b></span></div>
+      </div>
       <div class="sniff-modbar">
         <span class="sniff-modstat" id="snStats">已采用 <b>${keptN}</b> / 排除 <b>${items.length - keptN}</b>（共 ${items.length} 个模块）</span>
         <button class="btn small" type="button" id="snAll">全选</button>
         <button class="btn small" type="button" id="snDef">恢复默认</button>
       </div>
-      <div class="sniff-scope sniff-mods" id="snMods">${groupsHtml || '<div class="muted" style="margin:2px 0">未识别到可勾选的模块（旧版嗅探记录），将按整页正文抓取</div>'}</div>
+      <div class="v5st-regs sniff-mods" id="snMods">${regsHtml || '<div class="muted" style="margin:2px 0">未识别到可勾选的区域（旧版嗅探记录），将按整页正文抓取</div>'}</div>
       <div class="sniff-sec" style="margin-top:10px">附加选项 <span class="muted">对本次按模块抓取生效</span></div>
       <div class="sniff-scope sniff-extra">
         <label class="chk"><input type="checkbox" id="snLocalize" ${sug.localize_images ? 'checked' : ''} ${(byKey.images || {}).available ? '' : 'disabled'}>
@@ -1068,25 +1068,33 @@ function openImportModal() {
     if (!sniffRes) return;
     const items = ((sniffRes.modules || {}).items || []);
     const kept = items.filter(x => x.keep);
-    const st = $('#snStats'); if (st) st.innerHTML = `已采用 <b>${kept.length}</b> / 排除 <b>${items.length - kept.length}</b>（共 ${items.length} 个模块）`;
+    const keptN = kept.length, total = items.length;
+    const st = $('#snStats'); if (st) st.innerHTML = `已采用 <b>${keptN}</b> / 排除 <b>${total - keptN}</b>（共 ${total} 个模块）`;
+    ['#stCountUse', '#stCountUse2'].forEach(s => { const el = $(s); if (el) el.textContent = keptN; });
+    ['#stCountDrop', '#stCountDrop2'].forEach(s => { const el = $(s); if (el) el.textContent = total - keptN; });
     const box = $('#sniffBox');
-    if (box) box.querySelectorAll('.sniff-mod').forEach(el => {
-      const cb = el.querySelector('.mod-check'); const on = !!(cb && cb.checked);
-      el.classList.toggle('on', on); el.classList.toggle('off', !on);
+    if (box) box.querySelectorAll('.v5st-reg').forEach(el => {
+      const mid = el.getAttribute('data-mid');
+      const it = items.find(x => x.id === mid);
+      const on = !!(it && it.keep);
+      el.classList.toggle('is-use', on); el.classList.toggle('is-drop', !on);
+      const btn = el.querySelector('.v5reg-tog');
+      if (btn) { btn.classList.toggle('is-use', on); btn.textContent = on ? '采用' : '排除'; }
     });
     const ni = $('#snRuleName');
     if (ni && !ni.dataset.touched) ni.value = suggestName(kept);
   };
   const bindSniffBox = () => {
     const box = $('#sniffBox'); if (!box) return;
-    box.onchange = (ev) => {
+    box.onclick = (ev) => {
       const t = ev.target;
-      if (t && t.classList && t.classList.contains('mod-check')) {
-        const mid = t.getAttribute('data-mid');
-        const items = ((sniffRes && sniffRes.modules) || {}).items || [];
-        const it = items.find(x => x.id === mid); if (it) it.keep = !!t.checked;
-        syncModUI();
-      }
+      const btn = t && t.closest ? t.closest('.v5reg-tog') : null;
+      if (!btn || !box.contains(btn)) return;
+      const mid = btn.getAttribute('data-mid');
+      const items = ((sniffRes && sniffRes.modules) || {}).items || [];
+      const it = items.find(x => x.id === mid); if (!it) return;
+      it.keep = !it.keep;
+      syncModUI();
     };
     box.oninput = (ev) => {
       const t = ev.target;
@@ -1096,12 +1104,9 @@ function openImportModal() {
     const all = $('#snAll', box), def = $('#snDef', box);
     if (all) all.onclick = () => {
       ids().forEach(x => { x.keep = true; });
-      box.querySelectorAll('.mod-check').forEach(cb => { cb.checked = true; });
       syncModUI();
     };
     if (def) def.onclick = () => {
-      const mp = {}; ids().forEach(x => { mp[x.id] = x; });
-      box.querySelectorAll('.mod-check').forEach(cb => { const it = mp[cb.getAttribute('data-mid')]; cb.checked = !!(it && it.default_keep); });
       ids().forEach(x => { x.keep = !!x.default_keep; });
       syncModUI();
     };

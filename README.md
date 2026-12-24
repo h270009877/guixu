@@ -71,7 +71,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 **常用入口**
 - **界面外壳（v0.9.0 按原型 v5.0 运行时结构 1:1 复刻）**：`app.css` 直接注入原型编译后的完整样式表（208 KB），`index.html` 按原型 DOM 重写（内嵌 41 个 SVG 图标 sprite）；淡灰蓝底 + 圆角窗口 + 侧栏（Logo「归墟 / 本地知识库」、黑色「导入资料」、导航含计数、分类入口、底部金棕进度条存储卡与本地账户）+ 顶栏大标题 `#v5Title`、胶囊搜索、库切换与「本地模式 · 无云端」；工作台 `.hm-*`（3 张统计卡 / 最近更新 / 概况黑卡覆盖率环 / 智能分析 / 类型分布）、列表 `.list-row` + `.li-check` 多选、详情 `.detail-inner` 五页签（总结 / 正文 / 结构化数据 JSON / 版本 / 操作日志）与多选页签栏 `#v5TabBar`。「新建条目 / 文本入库」入口在「导入资料」弹窗顶部链接（与原型一致不再占用列表栏按钮）；新增只读接口 `GET /api/v1/items/{id}/events`。
 - **文本入库**（导入资料弹窗顶部「文本入库」链接）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
-- **导入资料**（左侧栏黑色按钮）：链接 →（可选）**先「嗅探页面结构」→ 弹出「检测到新页面结构」模块清单**，按「页头 / 资料主体 / 互动与推荐 / 侧栏 / 页脚」逐项勾选（每个模块可单独勾；内嵌 PDF / Markdown 内容块默认勾上；结构预览图与区块明细收在「技术详情」折叠里）→ 按勾选抓取（`module_ids`，只入库勾中的模块）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。嗅探后可改规则名并选择：**取消**（不抓取）、**仅本次跳过**（按当前勾选抓取、不存规则）、**✓ 录入规则库并抓取**（先存/更新站点规则再抓取；同结构页面下次嗅探自动套用）。
+- **导入资料**（左侧栏黑色按钮）：链接 →（可选）**先「嗅探页面结构」→ 弹出「检测到新页面结构」→ 原型 v5「结构分析结果 · 可逐项调整采用 / 排除」卡片**：逐区域显示「采用 / 排除」胶囊按钮（点一下切换）、区域名（正文内容区 / 正文配图 / 作者与发布时间 / 顶部菜单栏 / 底部互动回复区 / 页脚版权区…）、摘要与页面定位选择器，配采用 / 排除计数与全选 / 恢复默认（内嵌 PDF / Markdown 内容块默认采用；结构预览图与区块明细收在「技术详情」折叠里）→ 按勾选抓取（`module_ids`，只入库勾中的模块）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。嗅探后可改规则名并选择：**取消**（不抓取）、**仅本次跳过**（按当前勾选抓取、不存规则）、**✓ 录入规则库并抓取**（先存/更新站点规则再抓取；同结构页面下次嗅探自动套用）。
 - **智能分析**（左侧栏）：从当前库选候选（排除受保护/敏感）→ 上下文包 → 确认卡 → 确认发送 → 台账。
 - **导出图文笔记**（条目详情）：自包含单文件 HTML（图片本地化内嵌 data URI、无脚本）；受保护/敏感库条目禁用。
 - **设置 → 备份中心 / 知识包**：运行备份、校验备份版本、列出历史；导出 `.kbpack`、选择文件导入（skip / rename / overwrite，可仅预览）。
@@ -91,7 +91,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_presentation.py   # 88 项：M5 总结页 / 标签 / 关系谱（含关键词关系谱 10 项）/ 相似 / 工作台
 ./.venv/Scripts/python.exe tests/test_m6.py             # 133 项：M6 文本入库 / 图文笔记 / 备份 / kbpack / 脚本 / 界面 v5 对齐
 ./.venv/Scripts/python.exe tests/test_sniffer.py        # 112 项：v0.8 结构嗅探 / 预览 SVG / 复用接口 / 异常与出站策略
-./.venv/Scripts/python.exe tests/test_page_modules.py   # 49 项：M6.6 模块清单（含内嵌 PDF·Markdown 默认采用）/ 按勾选抓取 / 站点规则库
+./.venv/Scripts/python.exe tests/test_page_modules.py   # 50 项：M6.6 模块清单（含内嵌 PDF·Markdown 默认采用）/ 按勾选抓取 / 站点规则库 / v5 结构分析卡片
 ./.venv/Scripts/python.exe tests/test_plugin.py         # 140 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2
 ```
 
@@ -105,14 +105,15 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 - **输出**（schema `guixu.sniff/1.0`）：页面类型（文章/图集/商品/列表/视频/表单/首页/其他 + 置信度 + 判定依据）、整体布局（单栏/两栏、语义标签、区域摘要）、有序内容区块（标题/段落/图片/图片组/视频/列表/卡片/表格/表单/代码/引用/评论/嵌入…）、导航结构（顶部 / 面包屑 / 页脚，含内外部链接标记）、资料分布（文字/段落/标题/图片/媒体/链接/附件/表单/脚本/JSON-LD）、采集建议与采集范围三项（文字 / 图片本地化 / 章节拆分）及提示（动态渲染、图片较多、版权声明、登录墙）。
 - **结构预览数据**：`preview`（schema `guixu.sniff.preview/1.0`）含 `svg`（680 宽的示意线框图，带 `viewBox` / `role="img"` / 标题与描述）、`groups`（按区域分组的行摘要）与 `truncated`；主体最多画前 12 块，其余以「另有 N 块未画出」标注。纯函数 `analyze_html(html, final_url)` / `build_preview(result)` 可脱离网络与 Core 单独复用。
 - **复用接口**：`POST /api/v1/sniff` 返回完整结果（含 `modules` 模块清单与 `rule` 规则命中信息）；`GET /api/v1/sniff/{sniff_id}` 读历史结果；`GET /api/v1/sniff/history?limit=10` 读最近列表（不含 SVG）；`POST /api/v1/sniff/rules` 录入 / 更新站点规则；`POST /api/v1/capture/web` 接受 `sniff_id`（写入 `扩展/抓取信息.json` 与采集日志）与 `module_ids`（按勾选模块抽取），便于追溯与复用。
-- **异常与错误码**：`bad_url 400`、`library_not_found 404`、`sniff_not_found 404`、`library_sensitive 403`、`outbound_disabled 403`、`private_address 403`、`robots_disallowed 403`、`page_too_large 413`、`unsupported_content 415`（图片等不支持类型）、`not_html 415`（PDF/Office/TXT 等非网页，提示改用文档导入或文本入库）、`antibot_challenge 422`（WAF / 人机验证挑战页）、`extract_failed 422`（空内容 / 无有效结构，提示动态渲染页可改用浏览器复制正文）、`fetch_timeout 504`、`fetch_http_error 502`、`too_many_redirects 502`、`fetch_failed 502`、`extractor_missing 500`。所有失败路径均不落盘新结果，并记 `sniff_failed` 日志（含错误码）。
+- **异常与错误码**：`bad_url 400`、`library_not_found 404`、`sniff_not_found 404`、`library_sensitive 403`、`outbound_disabled 403`、`private_address 403`、`robots_disallowed 403`、`page_too_large 413`、`unsupported_content 415`（图片等不支持类型）、`not_html 415`（PDF/Office/TXT 等非网页，提示改用文档导入或文本入库）、`antibot_challenge 422`（WAF / 人机验证挑战页：识别阿里云 WAF `aliyun_waf` / `CF_APP_WAF`、Cloudflare `cf_chl_opt` / `__cf_chl`、`acw_sc__v2`、`turnstile`、极验、滑块验证等特征；剔除脚本 / 样式 / 隐藏 textarea 后按可见文字阈值判定，避免把挑战页脚本文字当正文；错误提示改用浏览器插件嗅探或「文本入库」）、`extract_failed 422`（空内容 / 无有效结构，提示动态渲染页可改用浏览器复制正文）、`fetch_timeout 504`、`fetch_http_error 502`、`too_many_redirects 502`、`fetch_failed 502`、`extractor_missing 500`。所有失败路径均不落盘新结果，并记 `sniff_failed` 日志（含错误码）。
 - **边界**：仅静态 HTML 分析（不执行 JS）；纯脚本渲染的空壳页会被识别为 `extract_failed` 或提示 `dynamic_shell`；WAF / 登录墙不会绕过。
 
 ## 页面模块清单与站点规则库（M6.6 起；v0.9.0 增补规则管理与指纹 v2）
 
 嗅探结果新增可逐项勾选的「资料模块」清单（schema `guixu.modules/1.0`），抓取按勾选执行，并把勾选结果按站点 + 结构指纹记成规则。
 
-- **分组与默认值**：① 页头 / ② 资料主体 / ③ 互动与推荐 / ④ 侧栏 / ⑤ 页脚。资料主体类（标题、正文、图片、图集、视频、音频、表格、代码块、引用、卡片列表）**默认采用**；页头、页脚、侧栏、评论区、表单、导航类**默认排除**（界面灰显）。
+- **区域命名与展示（对齐原型 v5.0「结构分析结果 · 可逐项调整采用 / 排除」）**：模块清单为扁平区域卡片（不按 ① ② ③ 分组），每行 =「采用 / 排除」胶囊按钮 + 区域名与摘要 + 页面定位选择器；区域名采用原型口径：顶部菜单栏、页面标题、正文内容区（标题、正文段落与列表，主要知识来源）、正文配图（随文图片，保存到 附件/）、正文表格、视频本体与播放器、音频、代码块、作者与发布时间、底部互动回复区、相关推荐区 / 标签·分享区 / 推荐区 / 侧栏推荐、吸顶标题栏、页脚版权区、搜索 / 表单、其余内容（N 块）。网页端导入弹窗与浏览器插件弹窗共用同一套卡片样式与「采用 / 排除」交互。
+- **默认值**：正文类区域（页面标题、正文内容区、正文配图、正文表格、视频/音频、代码块、引用、内嵌 PDF/Markdown 等）**默认采用**；顶部菜单栏、页头 / 页脚、侧栏、评论区、表单、导航、广告、吸顶辅助栏、推荐 / 标签分享等**默认排除**（卡片置灰）。
 - **每个模块可单独勾**（含子块）；**内嵌 PDF / Markdown 内容块默认采用**：`<a href="*.pdf">`、`*.md` 链接、`<iframe>/<embed>/<object>` 指向的文档、Markdown 语法的 `<pre>` 各自成模块并带「内嵌 PDF / Markdown」标记。上限 40 个模块（超出合并为「其余内容（N 块）」）；无模块时兜底「整页文字」。
 - **结构指纹 `structure_key`（v2，v0.9.0 起）**：只取「资料主体（`main`）且默认采用（`default_keep`）」的模块骨架 `group:kind:tag`，算 `sha256("v2|" + 骨架)[:16]`（16 位）；页头 / 页脚 / 评论区 / 正文文字变化不影响；主体结构改版才变化（旧规则 `key_version=1` 保留展示但不命中，重新保存即升级为 v2）。`public()` 同时输出 `structure_key_version: 2`。
 - **按勾选抓取**：`POST /api/v1/capture/web` 与浏览器插件 `POST /api/v1/plugin/capture` 传 `module_ids` 时只抽取所选模块拼 Markdown（未勾内容不入库）；含附件模块最多再下载 5 个内嵌 PDF / Markdown / Office 附件并追加为「## 附件：xxx」小节（失败只记报告不阻断）；空选 400、非数组 400、编号与当前页面不一致 409 `modules_mismatch`、抽取内容过少 422 `extract_failed`。批量抓取（`/capture/web/batch`）不套用单页模块勾选。

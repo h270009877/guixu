@@ -94,8 +94,12 @@ _VIDEO_HOSTS = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv", "vimeo.com"
                 "acfun.cn", "miaopai.com", "weibo.com/tv")
 _CHALLENGE_RE = re.compile(
     r"aliyun_waf|aliyun_waf_aa|acw_sc__v2|__jsl_clearance|cf-browser-verification|cf_chl_opt|"
+    r"cf_app_waf|__cf_chl|cf-challenge|cf_chl_|challenge-platform|turnstile|geetest|nc_wrapper|"
     r"just a moment\.\.\.|checking your browser|enable javascript and cookies to continue|"
-    r"请开启\s*JavaScript|网站防火墙|人机验证|安全验证", re.I)
+    r"请开启\s*JavaScript|网站防火墙|人机验证|安全验证|滑动验证|请完成.*验证", re.I)
+_STRONG_CHALLENGE_RE = re.compile(
+    r"aliyun_waf|aliyun_waf_aa|acw_sc__v2|__jsl_clearance|cf-browser-verification|cf_chl_opt|"
+    r"cf_app_waf|__cf_chl", re.I)
 _ATTACH_EXTS = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "txt", "md", "rtf",
                 "zip", "rar", "7z", "tar", "gz", "bz2", "apk", "dmg", "exe", "msi", "epub",
                 "mobi", "psd", "ai", "sketch", "fig", "svg", "ttf", "otf", "woff", "woff2"}
@@ -263,17 +267,20 @@ def _nested_outermost(els):
 # ---------------- 挑战页识别 ----------------
 
 def detect_challenge(html):
-    """识别 WAF / 人机验证挑战页：命中特征词且页面可见文字极少 → 返回命中词，否则返回 ''。"""
+    """识别 WAF / 人机验证挑战页：命中特征词且页面可见文字极少 → 返回命中词，否则返回 ''。
+    强特征（阿里云 WAF / CF 等）放宽阈值：这类挑战页常带隐藏 textarea 里的脚本片段文字。"""
     if not html:
         return ""
     head = html[:120000]
     m = _CHALLENGE_RE.search(head)
     if not m:
         return ""
-    txt = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", head)
+    strict = bool(_STRONG_CHALLENGE_RE.search(m.group(0)))
+    txt = re.sub(r"(?is)<(script|style|noscript|textarea)[^>]*>.*?</\1>", " ", head)
+    txt = re.sub(r"(?s)<!--.*?-->", " ", txt)
     txt = re.sub(r"(?s)<[^>]+>", " ", txt)
     txt = re.sub(r"\s+", "", txt)
-    if len(txt) < 120:
+    if len(txt) < (600 if strict else 120):
         return m.group(0)
     return ""
 
@@ -1449,8 +1456,9 @@ def sniff_url(core, cfg, url, library_id=None):
         hit = detect_challenge(page.html)
         if hit:
             raise ApiError("antibot_challenge",
-                           "目标页面被站点风控 / 人机验证拦截（疑似阿里云 WAF 等挑战页），静态嗅探只拿到验证脚本，未得到页面内容；"
-                           "建议用浏览器打开后复制正文，通过「文本入库」保存，或稍后重试", 422)
+                           "目标页面被站点风控 / 人机验证拦截（疑似阿里云 WAF / Cloudflare 等挑战页），静态嗅探只拿到验证脚本，未得到页面内容；"
+                           "建议用浏览器打开页面后用「归墟浏览器插件」在当前页面嗅探采集（读取浏览器已渲染内容），"
+                           "或复制正文通过「文本入库」保存，或稍后重试", 422)
         result = analyze_html(page.html, page.final_url)
         result["rule"] = _apply_rule(core, result.get("modules") or {}, page.final_url, page.final_url)
         _mt = result["materials"]

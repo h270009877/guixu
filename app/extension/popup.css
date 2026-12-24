@@ -130,6 +130,29 @@ a { color: var(--ochre); }
 .mrow.off .m-sum { color: #9A9994; }
 .mrow.off { background: #FCFCFB; }
 .sel { font-family: ui-monospace, Consolas, monospace; font-size: 10px; color: #8A8984; background: var(--soft); border: 1px solid var(--line2); padding: 1px 4px; border-radius: 4px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 0 auto; margin-top: 1px; }
+/* v5 结构分析卡片（与原型 v5 / 网页端「结构分析结果 · 可逐项调整采用 / 排除」一致） */
+.v5st-callout { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: 11px; border: 1px solid #EFE3CC; background: linear-gradient(135deg, #FBF7EE, #FBF9F5); font-size: 10.5px; color: #6B5A3E; line-height: 1.65; }
+.v5st-callout b { color: #5A3417; font-weight: 700; }
+.v5st-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 5px; flex-wrap: wrap; }
+.v5st-head b { font-size: 11.5px; font-weight: 700; color: #121316; }
+.v5st-head .grow { flex: 1; }
+.v5st-acts { display: flex; justify-content: flex-end; gap: 10px; margin: -1px 0 5px; }
+.v5st-counts { display: flex; gap: 5px; font-size: 10px; }
+.v5st-counts span { display: inline-flex; align-items: center; gap: 3px; height: 19px; padding: 0 7px; border-radius: 999px; font-weight: 650; }
+.v5st-counts span b { font-weight: 800; }
+.v5st-counts .is-use { background: #FBF4E6; color: #7A4A22; }
+.v5st-counts .is-drop { background: #F1F2F6; color: #6B7079; }
+.mod-list.v5st-regs { display: flex; flex-direction: column; gap: 5px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; max-height: 300px; overflow-y: auto; }
+.v5st-reg { display: flex; align-items: center; gap: 7px; padding: 6px 7px; border: 1px solid #ECEEF4; border-radius: 11px; background: #fff; transition: border-color .12s, background .12s; }
+.v5st-reg.is-use { border-color: #EFDDBF; background: #FDFBF7; }
+.v5reg-tog { flex: none; width: 42px; height: 22px; border-radius: 999px; border: 1px solid #E1E4EC; background: #F1F2F6; color: #6B7079; font-size: 10px; font-weight: 700; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; transition: background .12s, color .12s, border-color .12s; }
+.v5reg-tog.is-use { border-color: transparent; background: linear-gradient(135deg, #C79A5B, #A9743A); color: #fff; box-shadow: 0 2px 6px rgba(122, 74, 34, .18); }
+.v5st-reg-tx { flex: 1; min-width: 0; }
+.v5st-reg-tx b { display: block; font-size: 11.5px; font-weight: 650; color: #121316; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v5st-reg.is-drop .v5st-reg-tx b { color: #6B7079; }
+.v5st-reg-tx > span { display: block; font-size: 10px; color: #8E939C; margin-top: 1px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v5st-reg code { flex: none; max-width: 96px; font-size: 9.5px; color: #7C818C; background: #F6F7FA; border: 1px solid #ECEEF4; border-radius: 5px; padding: 1px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v5st-reg-tx .m-tag { font-size: 9.5px; margin-left: 4px; vertical-align: 1px; }
 .savechk { display: flex; gap: 7px; margin-top: 10px; align-items: flex-start; font-size: 12px; cursor: pointer; }
 .savechk input { margin: 3px 0 0; width: 13px; height: 13px; accent-color: var(--ink); flex: 0 0 auto; cursor: pointer; }
 .savechk b { font-weight: 600; display: block; line-height: 1.45; }

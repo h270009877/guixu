@@ -65,13 +65,31 @@ _VIDEO_HOSTS = ("youtube.com", "youtu.be", "bilibili.com", "b23.tv", "vimeo.com"
                 "iqiyi.com", "v.qq.com", "douyin.com", "ixigua.com", "ted.com", "dailymotion.com",
                 "acfun.cn", "miaopai.com")
 _COMMENT_RE = re.compile(
-    r"(?:^|[\s_\-])(?:comments?|comment[-_]?(?:list|box|area|section|content|wrap)|replies|reply|"
-    r"discuss(?:ion)?|pinglun|评论)(?:[\s_\-]|$)", re.I)
-_AD_RE = re.compile(r"(?:^|[\s_\-])(?:advert|advertisement|ads?|banner[-_]?ad|sponsor|promo)(?:[\s_\-]|$)", re.I)
+    r"(?:^|[\s_\-])(?:comments?|comment[\s_\-]?(?:list|box|area|section|content|wrap|wrapper)|"
+    r"replies|reply|discuss(?:ion)?|pinglun|评论)(?:[\s_\-]|$)", re.I)
+_AD_RE = re.compile(
+    r"(?:^|[\s_\-])(?:advert|advertisement|ads?|advlong|adv[-_]?box|banner[-_]?ad|sponsor|promo)"
+    r"(?:[\s_\-]|$)", re.I)
 _NOISE_LINK_RE = re.compile(
     r"(?:^|[\s_\-])(?:share|share[-_]?bar|pagination|pager|page[-_]?nav|breadcrumb|crumb|"
-    r"tags?|tag[-_]?list|related|recommend|recommendation|hot|rank|ranking|toolbar|social|follow)"
-    r"(?:[\s_\-]|$)", re.I)
+    r"tags?|tag[-_]?list|related|recommend|recommendation|other[\s_\-]?content|hot|rank|ranking|"
+    r"toolbar|social|follow)(?:[\s_\-]|$)", re.I)
+# 作者 / 发布信息块（v5「作者与发布时间」区域）：类名命中 或 短文本里出现 ≥2 个发布信息特征词
+_AUTHOR_CLASS_RE = re.compile(
+    r"(?:^|\s)(?:author|byline|by[\s_]?line|post[\s_]?meta|entry[\s_]?meta|article[\s_]?meta|"
+    r"article[\s_]?info|post[\s_]?info|user[\s_]?info|detail[\s_]?head[\s_]?user|writer|creator|"
+    r"meta[\s_]?info|post[\s_]?author|article[\s_]?author)(?:\s|$)", re.I)
+_BYLINE_HINT_RE = re.compile(
+    r"(?:作者|发布于|发布时间|发表于|浏览|阅读\s*数|来源\s*[:：]|版权|私信|关注|编辑\s*[:：]|"
+    r"\bposted\b|\bviews?\b|\bfollow\b|\bby\s+@)", re.I)
+# 吸顶标题栏 / 固定工具条（页面辅助，不计入正文）
+_FIXED_BAR_RE = re.compile(
+    r"(?:^|\s)(?:fixed[\s_]?(?:head|header|bar|nav)|sticky[\s_]?(?:head|header|bar|nav))(?:\s|$)", re.I)
+# 纯操作按钮文案（收藏 / 举报 / 分享…）—— 不计入正文模块
+_UI_ACTION_RE = re.compile(
+    r"^(?:收藏|收藏图片|取消收藏|收藏单图|点赞|已赞|举报|举报图片|举报作品|分享|下载|评论|关注|取消关注|"
+    r"复制|复制链接|全屏|查看原图|查看大图|展开|收起|更多|图片|图片存证|原创存证|版权存证|存证|"
+    r"more|like|share|save|download|report|copy|follow)+$", re.I)
 _MD_SYNTAX_RE = re.compile(r"(?m)^\s{0,3}(?:#{1,6}\s+\S|[-*+]\s+\S|\d+\.\s+\S|>\s+\S|\|.+\|)")
 _BG_RE = re.compile(r"background(?:-image)?\s*:\s*[^;]*url\(\s*['\"]?([^'\")]+)", re.I)
 
@@ -105,6 +123,16 @@ def _txt(el):
 
 def _idcls(el):
     return ((el.get("id") or "") + " " + (el.get("class") or "")).strip()
+
+
+def _cls_words(el):
+    """id / class 拆词（CamelCase → 小写空格串），供区域识别正则匹配。"""
+    raw = _idcls(el)
+    if not raw:
+        return ""
+    raw = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", raw)
+    raw = re.sub(r"[_\-]+", " ", raw)
+    return re.sub(r"\s+", " ", raw).strip().lower()
 
 
 def _host(url):
@@ -171,7 +199,7 @@ def _img_src(im, base):
 
 
 def _is_ad(el):
-    return bool(_AD_RE.search(_idcls(el)))
+    return bool(_AD_RE.search(_cls_words(el)))
 
 
 def _css_sel(el):
@@ -275,7 +303,61 @@ def _attachment_of(el, base):
 
 
 def _matching_comment(el):
-    return bool(_COMMENT_RE.search(_idcls(el)))
+    return bool(_COMMENT_RE.search(_cls_words(el)))
+
+
+def _is_byline(el):
+    """作者 / 发布信息块：类名命中作者相关词，或短文本含 ≥2 个发布信息特征词。"""
+    if _tag(el) not in ("div", "section", "p", "ul", "dl", "address", "header", "span"):
+        return False
+    if el.xpath(".//h1 | .//h2 | .//h3") or _is_ad(el) or _matching_comment(el):
+        return False
+    txt = _txt(el)
+    n = _nonws(txt)
+    if n < 2 or n > 160:
+        return False
+    if _AUTHOR_CLASS_RE.search(_cls_words(el)):
+        return True
+    hints = _BYLINE_HINT_RE.findall(txt)
+    return len(set(h.lower() for h in hints)) >= 2
+
+
+def _is_fixed_bar(el):
+    """吸顶标题栏 / 固定工具条（重复标题与关注按钮等页面辅助块）。"""
+    if _tag(el) not in ("div", "section", "header", "nav"):
+        return False
+    return bool(_FIXED_BAR_RE.search(_cls_words(el)))
+
+
+def _is_ui_only(el):
+    """纯操作按钮文案（收藏 / 举报 / 分享…）或只含图标：不计入正文模块。"""
+    if _tag(el) in ("img", "a"):
+        return False
+    if el.xpath(".//img | .//video | .//iframe | .//table | .//pre | .//a[@href]"):
+        return False
+    if re.search(r"(?:^|\s)(?:proof|proofinfo|watermark|sharebar|likebtn)(?:\s|$)", _cls_words(el)):
+        return True
+    txt = re.sub(r"\s+", "", _txt(el))
+    if 1 <= len(txt) <= 8 and re.fullmatch(r"[\d\W_+]+", txt):
+        return True
+    return 1 <= len(txt) <= 12 and bool(_UI_ACTION_RE.match(txt))
+
+
+def _is_floating_img(im):
+    """悬浮挂件图片（悬浮侧栏头像 / 返回顶部 / 二维码浮层等）：不计入正文配图。"""
+    if _tag(im) != "img":
+        return False
+    alt = (im.get("alt") or "") + " " + (im.get("title") or "")
+    if re.search(r"悬浮|悬停|浮动|二维码|扫一扫|返回顶部|floating|sticky|back[\s_-]?to[\s_-]?top", alt, re.I):
+        return True
+    p = im.getparent()
+    for _ in range(6):
+        if p is None:
+            break
+        if re.search(r"(?:^|\s)(?:fixed|sticky|float|floating|affixed)(?:\s|$)", _cls_words(p)):
+            return True
+        p = p.getparent()
+    return False
 
 
 # ---------------- 页面元信息 ----------------
@@ -437,6 +519,18 @@ def _cards_kids(el, excluded_roots):
     if n0 < 5 or n0 < 0.7 * len(kids):
         return None
     dom = [c for c in kids if _tag(c) == tag0]
+    # 混合功能区块误判防护：含 H1、有超长块（>400 字）、或长短极不均匀（长文 + 短标签）的不是卡片列表
+    for c in dom:
+        if c.xpath(".//h1"):
+            return None
+    chars_list = sorted(_nonws(_txt(c)) for c in dom)
+    if chars_list[-1] > 400:
+        return None
+    med = chars_list[len(chars_list) // 2]
+    if med <= 0 and chars_list[-1] > 0:
+        return None
+    if chars_list[-1] > max(80, med * 4):
+        return None
     with_target = with_img = 0
     total_chars = 0
     for c in dom:
@@ -599,14 +693,14 @@ def collect(html, final_url):
             if t and t not in names:
                 names.append(_clip(t, 12))
         summ = f"链接 {len(links)} 个" + ("：" + " · ".join(names[:5]) if names else "")
-        add("header", "header", "页头导航", [header_el], summary=summ, count=max(1, len(links)),
+        add("header", "header", "顶部菜单栏", [header_el], summary=summ, count=max(1, len(links)),
             chars=_nonws(_txt(header_el)), images=len(header_el.xpath(".//img")),
             default_keep=False, reason="页头 / 站点导航（默认排除）")
     elif nav_els:
         top_navs = [n for n in nav_els if not (footer_el is not None and _inside(n, footer_el))]
         if top_navs:
             links = sum(len(n.xpath(".//a[@href]")) for n in top_navs)
-            add("header", "header", "顶部导航", top_navs[:1], summary=f"导航链接 {links} 个",
+            add("header", "header", "顶部菜单栏", top_navs[:1], summary=f"导航链接 {links} 个",
                 count=max(1, links), chars=_nonws(_txt(top_navs[0])), default_keep=False,
                 reason="站点导航（默认排除）")
 
@@ -616,20 +710,27 @@ def collect(html, final_url):
         if not els:
             return
         state["pending"] = []
+        els = [e for e in els if not _is_ui_only(e)]
+        if not els:
+            return
         chars = sum(_nonws(_txt(e)) for e in els)
         if chars < 1:
             return
         first = _clip(_clean(_txt(els[0])), 34) or "正文"
         n = max(1, sum(1 for e in els if _tag(e) == "p"))
         summary = (f"{first}（{n} 段 · 约 {chars} 字）" if n > 1 else f"{first}（约 {chars} 字）")
-        add_main("text", "正文段落", els, summary=summary, count=n, chars=chars,
-                 images=sum(len(e.xpath(".//img")) for e in els))
+        add_main("text", "正文内容区", els, summary=summary, count=n, chars=chars,
+                 images=sum(len(e.xpath(".//img")) for e in els),
+                 reason="标题、正文段落与列表，主要知识来源（默认采用）")
 
     def flush_imgs():
         els = state["imgs"]
         if not els:
             return
         state["imgs"] = []
+        els = [e for e in els if not _is_floating_img(e)]
+        if not els:
+            return
         n = len(els)
         if n == 1:
             el = els[0]
@@ -641,7 +742,7 @@ def collect(html, final_url):
                 alt = _clip(_clean(_txt(cap[0])), 30) if cap else ""
             if not alt:
                 alt = _filename(src) or "图片"
-            add_main("image", "图片", els, summary=f"{alt}" + (f" · {_filename(src)}" if src else ""),
+            add_main("image", "正文配图", els, summary=f"{alt}" + (f" · {_filename(src)}" if src else ""),
                     count=1, chars=0, images=1)
         else:
             titles = []
@@ -651,7 +752,7 @@ def collect(html, final_url):
                 else:
                     im = e.xpath(".//img")
                     titles.append((_clean(im[0].get("alt") or "") if im else "") or "图片")
-            add_main("gallery", "图集", els, summary=f"{n} 张图片：" + "、".join(titles),
+            add_main("gallery", "正文配图", els, summary=f"{n} 张图片：" + "、".join(titles),
                     count=n, chars=0, images=n)
 
     def walk(el, depth=0):
@@ -666,7 +767,7 @@ def collect(html, final_url):
             return
         if _is_ad(el):
             return
-        if depth > 12:
+        if depth > 24:
             txt = _txt(el)
             if _nonws(txt) >= 2:
                 state["pending"].append(el)
@@ -699,25 +800,25 @@ def collect(html, final_url):
             if imgs:
                 n = len(imgs)
                 if _tag(el) == "picture" and n == 1:
-                    add_main("image", "图片", [el], summary=_filename(_img_src(imgs[0], base)) or "图片",
+                    add_main("image", "正文配图", [el], summary=_filename(_img_src(imgs[0], base)) or "图片",
                              count=1, chars=0, images=1)
                 elif n >= 2:
-                    add_main("gallery", "图集", [el], summary=f"{n} 张图片（含图注）", count=n,
+                    add_main("gallery", "正文配图", [el], summary=f"{n} 张图片（含图注）", count=n,
                              chars=0, images=n)
                 else:
                     alt = _clean(imgs[0].get("alt") or "")
                     cap = el.xpath(".//figcaption")
                     capt = _clip(_clean(_txt(cap[0])), 30) if cap else ""
-                    add_main("image", "图片", [el], summary=alt or capt or _filename(_img_src(imgs[0], base)) or "图片",
+                    add_main("image", "正文配图", [el], summary=alt or capt or _filename(_img_src(imgs[0], base)) or "图片",
                              count=1, chars=0, images=1)
             elif _nonws(_txt(el)) >= 2:
-                add_main("text", "图文说明", [el], summary=_clip(_txt(el), 44), chars=_nonws(_txt(el)))
+                add_main("text", "正文内容区", [el], summary=_clip(_txt(el), 44), chars=_nonws(_txt(el)))
             return
         if tag in ("video", "audio"):
             flush_text(); flush_imgs()
             src = el.get("src") or (el.xpath(".//source/@src") or [""])[0]
             att = _attachment_of(el, base) if tag == "audio" and src else None
-            label = "视频" if tag == "video" else "音频"
+            label = "视频本体与播放器" if tag == "video" else "音频"
             add_main(tag, label, [el], summary=(_filename(_abs(base, src)) or label), count=1,
                      chars=0, reason="视频 / 音频资料（默认采用）")
             return
@@ -732,7 +833,7 @@ def collect(html, final_url):
                 return
             host = _host(_abs(base, src)) if src else ""
             is_video = bool(src) and (any(h in src.lower() for h in _VIDEO_HOSTS) or "video" in src.lower())
-            add_main("video" if is_video else "embed", "视频" if is_video else "嵌入内容", [el],
+            add_main("video" if is_video else "embed", "视频本体与播放器" if is_video else "嵌入内容", [el],
                      summary=(_clip(src, 56) or "嵌入内容"), count=1, chars=0,
                      reason="嵌入媒体（默认采用）")
             return
@@ -750,7 +851,7 @@ def collect(html, final_url):
             rows = el.xpath(".//tr")
             cols = max((len(tr.xpath("./th | ./td")) for tr in rows), default=0)
             if rows:
-                add_main("table", "表格", [el], summary=f"{len(rows)} 行 × {cols} 列",
+                add_main("table", "正文表格", [el], summary=f"{len(rows)} 行 × {cols} 列",
                          count=len(rows), chars=_nonws(_txt(el)))
             return
         if tag == "pre":
@@ -774,14 +875,14 @@ def collect(html, final_url):
             if not lis:
                 txt = _txt(el)
                 if _nonws(txt) >= 2:
-                    add_main("text", "正文段落", [el], summary=_clip(txt, 44), chars=_nonws(txt))
+                    add_main("text", "正文内容区", [el], summary=_clip(txt, 44), chars=_nonws(txt))
                 return
             links = len(el.xpath(".//a[@href]"))
-            noise = _NOISE_LINK_RE.search(_idcls(el))
+            noise = _NOISE_LINK_RE.search(_cls_words(el))
             if noise and links:
-                add_main("nav", "链接 / 标签区", [el], summary=f"{len(lis)} 项链接（默认排除）",
+                add_main("nav", "标签 / 分享区", [el], summary=f"{len(lis)} 项链接（默认排除）",
                          count=len(lis), chars=_nonws(_txt(el)), default_keep=False,
-                         reason="分享 / 推荐 / 标签等链接区（默认排除）")
+                         reason="分享 / 标签 / 推荐等链接区（默认排除）")
                 return
             avg = sum(_nonws(_txt(li)) for li in lis) / max(1, len(lis))
             first = "、".join(x for x in (_clip(_txt(li), 14) for li in lis[:2]) if x)
@@ -796,7 +897,7 @@ def collect(html, final_url):
             flush_text(); flush_imgs()
             fields = len(el.xpath(".//input[not(@type) or @type != 'hidden'] | .//select | .//textarea"))
             if fields:
-                add_main("form", "表单", [el], summary=f"{fields} 个字段（登录 / 搜索 / 提交入口，默认排除）",
+                add_main("form", "搜索 / 表单", [el], summary=f"{fields} 个字段（登录 / 搜索 / 提交入口，默认排除）",
                          count=fields, chars=_nonws(_txt(el)), default_keep=False,
                          reason="表单 / 交互入口（默认排除）")
             return
@@ -820,19 +921,42 @@ def collect(html, final_url):
         if tag == "nav":
             flush_text(); flush_imgs()
             links = len(el.xpath(".//a[@href]"))
-            add_main("nav", "页内导航", [el], summary=f"{links} 个链接（默认排除）",
+            add_main("nav", "栏目导航", [el], summary=f"{links} 个链接（默认排除）",
                      count=max(1, links), chars=_nonws(_txt(el)), default_keep=False,
                      reason="页内导航（默认排除）")
             return
 
         # 通用容器
-        noise = _NOISE_LINK_RE.search(_idcls(el))
+        # 区域识别（v0.9.0 · 按原型 v5「结构分析结果」）：吸顶栏 / 作者与发布时间 单独成区域
+        if tag in ("div", "section"):
+            if _is_fixed_bar(el):
+                flush_text(); flush_imgs()
+                add_main("nav", "吸顶标题栏", [el], summary="吸顶 / 固定栏（重复标题与关注等，默认排除）",
+                         count=1, chars=_nonws(_txt(el)), images=len(el.xpath(".//img")),
+                         default_keep=False, reason="吸顶 / 固定辅助栏，不计入正文（默认排除）")
+                return
+            if _is_byline(el):
+                flush_text(); flush_imgs()
+                add_main("text", "作者与发布时间", [el], summary=_clip(_txt(el), 60),
+                         count=1, chars=_nonws(_txt(el)), images=len(el.xpath(".//img")),
+                         reason="作者、发布时间与来源信息（默认采用）")
+                return
+        noise = _NOISE_LINK_RE.search(_cls_words(el))
         if noise and el.xpath(".//a[@href]"):
             flush_text(); flush_imgs()
             links = len(el.xpath(".//a[@href]"))
-            add_main("nav", "链接 / 推荐区", [el], summary=f"{links} 个链接（默认排除）",
+            _w = _cls_words(el)
+            if re.search(r"other[\s_]?content|related", _w):
+                _rt = "相关推荐区"
+            elif re.search(r"tags?\b|tag[\s_]?list", _w):
+                _rt = "标签 / 分享区"
+            elif re.search(r"recommend", _w):
+                _rt = "推荐区"
+            else:
+                _rt = "推荐 / 链接区"
+            add_main("nav", _rt, [el], summary=f"{links} 个链接（默认排除）",
                      count=links, chars=_nonws(_txt(el)), default_keep=False,
-                     reason="分享 / 推荐 / 标签等链接区（默认排除）")
+                     reason="分享 / 推荐 / 相关推荐等链接区（默认排除）")
             return
         cards = _cards_kids(el, excluded_roots)
         if cards:
@@ -881,7 +1005,7 @@ def collect(html, final_url):
 
     # ---- 互动区（评论）----
     if comment_els:
-        add("extra", "comments", "评论 / 互动区", comment_els,
+        add("extra", "comments", "底部互动回复区", comment_els,
             summary=f"约 {sum(_nonws(_txt(c)) for c in comment_els)} 字 · 链接 {sum(len(c.xpath('.//a[@href]')) for c in comment_els)} 个（默认排除）",
             count=len(comment_els), chars=sum(_nonws(_txt(c)) for c in comment_els),
             default_keep=False, reason="评论 / 互动回复（默认排除）")
@@ -889,7 +1013,7 @@ def collect(html, final_url):
     # ---- 侧栏 ----
     for a in aside_els[:3]:
         links = len(a.xpath(".//a[@href]"))
-        add("aside", "aside", "侧栏", [a],
+        add("aside", "aside", "侧栏推荐", [a],
             summary=f"链接 {links} 个 · 图片 {len(a.xpath('.//img'))} 张 · 约 {_nonws(_txt(a))} 字（默认排除）",
             count=max(1, links), chars=_nonws(_txt(a)), images=len(a.xpath(".//img")),
             default_keep=False, reason="侧栏（默认排除）")
@@ -897,7 +1021,7 @@ def collect(html, final_url):
     # ---- 页脚 ----
     if footer_el is not None:
         links = len(footer_el.xpath(".//a[@href]"))
-        add("footer", "footer", "页脚", [footer_el],
+        add("footer", "footer", "页脚版权区", [footer_el],
             summary=f"链接 {links} 个 · 约 {_nonws(_txt(footer_el))} 字（默认排除）",
             count=max(1, links), chars=_nonws(_txt(footer_el)), images=len(footer_el.xpath(".//img")),
             default_keep=False, reason="页脚 / 版权（默认排除）")
@@ -1069,7 +1193,7 @@ def _blocks_md(container, base, depth):
 
 
 def _block_md(el, base, depth=0):
-    if depth > 14:
+    if depth > 24:
         return _inline_md(el, base)
     tag = _tag(el)
     if tag in _SKIP_TAGS:
