@@ -30,7 +30,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from xml.sax.saxutils import escape as _xml_escape
 
 from config import APP_VERSION
-from core import ApiError, now_iso
+from core import ApiError, now_iso, write_json_atomic
 from services import page_modules
 from services import sniff_rules
 from services import web_capture as wc
@@ -1405,13 +1405,8 @@ def _sniff_root(core):
 
 
 def _write_json(path, data):
-    d = os.path.dirname(path)
-    os.makedirs(d, exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-    os.replace(tmp, path)
+    """原子写（唯一临时名 + fsync + 失败清理临时文件）；与 core.write_json_atomic 同一实现。"""
+    write_json_atomic(path, data)
 
 
 def sniff_url(core, cfg, url, library_id=None):
@@ -1540,7 +1535,7 @@ def _apply_rule(core, mod_pub, norm_url="", final_url=""):
     try:
         rules = sniff_rules.load_rules(core).get("rules") or []
         info["rules_count"] = len(rules)
-        rule = sniff_rules.find_rule(core, site, sk)
+        rule = sniff_rules.find_rule(core, site, sk, rules=rules)
     except Exception:
         rule = None
     if not rule:

@@ -220,7 +220,8 @@ def _check_version(vdir, require_ok=False):
     ctext = ""
     if os.path.isfile(cpath):
         try:
-            ctext = open(cpath, encoding="utf-8").read()
+            with open(cpath, encoding="utf-8") as _f:
+                ctext = _f.read()
         except OSError:
             ctext = ""
     cmap = _parse_checksums(ctext) if ctext else None

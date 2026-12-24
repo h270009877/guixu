@@ -831,7 +831,6 @@ def collect(html, final_url):
                          [el], summary=f"{att['name']} · {att['url']}", count=1, chars=0,
                          default_keep=True, attachment=att, reason="嵌入文档（默认采用）")
                 return
-            host = _host(_abs(base, src)) if src else ""
             is_video = bool(src) and (any(h in src.lower() for h in _VIDEO_HOSTS) or "video" in src.lower())
             add_main("video" if is_video else "embed", "视频本体与播放器" if is_video else "嵌入内容", [el],
                      summary=(_clip(src, 56) or "嵌入内容"), count=1, chars=0,
@@ -906,7 +905,6 @@ def collect(html, final_url):
             if att:
                 flush_text(); flush_imgs()
                 kind = "pdf" if att["ext"] == "pdf" else ("md" if att["ext"] in ("md", "markdown") else "file")
-                title = _clip(att["name"], 30) + ("" if att["label"] in att["name"] else f"（{att['label']}）")
                 add_main(kind, f"{att['label']} 附件", [el],
                          summary=f"{att['name']} · {_clip(att['url'], 60)}", count=1, chars=0,
                          attachment=att, reason="文档附件（默认采用）")

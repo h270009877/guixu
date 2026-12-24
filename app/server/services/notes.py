@@ -346,7 +346,9 @@ def export_note(core, item_id, fmt="html"):
     if os.path.isfile(sm_path):
         try:
             from services import presentation as pres
-            sfm, sm_body = pres._parse_summary_md(open(sm_path, encoding="utf-8").read())
+            with open(sm_path, encoding="utf-8") as _f:
+                sm_text = _f.read()
+            sfm, sm_body = pres._parse_summary_md(sm_text)
             st, _cit = pres._parse_summary_body(sm_body)
             st_one = st.get("one_liner") or ""
             if st.get("one_liner") or st.get("viewpoints"):

@@ -43,7 +43,7 @@
 │  │                       notes（文本入库/图文笔记）· backup（备份中心）· kbpack（知识包）
 │  ├─ web/                 前端（index.html + app.css + app.js + logo.png，原生 JS 无构建；界面 v5 对齐）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
-│  └─ tests/               10 套自动化测试（共 874 项断言）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               11 套自动化测试（共 914 项断言）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -93,9 +93,10 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_sniffer.py        # 112 项：v0.8 结构嗅探 / 预览 SVG / 复用接口 / 异常与出站策略
 ./.venv/Scripts/python.exe tests/test_page_modules.py   # 50 项：M6.6 模块清单（含内嵌 PDF·Markdown 默认采用）/ 按勾选抓取 / 站点规则库 / v5 结构分析卡片
 ./.venv/Scripts/python.exe tests/test_plugin.py         # 140 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2
+./.venv/Scripts/python.exe tests/test_audit_fixes.py    # 29 项：2026-12-25 审计回归（确认令牌并发只放行一次 / 规则库损坏容错 / 原子写与临时文件清理 / 句柄关闭 / 规则单次读盘）
 ```
 
-共 10 套 874 项断言（`smoke_test.py` 76 + 上述 9 套），全部使用临时数据目录、默认不联网。
+共 11 套 914 项断言（`smoke_test.py` 76 + 上述 10 套），全部使用临时数据目录、默认不联网。
 
 ## 页面结构嗅探器（v0.8.0，采集前置）
 

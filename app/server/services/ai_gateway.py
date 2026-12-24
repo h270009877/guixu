@@ -15,6 +15,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
@@ -41,6 +42,10 @@ MAX_DIRECTION_CHARS = 300
 CONFIRM_TTL_S = 600
 AI_TIMEOUT = httpx.Timeout(45.0, connect=8.0)
 DEFAULT_DIRECTION = "综合判断：基于所选资料提炼核心要点、分歧与建议，并标注引用来源"
+
+# 确认令牌一次性核销：同一令牌的并发发送只放行一个（失败后允许重试，串行重发仍按 confirm_not_found 处理）
+_inflight_lock = threading.Lock()
+_inflight = set()
 
 SECURITY_NOTICE = {
     "public": "",
@@ -404,12 +409,25 @@ def _finish_error(core, rec, ctx, provider, model, base, token, code, message, h
 
 
 def send(core, cfg_runtime, confirm_token, confirm=False):
-    """唯一出站口：校验确认令牌 + 发送前再次核验五道闸门 → （仅此处）联网调用模型 → 解析 → 台账/记录/日志。"""
+    """唯一出站口：校验确认令牌（一次性核销）+ 发送前再次核验五道闸门 → （仅此处）联网调用模型 → 解析 → 台账/记录/日志。"""
     if not confirm:
         raise ApiError("confirm_required", "发送前必须确认（confirm=true）", 409)
     token = str(confirm_token or "").strip()
     if not token or not re.fullmatch(r"cf_[0-9a-f]{16}", token):
         raise ApiError("bad_confirm_token", "确认令牌格式不正确", 400)
+    with _inflight_lock:
+        if token in _inflight:
+            raise ApiError("confirm_in_use", "该确认令牌正在发送中（一次性有效），请勿重复提交", 409)
+        _inflight.add(token)
+    try:
+        return _send_once(core, cfg_runtime, token)
+    finally:
+        with _inflight_lock:
+            _inflight.discard(token)
+
+
+def _send_once(core, cfg_runtime, token):
+    """已占用确认令牌后的实际发送流程（由 send 调用；结束即释放占用）。"""
     rec = read_json(_confirm_path(core, token), None)
     if not isinstance(rec, dict):
         raise ApiError("confirm_not_found", "确认已失效或不存在，请重新生成确认卡", 404)

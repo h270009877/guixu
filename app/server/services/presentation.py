@@ -14,7 +14,7 @@ import shutil
 from collections import Counter, defaultdict
 from datetime import datetime
 
-from core import (ApiError, clean_title, content_hash, now_iso, read_json,
+from core import (ApiError, content_hash, now_iso, read_json,
                   write_json_atomic, write_text_atomic, sha256_hex)
 
 SUMMARY_SCHEMA = "1.0"
@@ -48,6 +48,12 @@ def _fmt_min(iso):
 def _clip(s, n):
     s = (s or "").strip()
     return s if len(s) <= n else s[: max(1, n - 1)].rstrip() + "…"
+
+
+def _read_text(path):
+    """读取 UTF-8 文本并确保句柄关闭。"""
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
 
 
 # ---------------- 总结页：E0 规则抽取 ----------------
@@ -169,7 +175,6 @@ def _extract_e0(item, body):
 
     # 重要结论
     conclusions = _pick(_CONC_RE, 4)
-    vp_texts = {x["text"] for x in viewpoints}
     if not conclusions and viewpoints:
         conclusions = [dict(viewpoints[0])]
 
@@ -477,10 +482,9 @@ def _summary_payload(core, item_id, extra=None):
         if extra:
             out.update(extra)
         return out
-    text = open(mdp, "r", encoding="utf-8").read()
+    text = _read_text(mdp)
     try:
         sfm, md_body = _parse_summary_md(text)
-        parse_ok = True
     except ValueError as e:
         out.update({"present": True, "status": "failed", "status_label": "格式无法解析", "parse_ok": False,
                     "parse_error": str(e), "md_text": text, "can_generate": True})
@@ -505,7 +509,7 @@ def _summary_payload(core, item_id, extra=None):
             core.log("summary_stale", f"总结页已过期：「{fm_item.get('title')}」正文在生成后被修改", {"item_id": item_id, "from": prev})
         except Exception:
             pass
-        text = open(mdp, "r", encoding="utf-8").read()
+        text = _read_text(mdp)
         try:
             sfm, md_body = _parse_summary_md(text)
         except ValueError:
@@ -545,12 +549,11 @@ def summary_action(core, item_id, action="generate", payload=None):
     fm_item, body, manifest = core._read_item(folder)
     title = fm_item.get("title") or item_id
     exists = os.path.isfile(mdp)
-    cur_sfm, cur_body, cur_rec = None, None, None
+    cur_sfm, cur_body = None, None
     if exists:
-        text_old = open(mdp, "r", encoding="utf-8").read()
+        text_old = _read_text(mdp)
         try:
             cur_sfm, cur_body = _parse_summary_md(text_old)
-            cur_rec = read_json(recp, {}) or {}
         except ValueError as e:
             if action not in ("generate", "remove"):
                 raise ApiError("summary_unparseable", f"总结页格式无法解析：{e}；请重新生成", 409)
@@ -583,7 +586,7 @@ def summary_action(core, item_id, action="generate", payload=None):
         old_ver = int(cur_sfm.get("summary_version") or 0) if cur_sfm else 0
         old_rev = int(cur_sfm.get("revision") or 0) if cur_sfm else 0
         if exists and cur_sfm and cur_body is not None:
-            _archive_history(folder, open(mdp, "r", encoding="utf-8").read(), cur_sfm)
+            _archive_history(folder, text_old, cur_sfm)
         item_ctx = {"id": fm_item["id"], "title": title, "category": fm_item.get("category", ""), "topic": fm_item.get("topic", "")}
         st, citations, coverage = _extract_e0(item_ctx, body)
         # 关联提示：同库相似条目 Top 3（规则原因，不调用模型）
@@ -614,7 +617,7 @@ def summary_action(core, item_id, action="generate", payload=None):
     if not exists:
         raise ApiError("summary_not_found", "该条目尚未生成总结页，请先生成", 404)
 
-    text_old = open(mdp, "r", encoding="utf-8").read()
+    text_old = _read_text(mdp)
     sfm, md_body = _parse_summary_md(text_old)
     rec = read_json(recp, {}) or {}
     digest_now = "sha256:" + sha256_hex(text_old)
@@ -729,7 +732,6 @@ def _tfidf_rank(target, candidates):
 def _rel_reason(target, cand):
     """相似/关联理由（≤30 字）与关系枚举。"""
     t_tags = [str(t).casefold() for t in (target.get("tags") or [])]
-    c_tags = [str(t).casefold() for t in (cand.get("tags") or [])]
     shared = []
     for raw in (cand.get("tags") or []):
         if str(raw).casefold() in t_tags and raw not in shared:

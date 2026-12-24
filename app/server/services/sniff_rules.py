@@ -27,7 +27,7 @@ import os
 import secrets
 import threading
 
-from core import ApiError, now_iso
+from core import ApiError, now_iso, write_json_atomic
 
 RULES_SCHEMA = "guixu.sniff.rules/1.0"
 RULES_FILE_NAME = "嗅探规则库.json"
@@ -69,18 +69,7 @@ def _load_raw(core):
 
 
 def _save(core, data):
-    path = rules_path(core)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-        try:
-            f.flush()
-            os.fsync(f.fileno())
-        except OSError:
-            pass
-    os.replace(tmp, path)
+    write_json_atomic(rules_path(core), data)
 
 
 def _norm_name(name):
@@ -98,16 +87,27 @@ def list_rules(core):
     return d["rules"]
 
 
-def find_rule(core, site, structure_key):
-    """按 (site, structure_key) 精确匹配启用的规则；没有或已停用则返回 None。"""
+def _key_version(r):
+    """规则指纹版本（容错：损坏 / 非数字按旧版 1 处理，不抛出 500）。"""
+    try:
+        return int(r.get("key_version") or 1)
+    except (TypeError, ValueError):
+        return 1
+
+
+def find_rule(core, site, structure_key, rules=None):
+    """按 (site, structure_key) 精确匹配启用的规则；没有或已停用则返回 None。
+    rules 可由调用方传入已读取的规则列表，避免同一次请求重复读盘。"""
     site = str(site or "").strip().lower()
     sk = str(structure_key or "").strip()
     if not site or not sk:
         return None
-    for r in _load_raw(core)["rules"]:
+    if rules is None:
+        rules = _load_raw(core)["rules"]
+    for r in rules:
         if r.get("enabled") is False:
             continue
-        if int(r.get("key_version") or 1) != CURRENT_KEY_VERSION:
+        if _key_version(r) != CURRENT_KEY_VERSION:
             continue
         if str(r.get("site") or "").lower() == site and str(r.get("structure_key") or "") == sk:
             return r
@@ -128,7 +128,7 @@ def get_rule(core, rule_id):
 def _public_rule(r):
     out = dict(r)
     out["enabled"] = r.get("enabled") is not False
-    out["key_version"] = int(r.get("key_version") or 1)
+    out["key_version"] = _key_version(r)
     out["adopted_count"] = len(r.get("adopted") or [])
     out["excluded_count"] = len(r.get("excluded") or [])
     out["used_count"] = int(r.get("used_count") or 0)
