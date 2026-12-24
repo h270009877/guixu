@@ -24,7 +24,7 @@
 ```
 归墟/
 ├─ 00_策划与规范/          策划阶段全部方案/规范 + 决策记录 v1.0 + 开发计划与迭代清单
-├─ 01_原型/                界面原型 v1.0–v5.0（v5.0 为设计基线）
+├─ 01_原型/                界面原型 v1.0–v5.0（v5.0 为设计基线；v0.9.0 主界面已对齐 v5 外观）
 ├─ 02_样例/ 02_设计稿/     开发对照样例与设计稿
 ├─ app/
 │  ├─ requirements.txt     后端依赖（fastapi / uvicorn / httpx / trafilatura / pypdf / lxml）
@@ -39,9 +39,9 @@
 │  │                       plugin_capture（插件预检/渲染后 HTML 采集）· compliance（合规）·
 │  │                       ai_gateway（AI 网关）· presentation（总结/标签/关系谱/相似/工作台）·
 │  │                       notes（文本入库/图文笔记）· backup（备份中心）· kbpack（知识包）
-│  ├─ web/                 前端（index.html + app.css + app.js，原生 JS 无构建）
+│  ├─ web/                 前端（index.html + app.css + app.js + logo.png，原生 JS 无构建；界面 v5 对齐）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
-│  └─ tests/               10 套自动化测试（共 871 项断言）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               10 套自动化测试（共 874 项断言）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -64,12 +64,13 @@ python 归墟/app/server/main.py
 python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ```
 
-浏览器打开 http://127.0.0.1:8765/ 。首次启动会建两个示例库：`电商视觉知识库`（通用，3 条）与 `客户合同库`（敏感，1 条）。默认进入工作台；顶栏可切换「文本入库 / 智能分析 / 日志 / 设置」。
+浏览器打开 http://127.0.0.1:8765/ 。首次启动会建两个示例库：`电商视觉知识库`（通用，3 条）与 `客户合同库`（敏感，1 条）。默认进入工作台；左侧栏可切换「工作台 / 全部知识 / 关键词图谱 / 智能分析 / 文本入库 / 操作日志 / 设置」，顶栏为页面标题、搜索框（Ctrl+K 聚焦）、库切换与本地模式标识。
 
 **常用入口**
-- **文本入库**（顶栏）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
+- **界面外壳（v0.9.0 对齐原型 v5）**：淡灰蓝底 + 圆角窗口 + 左侧栏（Logo、导入网页、图标文字导航、底部当前库存储卡与本地模式）+ 顶栏大标题、胶囊搜索、库切换与「本地模式 · 无云端」；配色走白色高级风（黑灰主色 + 金棕渐变点缀），功能入口与原有元素 ID 全部保留。
+- **文本入库**（左侧栏）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
 - **导入网页**（列表顶部）：链接 →（可选）**先「嗅探页面结构」→ 弹出「检测到新页面结构」模块清单**，按「页头 / 资料主体 / 互动与推荐 / 侧栏 / 页脚」逐项勾选（每个模块可单独勾；内嵌 PDF / Markdown 内容块默认勾上；结构预览图与区块明细收在「技术详情」折叠里）→ 按勾选抓取（`module_ids`，只入库勾中的模块）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。嗅探后可改规则名并选择：**取消**（不抓取）、**仅本次跳过**（按当前勾选抓取、不存规则）、**✓ 录入规则库并抓取**（先存/更新站点规则再抓取；同结构页面下次嗅探自动套用）。
-- **智能分析**（顶栏）：从当前库选候选（排除受保护/敏感）→ 上下文包 → 确认卡 → 确认发送 → 台账。
+- **智能分析**（左侧栏）：从当前库选候选（排除受保护/敏感）→ 上下文包 → 确认卡 → 确认发送 → 台账。
 - **导出图文笔记**（条目详情）：自包含单文件 HTML（图片本地化内嵌 data URI、无脚本）；受保护/敏感库条目禁用。
 - **设置 → 备份中心 / 知识包**：运行备份、校验备份版本、列出历史；导出 `.kbpack`、选择文件导入（skip / rename / overwrite，可仅预览）。
 - **设置 → 浏览器插件**：生成 6 位数字配对码（5 分钟有效、一次有效）给浏览器插件配对；查看已配对设备并撤销；下方「站点规则库」可改名 / 停用启用 / 删除规则（旧版指纹有标记）。
@@ -86,13 +87,13 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_capture_ext.py    # 67 项：M3 多类型采集 / 图片本地化 / 批量 / 元素
 ./.venv/Scripts/python.exe tests/test_ai.py             # 60 项：M4 AI 网关 / 确认卡 / 台账 / mock
 ./.venv/Scripts/python.exe tests/test_presentation.py   # 78 项：M5 总结页 / 标签 / 关系谱 / 相似 / 工作台
-./.venv/Scripts/python.exe tests/test_m6.py             # 130 项：M6 文本入库 / 图文笔记 / 备份 / kbpack / 脚本
+./.venv/Scripts/python.exe tests/test_m6.py             # 133 项：M6 文本入库 / 图文笔记 / 备份 / kbpack / 脚本 / 界面 v5 对齐
 ./.venv/Scripts/python.exe tests/test_sniffer.py        # 112 项：v0.8 结构嗅探 / 预览 SVG / 复用接口 / 异常与出站策略
 ./.venv/Scripts/python.exe tests/test_page_modules.py   # 49 项：M6.6 模块清单（含内嵌 PDF·Markdown 默认采用）/ 按勾选抓取 / 站点规则库
 ./.venv/Scripts/python.exe tests/test_plugin.py         # 140 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2
 ```
 
-共 10 套 871 项断言（`smoke_test.py` 76 + 上述 9 套），全部使用临时数据目录、默认不联网。
+共 10 套 874 项断言（`smoke_test.py` 76 + 上述 9 套），全部使用临时数据目录、默认不联网。
 
 ## 页面结构嗅探器（v0.8.0，采集前置）
 

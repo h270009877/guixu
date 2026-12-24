@@ -70,6 +70,15 @@ def main():
               ("openNoteModal", "exportNoteHtml", "loadBackupList", "exportKbpack", "importKbpack", "note_capture_start")), "")
         check("app.css 含 v0.7 样式", ".bk-row" in css_txt and ".bk-out" in css_txt, "")
         check("index.html 注释/资源版本一致", "0.6.0" not in idx_html and "0.6.0" not in js_txt.split("\n")[0], js_txt.split("\n")[0])
+        check("界面 v5 对齐：圆角窗口 + 侧栏导航 + 胶囊搜索 + Logo",
+              all(k in idx_html for k in ('class="app" id="appWin"', 'class="sidebar"', 'id="sideNav"', 'class="titlebar"',
+                                          'id="v5Title"', 'id="btnAll"', 'id="btnGraph"', 'src="/logo.png"',
+                                          'class="v5n-import"', 'id="sideLibName"', 'id="sideLibKind"')), "")
+        check("界面 v5 对齐：app.css / app.js 含 v5 外壳与标题联动",
+              all(k in css_txt for k in (".app {", ".v5n-item.on", ".v5n-store", ".titlebar .search", "#v5Title"))
+              and all(k in js_txt for k in ("function updateShell", "function renderSideStore", "btnAll", "btnGraph")), "")
+        r_logo = c.get("/logo.png")
+        check("界面 v5 对齐：Logo 可访问且为 PNG", r_logo.status_code == 200 and r_logo.content[:8] == b"\x89PNG\r\n\x1a\n", r_logo.status_code)
 
         # ================= 启动脚本 =================
         bat_p = os.path.join(REPO, "run.bat")

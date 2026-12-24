@@ -3,53 +3,101 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
 <title>归墟 · 本地知识库</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true">归</span>
-    <span class="brand-name">归墟</span>
-    <span class="brand-ver">v0.9.0</span>
-  </div>
-  <div class="lib-switch">
-    <label class="sr-only" for="libSelect">当前知识库</label>
-    <select id="libSelect" title="切换知识库"></select>
-    <span id="libBadge" class="badge"></span>
-  </div>
-  <form class="search" id="searchForm" autocomplete="off">
-    <label class="sr-only" for="qInput">搜索</label>
-    <input id="qInput" type="search" placeholder="搜索标题、正文、标签…">
-    <button class="btn primary" type="submit">搜索</button>
-  </form>
-  <div class="top-actions">
-    <button class="btn ghost" id="btnHome" type="button" title="工作台：问候、统计、最近条目、标签与关系谱">工作台</button>
-    <button class="btn ghost" id="btnAi" type="button" title="AI 智能分析：候选筛选 → 确认卡 → 确认发送">智能分析</button>
-    <button class="btn ghost" id="btnNote" type="button" title="剪贴板摘录 / AI 问答结果文本入库">文本入库</button>
-    <button class="btn ghost" id="btnLogs" type="button">日志</button>
-    <button class="btn ghost" id="btnSettings" type="button">设置</button>
-  </div>
-</header>
+<!-- 图标（SVG sprite，取自界面原型 v5.0） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.4 16.4L21 21"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.6" y="3.6" width="7" height="7" rx="1.8"/><rect x="13.4" y="3.6" width="7" height="7" rx="1.8"/><rect x="3.6" y="13.4" width="7" height="7" rx="1.8"/><rect x="13.4" y="13.4" width="7" height="7" rx="1.8"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 5.6A2.1 2.1 0 0 1 6.6 3.5H19v15H6.6a2.1 2.1 0 0 0-2.1 2.1V5.6z"/><path d="M19 18.5v2H6.6"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18.2" r="2.2"/><circle cx="19" cy="18.2" r="2.2"/><path d="M12 7.3l-5 8.8M12 7.3l5 8.8M7.2 18.2h9.6"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M11 3.6l1.7 4.9 4.9 1.7-4.9 1.7L11 16.8l-1.7-4.9-4.9-1.7 4.9-1.7L11 3.6z"/><path fill="currentColor" stroke="none" d="M18.4 14.6l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="3.2"/><path d="M8.6 9.4h6.8M8.6 12.6h6.8M8.6 15.8h4"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M6.2 3.8h11.6a1 1 0 0 1 1 1v14.4a1 1 0 0 1-1 1H6.2a1 1 0 0 1-1-1V4.8a1 1 0 0 1 1-1z"/><path d="M8.6 8.2h6.8M8.6 12h6.8M8.6 15.8h4.2"/><circle cx="15.9" cy="15.8" r="1.1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.2l1.1 2.2 2.4-.5 1.2 2.1-1.7 1.8 1.7 1.8-1.2 2.1-2.4-.5L12 20.8l-1.1-2.2-2.4.5-1.2-2.1 1.7-1.8-1.7-1.8 1.2-2.1 2.4.5L12 3.2z"/></symbol>
+</svg>
 
-<main class="workbench" id="workbenchView" hidden></main>
-
-<main class="layout" id="libraryLayout">
-  <aside class="list-pane">
-    <div class="list-head">
-      <div><span id="listTitle">全部条目</span><span id="listCount" class="muted"></span></div>
-      <div class="head-acts">
-        <button class="btn small" id="btnImport" type="button" title="导入网页：可先嗅探页面结构、确认采集范围，再抓取入库">导入网页</button>
-        <button class="btn primary small" id="btnNew" type="button">＋ 新建</button>
+<div class="app" id="appWin">
+  <!-- 左侧栏：品牌 + 导入 + 图标文字导航 + 底部存储卡 -->
+  <aside class="sidebar" aria-label="侧栏">
+    <div class="v5-nhead">
+      <span class="v5-logo"><img src="/logo.png" alt="归墟 Logo" draggable="false"></span>
+      <span class="v5-ntext"><b>归墟</b><small>本地知识库 · v0.9.0</small></span>
+    </div>
+    <nav class="v5-nav" id="sideNav" aria-label="主导航">
+      <button class="v5n-import" id="btnImport" type="button" title="导入网页：可先嗅探页面结构、确认采集范围，再抓取入库"><svg class="ic"><use href="#i-plus"/></svg><span>导入网页</span></button>
+      <button class="v5n-item" id="btnHome" type="button" title="工作台：问候、统计、最近条目、标签与关系谱"><svg class="ic"><use href="#i-grid"/></svg><span class="v5n-tx">工作台</span></button>
+      <button class="v5n-item" id="btnAll" type="button" title="全部知识：浏览当前库条目"><svg class="ic"><use href="#i-book"/></svg><span class="v5n-tx">全部知识</span><span class="v5n-count" id="navCount">0</span></button>
+      <button class="v5n-item" id="btnGraph" type="button" title="关键词图谱：标签与标题关键词关系谱"><svg class="ic"><use href="#i-graph"/></svg><span class="v5n-tx">关键词图谱</span></button>
+      <button class="v5n-item" id="btnAi" type="button" title="AI 智能分析：候选筛选 → 确认卡 → 确认发送"><svg class="ic"><use href="#i-sparkle"/></svg><span class="v5n-tx">智能分析</span></button>
+      <button class="v5n-item" id="btnNote" type="button" title="剪贴板摘录 / AI 问答结果文本入库"><svg class="ic"><use href="#i-note"/></svg><span class="v5n-tx">文本入库</span></button>
+      <div class="v5n-sep" aria-hidden="true"></div>
+      <button class="v5n-item" id="btnLogs" type="button" title="操作日志：软件日志与哈希链"><svg class="ic"><use href="#i-log"/></svg><span class="v5n-tx">操作日志</span></button>
+      <button class="v5n-item" id="btnSettings" type="button" title="设置：出站总开关 / AI 服务 / 浏览器插件 / 规则库 / 备份"><svg class="ic"><use href="#i-settings"/></svg><span class="v5n-tx">设置</span></button>
+    </nav>
+    <div class="v5-nfoot">
+      <div class="v5n-store" id="sideStore" title="当前知识库与本地存储">
+        <div class="v5n-store-top"><span>当前知识库</span><span class="v5n-store-kind" id="sideLibKind">通用库</span></div>
+        <b class="v5n-store-name" id="sideLibName">—</b>
+        <div class="v5n-store-bar" aria-hidden="true"><i></i></div>
+        <small id="sideLibMeta">本地存储 · 数据仅在本机</small>
+      </div>
+      <div class="v5n-account">
+        <span class="v5-avatar" aria-hidden="true">归</span>
+        <span class="v5n-acc-tx"><b>本地模式</b><small>无云端 · 数据仅在本机</small></span>
       </div>
     </div>
-    <div id="tagBar" class="tag-bar"></div>
-    <div id="list" class="list" role="list"></div>
   </aside>
-  <section class="detail-pane" id="detail">
-    <div class="empty">从左侧选择一条知识，或用顶栏搜索</div>
-  </section>
-</main>
+
+  <!-- 顶栏：页面大标题 + 胶囊搜索 + 库切换 / 本地模式 -->
+  <header class="titlebar">
+    <div class="v5-head">
+      <h1 id="v5Title">工作台</h1>
+      <div id="v5Sub">本地知识库 · 全部在你这台电脑上</div>
+    </div>
+    <div class="tb-center">
+      <form class="search" id="searchForm" autocomplete="off" role="search">
+        <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+        <label class="sr-only" for="qInput">搜索</label>
+        <input id="qInput" type="search" placeholder="搜索标题、正文或标签…">
+        <button class="gsearch-go" type="submit">搜索</button>
+      </form>
+    </div>
+    <div class="tb-right">
+      <div class="lib-switch">
+        <label class="sr-only" for="libSelect">当前知识库</label>
+        <select id="libSelect" title="切换知识库"></select>
+        <span id="libBadge" class="badge"></span>
+      </div>
+      <span class="local-chip" title="所有数据保存在本机，不联网、不上传"><i class="dot-ok"></i><span>本地模式 · 无云端</span></span>
+    </div>
+  </header>
+
+  <!-- 工作区：工作台 / 全部知识（列表 + 详情） -->
+  <div class="workspace">
+    <main class="workbench" id="workbenchView" hidden></main>
+
+    <main class="layout" id="libraryLayout">
+      <aside class="list-pane">
+        <div class="list-head">
+          <div class="list-title-row"><span id="listTitle">全部知识</span><span id="listCount" class="muted"></span></div>
+          <div class="head-acts">
+            <button class="btn primary small" id="btnNew" type="button">＋ 新建</button>
+          </div>
+        </div>
+        <div id="tagBar" class="tag-bar"></div>
+        <div id="list" class="list" role="list"></div>
+      </aside>
+      <section class="detail-pane" id="detail">
+        <div class="empty">从左侧选择一条知识，或用上方搜索</div>
+      </section>
+    </main>
+  </div>
+</div>
 
 <div id="modalRoot"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

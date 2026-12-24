@@ -1,4 +1,4 @@
-/* 归墟 v0.9.0 前端（原生 JS，无构建）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
+/* 归墟 v0.9.0 前端（原生 JS，无构建；界面 v5 对齐：左侧栏 + 圆角窗口 + 胶囊搜索）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
 'use strict';
 
 const state = { libs: [], curLib: null, items: [], q: '', tag: '', tags: [], selected: null, item: null, logs: [], settings: { outbound_enabled: false }, view: 'workbench', wb: null, graph: null, summary: null, similar: null };
@@ -95,6 +95,7 @@ async function loadLibs() {
     badge.className = 'badge neutral'; badge.textContent = '通用库';
   }
   badge.title = `出站策略代次 ${cur.generation}，校验${cur.verified ? '通过' : '未通过：' + cur.reason}`;
+  renderSideStore();
 }
 
 async function loadSettings() {
@@ -113,10 +114,11 @@ async function loadItems() {
   ]);
   state.items = d.items;
   state.tags = tg.tags || [];
-  $('#listTitle').textContent = '全部条目';
+  $('#listTitle').textContent = '全部知识';
   $('#listCount').textContent = ` ${state.items.length} 条`;
   renderTagBar();
   renderList();
+  updateShell();
 }
 function renderTagBar() {
   const bar = $('#tagBar');
@@ -135,6 +137,7 @@ async function filterByTag(tag) {
   $('#listCount').textContent = ` ${state.items.length} 条`;
   renderTagBar();
   renderList();
+  updateShell();
 }
 async function doSearch(q) {
   ensureLibraryView();
@@ -144,6 +147,7 @@ async function doSearch(q) {
   $('#listTitle').textContent = `搜索「${q}」`;
   $('#listCount').textContent = ` ${d.hits} 条命中`;
   renderList();
+  updateShell();
 }
 function renderList() {
   const box = $('#list');
@@ -1577,19 +1581,41 @@ function applyZoom() {
 }
 
 /* ---------- 工作台（M5：问候 / 统计 / 最近条目 / 热门标签 / 关键词关系谱） ---------- */
+function renderSideStore() {
+  const cur = (state.libs || []).find(l => l.library_id === state.curLib) || {};
+  const nameEl = $('#sideLibName'), metaEl = $('#sideLibMeta'), kindEl = $('#sideLibKind'), nc = $('#navCount');
+  if (nameEl) { nameEl.textContent = cur.name || '—'; nameEl.title = cur.name || ''; }
+  const sens = cur.mode === 'sensitive';
+  const n = (state.items || []).length;
+  if (kindEl) { kindEl.textContent = sens ? '敏感库' : '通用库'; kindEl.className = 'v5n-store-kind' + (sens ? ' sens' : ''); }
+  if (metaEl) metaEl.textContent = `${n} 条条目 · 数据仅在本机`;
+  if (nc) nc.textContent = String(n);
+}
+function updateShell() {
+  const wb = state.view === 'workbench';
+  const cur = (state.libs || []).find(l => l.library_id === state.curLib) || {};
+  const t = $('#v5Title'), sub = $('#v5Sub');
+  if (t) t.textContent = wb ? '工作台' : (state.q ? '搜索结果' : (state.tag ? '标签筛选' : '全部知识'));
+  if (sub) sub.textContent = wb ? '本地知识库 · 全部在你这台电脑上'
+    : `${cur.name || '知识库'} · ${(state.items || []).length} 条 · ${state.q ? '搜索「' + state.q + '」' : state.tag ? '标签「' + state.tag + '」' : '本地存储'}`;
+  const bh = $('#btnHome'), ba = $('#btnAll');
+  if (bh) bh.classList.toggle('on', wb);
+  if (ba) ba.classList.toggle('on', !wb);
+  renderSideStore();
+}
 function ensureLibraryView() {
   if (state.view === 'library') return;
   state.view = 'library';
   const wb = $('#workbenchView'), lib = $('#libraryLayout');
   if (wb) wb.hidden = true; if (lib) lib.hidden = false;
-  const bh = $('#btnHome'); if (bh) bh.classList.remove('on');
+  updateShell();
 }
 function switchView(v) {
   state.view = v;
   const wb = $('#workbenchView'), lib = $('#libraryLayout');
   if (wb) wb.hidden = v !== 'workbench';
   if (lib) lib.hidden = v === 'workbench';
-  const bh = $('#btnHome'); if (bh) bh.classList.toggle('on', v === 'workbench');
+  updateShell();
   if (v === 'workbench') loadWorkbench();
 }
 async function loadWorkbench(silent) {
@@ -1648,6 +1674,7 @@ function renderWorkbench(wb, gp) {
   box.querySelectorAll('[data-wb-item]').forEach(b => b.onclick = async () => { switchView('library'); await openItem(b.dataset.wbItem); });
   box.querySelectorAll('[data-wb-tag]').forEach(b => b.onclick = async () => { switchView('library'); await filterByTag(b.dataset.wbTag); });
   renderGraph(gp);
+  renderSideStore();
 }
 function renderGraph(gp) {
   const wrap = $('#graphWrap'); if (!wrap) return;
@@ -1704,7 +1731,10 @@ function confirmBox(title, text, okText, onOk) {
     <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="cfOk" type="button">${esc(okText || '确认')}</button></div>`);
   $('#cfOk').onclick = () => { const cb = onOk; closeModal(); if (cb) cb(); };
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+  if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); const q = $('#qInput'); if (q) { q.focus(); q.select(); } }
+});
 
 /* ---------- 事件绑定与启动 ---------- */
 function bind() {
@@ -1714,6 +1744,8 @@ function bind() {
   };
   $('#tagBar').onclick = e => { const b = e.target.closest('.tag-chip'); if (b) filterByTag(b.dataset.tag || '').catch(err => toast(err.message)); };
   $('#btnHome').onclick = () => switchView('workbench');
+  $('#btnAll').onclick = async () => { switchView('library'); try { await loadItems(); } catch (err) { toast(err.message); } };
+  $('#btnGraph').onclick = () => { switchView('workbench'); setTimeout(() => { const g = $('#graphWrap'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 320); };
   $('#searchForm').onsubmit = async e => {
     e.preventDefault();
     const q = $('#qInput').value.trim();

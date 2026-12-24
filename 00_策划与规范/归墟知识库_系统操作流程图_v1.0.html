@@ -82,17 +82,17 @@ code{word-break:break-word}
 
 <div class="wrap">
   <h1>归墟 v0.9.0 · 系统操作流程图、模块职责与风险清单</h1>
-  <div class="lead">基于对全部源码的通读（基线提交 <code>29b6bac</code>）整理：先给出「用户操作 → 系统处理 → 判断分支 → 落盘 / 出站」的主流程图，再给出模块调用关系、模块职责表，以及流程中存在的问题与风险点（16 项，按严重度排序，图中以 R# 标记）。<b>第 6 节</b>为核对 <b>M6.6（<code>9d46703</code>）</b>与 <b>M6.7（<code>v0.9.0</code>）</b>现状增补的「后续里程碑候选与明确不做清单」（含基线差异、代码原文不做项、接口边界、文档标注、8 组 41 项候选、永久非目标、过期标注修正，以及 6.7 浏览器采集插件与规则管理增补）。</div>
+  <div class="lead">基于对全部源码的通读（基线提交 <code>29b6bac</code>）整理：先给出「用户操作 → 系统处理 → 判断分支 → 落盘 / 出站」的主流程图，再给出模块调用关系、模块职责表，以及流程中存在的问题与风险点（16 项，按严重度排序，图中以 R# 标记）。<b>第 6 节</b>为核对 <b>M6.6（<code>9d46703</code>）</b>与 <b>M6.7（<code>v0.9.0</code>）</b>现状增补的「后续里程碑候选与明确不做清单」（含基线差异、代码原文不做项、接口边界、文档标注、8 组 41 项候选、永久非目标、过期标注修正，以及 6.7 浏览器采集插件、规则管理与界面 v5 对齐增补）。</div>
   <div class="meta">
     <span class="pill">版本 <b>v0.9.0</b></span>
     <span class="pill">后端 <b>server 约 10,800 行</b></span>
-    <span class="pill">前端 <b>web 约 2,300 行 · 插件约 1,250 行</b></span>
+    <span class="pill">前端 <b>web 约 2,570 行（app.js 1,780 / app.css 680 / index 106）· 插件约 1,250 行</b></span>
     <span class="pill">路由 <b>15 个 / 62 个端点</b></span>
     <span class="pill">服务模块 <b>12 个 + core</b></span>
-    <span class="pill">测试 <b>10 套 / 871 项</b></span>
+    <span class="pill">测试 <b>10 套 / 874 项</b></span>
     <span class="pill">风险 <b>16 项（高 4 · 中高 3 · 中 5 · 中低 2 · 低中 2）</b></span>
     <span class="pill">M6.6 增补 <b>+2 服务 / +1 测试套</b></span>
-    <span class="pill">M6.7 增补 <b>浏览器插件 / 规则管理 / 令牌配对</b></span>
+    <span class="pill">M6.7 增补 <b>浏览器插件 / 规则管理 / 令牌配对 / 界面 v5</b></span>
     <span class="pill">遗留候选 <b>8 组 / 41 项</b></span>
     <span class="pill">永久非目标 <b>14 条</b></span>
   </div>
@@ -187,7 +187,7 @@ code{word-break:break-word}
   <table><thead><tr><th>位置</th><th>原标注</th><th>修正后 / 现状</th></tr></thead><tbody><tr><td><code>web_capture.py:2</code></td><td><code>归墟 v0.4 · 外部采集（M3…）</code></td><td><code>归墟 v0.8.0 · 外部采集（M3…；M6.6：按嗅探模块勾选抽取 + 文档附件）</code></td></tr><tr><td><code>web_capture.py</code> 文件头流程 +「明确不做」行</td><td>只到第 8 步；「明确不做」把「合规 16 项预览」列为不做</td><td>补第 9 步（按模块勾选抽取 / 空选 400 / 未知编号 409 <code>modules_mismatch</code>）；「不做」改为 JS 动态渲染、OCR、视频 / 音频下载与转写，并注明合规 16 项已于 M2 实现、采集流不强制复核（R4）</td></tr><tr><td><code>web_capture.py:923 / 1018</code>、<code>page_modules.py:2</code>、<code>sniff_rules.py:2</code>、<code>sniffer.py:1231</code>、<code>routers/sniffer.py:18</code></td><td>7 处注释写 <code>v0.9</code>，与 <code>APP_VERSION 0.8.0</code> 不一致</td><td>统一为 <code>v0.8.0（M6.6）</code>；版本号保持 <code>0.8.0</code>（测试 7 处断言 0.8.0）。要升 v0.9.0 须同批改 config / index / app.js / UA / 测试 / README / 本流程图文案</td></tr><tr><td><code>README.md</code> 顶部 / 里程碑表 / 目录树 / 常用入口 / 测试 / 接口 / 备份</td><td>只写到 M6.5；8 套 682 项；无模块清单、规则库、<code>module_ids</code>、<code>/sniff/rules</code>、<code>test_page_modules</code></td><td>补 M6.6 行（<code>9d46703</code>）；9 套 731 项；模块清单 + 三按钮流程；新接口与「页面模块清单与站点规则库」一节；规则库随备份</td></tr><tr><td>原型 v5.0（<b>未改</b>）</td><td>「PDF / Word 解析为演示占位」「AI 分析为演示」</td><td>标注已过期（M3 已真实解析 PDF / Office、M4 已实现 AI 分析）；属设计基线文档，留待下次同步原型时一并改</td></tr></tbody></table>
   <div class="note">M6.6 当时依据 <code>config.py</code> 的 <code>APP_VERSION = "0.8.0"</code> 统一记为 v0.8.0 的功能增量；<b>v0.9.0（M6.7）已正式升版</b>：<code>APP_VERSION = "0.9.0"</code>、<code>SERVER_VERSION = "Guixu/0.9"</code>，同步 <code>web/index.html</code>、<code>app.js</code> 头注、UA、测试断言、README 与本流程图；设计基线文档（原型 v5.0、策划方案头部日期）不随代码改，保留原样。</div>
 
-  <h3>6.7 M6.7（<code>v0.9.0</code>）浏览器采集插件与规则管理增补</h3>
+  <h3>6.7 M6.7（<code>v0.9.0</code>）浏览器采集插件、规则管理与界面 v5 对齐增补</h3>
   <div class="hint">口径：<code>APP_VERSION = "0.9.0"</code>、<code>SERVER_VERSION = "Guixu/0.9"</code>；第 1–5 节主图 / 调用图仍为 <code>29b6bac</code>（M6.5）历史快照，未重画；本节（连同 6.0–6.6 的更新）为 v0.9.0 现状。</div>
   <table><thead><tr><th>项</th><th>v0.9.0（M6.7）内容</th></tr></thead><tbody>
   <tr><td>定位</td><td><b>插件只做入口 + 眼睛</b>：读取当前标签页<b>已渲染</b>的 HTML（<code>chrome.scripting.executeScript</code> 取 <code>document.documentElement.outerHTML</code>）交给本机归墟；<b>不重新访问目标网站</b>（图片本地化 / 内嵌附件下载仍访问目标站，受总开关与敏感库约束）。</td></tr>
@@ -200,7 +200,8 @@ code{word-break:break-word}
   <tr><td>规则库管理</td><td>接口：<code>GET /plugin/rules</code>（<code>site</code> / <code>q</code>）、<code>PATCH /plugin/rules/<built-in function id></code>（<code>name</code> / <code>enabled</code>）、<code>DELETE /plugin/rules/<built-in function id></code>，以及网页端 <code>GET|PATCH|DELETE /sniff/rules…</code>；插件弹窗「站点规则（N 条）· 管理」与网页端设置页「站点规则库」面板（改名、停用启用、二次确认删除；旧版指纹标注）；日志 <code>sniff_rule_update</code> / <code>sniff_rule_delete</code>、<code>plugin_pair_code</code> / <code>plugin_pair</code> / <code>plugin_revoke</code> / <code>plugin_capture</code>。</td></tr>
   <tr><td>结构指纹 v2</td><td><code>page_modules.structure_key</code> 改为只由 <code>group=main</code> 且 <code>default_keep</code> 的模块骨架 <code>group:kind:tag</code> 计算：<code>sha256("v2|" + 骨架)[:16]</code>；页头 / 页脚 / 评论区 / 正文文字变化不影响；<code>STRUCTURE_KEY_VERSION = 2</code>，<code>public()</code> 输出 <code>structure_key_version</code>；旧规则（<code>key_version=1</code>）保留但不参与命中，重新保存即升级。</td></tr>
   <tr><td>R2 修复与深链</td><td>网页端导入弹窗不再隐式开启出站总开关：<code>ensureOutbound</code> 只提示并返回 false，<code>#impGate</code> 内新增「开启出站网络请求」按钮（单独 PATCH 开关，不自动抓取）；插件遇到总开关关闭进入闸门视图，引导去设置页开启（<code>/?settings=1</code>），不自动开启；网页端支持深链 <code>?lib=…&amp;item=…</code>、<code>?settings=1</code>。</td></tr>
-  <tr><td>文件与测试</td><td>新增 <code>app/extension/</code>（manifest / background / popup.html·css·js / icons×4）、<code>services/plugin_auth.py</code>、<code>services/plugin_capture.py</code>、<code>routers/plugin.py</code>、<code>tests/test_plugin.py</code>（140 项）；现共 15 个路由 / 62 个端点、12 个服务模块 + core；测试 <b>10 套 / 871 项</b>（含 smoke_test 76 项）全绿；源码 <code>core.py</code> 的 <code>source</code> 新增可选 <code>via / plugin_device</code>（写入 <code>正文.md</code> frontmatter）。</td></tr>
+  <tr><td>界面 v5 对齐</td><td><b>用户选方案 A（2026-12-25）</b>：主界面外壳对齐《界面原型 v5.0》——淡灰蓝底 <code>#E6E8F3</code> + 圆角窗口（16px）+ 左侧栏（Logo <code>app/web/logo.png</code>、「归墟 / 本地知识库 · v0.9.0」、黑按钮「导入网页」、图标文字导航「工作台 / 全部知识 / 关键词图谱 / 智能分析 / 文本入库 / 操作日志 / 设置」、底部「当前知识库」卡（通用库 / 敏感库、条目数、金棕渐变条）与本地模式账户）+ 顶栏大标题 <code>#v5Title</code> / 副标题 <code>#v5Sub</code>、胶囊搜索（<code>Ctrl/⌘+K</code> 聚焦）、库切换胶囊、<code>本地模式 · 无云端</code>；列表 / 详情 / 工作台 / 弹窗统一 12–16px 圆角与轻投影；配色白色高级风（黑灰 <code>#141518</code> + 赭金 <code>#96702F</code> + 小面积金棕渐变），仍仅浅色、系统字体、四档缩放；全部功能入口与元素 ID 不变，无新增端点；<code>test_m6.py</code> 增 3 项断言（133 项）。</td></tr>
+  <tr><td>文件与测试</td><td>新增 <code>app/extension/</code>（manifest / background / popup.html·css·js / icons×4）、<code>app/web/logo.png</code>、<code>services/plugin_auth.py</code>、<code>services/plugin_capture.py</code>、<code>routers/plugin.py</code>、<code>tests/test_plugin.py</code>（140 项）；现共 15 个路由 / 62 个端点、12 个服务模块 + core；测试 <b>10 套 / 874 项</b>（含 smoke_test 76 项；test_m6 133 项含 3 项界面 v5 断言）全绿；源码 <code>core.py</code> 的 <code>source</code> 新增可选 <code>via / plugin_device</code>（写入 <code>正文.md</code> frontmatter）。</td></tr>
   </tbody></table>
 
   </section>
