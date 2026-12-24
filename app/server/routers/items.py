@@ -8,9 +8,11 @@ router = APIRouter(prefix="/api/v1/items", tags=["items"])
 
 
 @router.get("")
-def list_items(library_id: str | None = Query(default=None), core: Core = Depends(get_core)):
+def list_items(library_id: str | None = Query(default=None), tag: str | None = Query(default=None),
+               security_level: str | None = Query(default=None), core: Core = Depends(get_core)):
     with core.lock:
-        return {"items": core.list_items(library_id), "current_library_id": core.current_library()}
+        return {"items": core.list_items(library_id, tag=tag, security_level=security_level),
+                "current_library_id": core.current_library()}
 
 
 @router.post("", status_code=201)

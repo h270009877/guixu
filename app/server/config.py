@@ -4,8 +4,8 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "归墟"
-APP_VERSION = "0.5.0"
-SERVER_VERSION = "Guixu/0.5"
+APP_VERSION = "0.6.0"
+SERVER_VERSION = "Guixu/0.6"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.normpath(os.path.join(HERE, "..", "web"))

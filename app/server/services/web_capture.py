@@ -48,7 +48,7 @@ except ImportError:
 
 UA_TOKEN = "Guixu"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-      "Chrome/126.0 Safari/537.36 Guixu/0.5")
+      "Chrome/126.0 Safari/537.36 Guixu/0.6")
 ACCEPT = "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.5"
 ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.6"
 HTML_CONTENT_TYPES = ("text/html", "application/xhtml+xml")

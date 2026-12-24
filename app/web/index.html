@@ -11,7 +11,7 @@
   <div class="brand">
     <span class="brand-mark" aria-hidden="true">归</span>
     <span class="brand-name">归墟</span>
-    <span class="brand-ver">v0.5.0</span>
+    <span class="brand-ver">v0.6.0</span>
   </div>
   <div class="lib-switch">
     <label class="sr-only" for="libSelect">当前知识库</label>
@@ -24,13 +24,16 @@
     <button class="btn primary" type="submit">搜索</button>
   </form>
   <div class="top-actions">
+    <button class="btn ghost" id="btnHome" type="button" title="工作台：问候、统计、最近条目、标签与关系谱">工作台</button>
     <button class="btn ghost" id="btnAi" type="button" title="AI 智能分析：候选筛选 → 确认卡 → 确认发送">智能分析</button>
     <button class="btn ghost" id="btnLogs" type="button">日志</button>
     <button class="btn ghost" id="btnSettings" type="button">设置</button>
   </div>
 </header>
 
-<main class="layout">
+<main class="workbench" id="workbenchView" hidden></main>
+
+<main class="layout" id="libraryLayout">
   <aside class="list-pane">
     <div class="list-head">
       <div><span id="listTitle">全部条目</span><span id="listCount" class="muted"></span></div>
@@ -39,6 +42,7 @@
         <button class="btn primary small" id="btnNew" type="button">＋ 新建</button>
       </div>
     </div>
+    <div id="tagBar" class="tag-bar"></div>
     <div id="list" class="list" role="list"></div>
   </aside>
   <section class="detail-pane" id="detail">

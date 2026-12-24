@@ -941,7 +941,7 @@ class Core:
             raise ApiError("bad_security_level", "security_level 只能是 public / internal / private / confidential", 400)
         return level
 
-    def list_items(self, lib_id=None, limit=500):
+    def list_items(self, lib_id=None, limit=500, tag=None, security_level=None):
         reg = self._registry()
         if not lib_id:
             lib_id = reg.get("current_library_id")
@@ -949,16 +949,24 @@ class Core:
             limit = max(1, min(int(limit), 2000))
         except (TypeError, ValueError):
             limit = 500
-        rows = self.db.execute("SELECT id FROM docs WHERE library_id=? ORDER BY updated DESC LIMIT ?", (lib_id or "", limit)).fetchall()
+        q_limit = 2000 if (tag or security_level) else limit
+        rows = self.db.execute("SELECT id FROM docs WHERE library_id=? ORDER BY updated DESC LIMIT ?", (lib_id or "", q_limit)).fetchall()
         ctx = {"reg": reg}   # 同一请求内缓存库信息与策略判定，避免逐条重复读盘
         out = []
+        tf = str(tag).strip().casefold() if tag else None
         for (iid,) in rows:
             try:
                 it = self.get_item(iid, ctx=ctx)
             except (ApiError, OSError, sqlite3.Error):
                 continue
+            if tf and not any(str(t).strip().casefold() == tf for t in (it.get("tags") or [])):
+                continue
+            if security_level and it.get("security_level") != security_level:
+                continue
             out.append({k: it[k] for k in ("id", "title", "type", "source", "category", "topic", "tags", "version", "updated",
                                            "whitelist", "library_id", "security_level", "security_label", "protected")})
+            if len(out) >= limit:
+                break
         return out
 
     def find_by_url(self, url):
