@@ -28,7 +28,7 @@ def capture_web_endpoint(response: Response, payload: dict | None = Body(default
     """M3：真实抓取一个地址（HTML / PDF / Office / TXT）→ 抽取转 Markdown → 入库。
     新建返回 201 created；同 URL 已入库且 on_duplicate=skip 返回 200 skipped（不联网）。"""
     b = payload or {}
-    r = capture_web(core, cfg, url=b.get("url"), **_opts(b))
+    r = capture_web(core, cfg, url=b.get("url"), sniff_id=b.get("sniff_id"), **_opts(b))
     response.status_code = 201 if r.get("status") == "created" else 200
     return r
 

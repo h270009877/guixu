@@ -48,7 +48,7 @@ except ImportError:
 
 UA_TOKEN = "Guixu"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-      "Chrome/126.0 Safari/537.36 Guixu/0.7")
+      "Chrome/126.0 Safari/537.36 Guixu/0.8")
 ACCEPT = "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.5"
 ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.6"
 HTML_CONTENT_TYPES = ("text/html", "application/xhtml+xml")
@@ -917,9 +917,10 @@ def split_sections_markdown(markdown):
 # ---------------- 入库编排 ----------------
 
 def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, tags=None,
-                on_duplicate="skip", localize_images=True, split_sections=False):
+                on_duplicate="skip", localize_images=True, split_sections=False, sniff_id=None):
     """抓取一个地址并入库。返回 {ok, status, item, capture, images, elements}；
-    同 URL 已入库且 on_duplicate=skip 时返回 {ok, status:"skipped", existing, duplicates}（不联网）。"""
+    同 URL 已入库且 on_duplicate=skip 时返回 {ok, status:"skipped", existing, duplicates}（不联网）。
+    sniff_id：可选的嗅探编号（采集前置的页面结构嗅探结果），仅记录到 抓取信息.json 与条目事件，便于追溯。"""
     allow_private = bool(getattr(cfg, "allow_private_fetch", False))
     if on_duplicate not in ("skip", "new"):
         raise ApiError("bad_request", "on_duplicate 只能是 skip（跳过重复）或 new（仍然新建）", 400)
@@ -963,9 +964,11 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
                 return {"ok": True, "status": "skipped", "skipped": True,
                         "existing": ex, "duplicates": hits}
 
+    sniff_ref = sniff_id.strip()[:64] if isinstance(sniff_id, str) and sniff_id.strip() else None
     with core.lock:
         target_lib = library_id or core.current_library()
-        core.log("web_fetch_start", f"开始抓取网页：{host}", {"url_host": host, "url": norm, "library_id": target_lib})
+        core.log("web_fetch_start", f"开始抓取网页：{host}",
+                 {"url_host": host, "url": norm, "library_id": target_lib, "sniff_id": sniff_ref})
 
     t0 = time.monotonic()
     try:
@@ -1034,6 +1037,7 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
                     "split_sections": bool(split_sections)},
         "user_agent": UA,
         "snapshot_file": rel_snapshot,
+        "sniff_id": sniff_ref,
     }
     source = {"kind": "url", "label": page.final_url[:120], "url": page.final_url,
               "site": article.site, "captured_at": captured_at}
@@ -1054,7 +1058,7 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
                           "html_sha256": page.html_sha256, "extractor": article.extractor,
                           "captured_at": captured_at, "page_kind": page.kind,
                           "images_localized": (images_report or {}).get("localized", 0),
-                          "elements": len(elements or [])},
+                          "elements": len(elements or []), "sniff_id": sniff_ref},
             elements=elements,
         )
         if images_report and images_report.get("total"):
@@ -1069,7 +1073,7 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
                   "bytes": page.raw_bytes, "elapsed_ms": page.elapsed_ms, "chars": article.char_count,
                   "extractor": article.extractor,
                   "images_localized": (images_report or {}).get("localized", 0),
-                  "elements": len(elements or [])})
+                  "elements": len(elements or []), "sniff_id": sniff_ref})
         core.log("import_commit", f"网页抓取入库：「{article.title}」 ← {host}",
                  {"item_id": item["id"], "library_id": lib_id, "url_host": host,
                   "source_url": page.final_url, "via": "web_capture", "page_kind": page.kind})

@@ -383,3 +383,45 @@ body {
 .bk-ver { font-family: Consolas, monospace; font-weight: 600; color: var(--ink); }
 .bk-meta { flex: 1 1 60%; min-width: 0; color: var(--muted); font-size: 11px; }
 .kp-import { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+
+/* v0.8：页面结构嗅探（导入弹窗内） */
+.modal [hidden] { display: none !important; }
+.modal.imp-modal { width: min(880px, 100%); }
+.sniff-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 2px; }
+.sniff-bar .muted { margin-left: 0; }
+.sniff-box { margin-top: 10px; border-top: 1px solid var(--line-2); padding-top: 10px; }
+.sniff-head .sniff-title { font-size: 13px; margin-bottom: 4px; word-break: break-word; }
+.sniff-head .sniff-title .muted { margin-left: 6px; }
+.sniff-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.sniff-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; font-size: 11px; background: var(--soft); border: 1px solid var(--line); color: var(--ink-2); }
+.sniff-badge.strong { background: var(--ink); color: #fff; border-color: var(--ink); }
+.sniff-regions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.sniff-region { font-size: 11px; color: var(--ink-2); background: var(--soft); border: 1px solid var(--line-2); border-radius: 6px; padding: 2px 7px; }
+.sniff-warn { font-size: 12px; line-height: 1.7; border-radius: 7px; padding: 6px 10px; margin: 6px 0 0; }
+.sniff-warn.info { color: var(--ink-2); background: var(--soft); border: 1px solid var(--line); }
+.sniff-warn.warn { color: var(--ink-2); background: var(--ochre-bg); border: 1px solid #E7DCC4; }
+.sniff-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.sniff-chip { font-size: 11px; color: var(--ink-2); background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
+.sniff-chip b { font-weight: 500; color: var(--muted); margin-right: 3px; }
+.sniff-sec { font-size: 12px; font-weight: 600; color: var(--ink); margin: 10px 0 5px; }
+.sniff-sec .muted { font-weight: 400; }
+.sniff-preview { overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 6px 8px; }
+.sniff-preview svg { display: block; width: 100%; height: auto; }
+.sniff-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 2px; }
+.sniff-blocks { max-height: 190px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); padding: 4px 6px; }
+.sniff-brow { display: flex; align-items: baseline; gap: 6px; font-size: 12px; padding: 3px 0; border-bottom: 1px dashed var(--line-2); }
+.sniff-brow:last-child { border-bottom: 0; }
+.sniff-bid { flex: 0 0 auto; color: var(--muted); font-family: Consolas, monospace; font-size: 11px; }
+.sniff-k { flex: 0 0 auto; font-size: 11px; min-width: 34px; color: var(--ink-2); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0 5px; text-align: center; }
+.sniff-btxt { flex: 1 1 auto; min-width: 0; color: var(--ink); word-break: break-word; }
+.sniff-bcnt { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
+.sniff-nav { max-height: 120px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); padding: 5px 8px; }
+.sniff-navrow { font-size: 12px; line-height: 1.7; }
+.sniff-navlab { color: var(--ink-2); font-weight: 500; margin-right: 6px; }
+.sniff-navitems { color: var(--muted); word-break: break-word; }
+.sniff-scope { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ink-2); border: 1px solid var(--line); border-radius: 8px; background: var(--soft); padding: 8px 10px; }
+.sniff-scope .chk { display: flex; align-items: flex-start; gap: 6px; line-height: 1.55; }
+.sniff-scope .chk input { flex: 0 0 auto; margin-top: 2px; }
+.sniff-scope .sc-txt { display: flex; flex-direction: column; min-width: 0; }
+.sniff-scope .sc-detail { font-size: 11px; color: var(--muted); word-break: break-word; }
+@media (max-width: 720px) { .sniff-cols { grid-template-columns: 1fr; } }

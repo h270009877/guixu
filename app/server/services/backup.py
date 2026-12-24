@@ -30,11 +30,12 @@ VERIFY_FILE_BAD = "校验失败.txt"
 MANIFEST_NAME = "备份清单.json"
 CHECKSUM_NAME = "校验清单.sha256"
 FILES_DIR = "项目文件"
-EXCLUDED_TOP = ("备份", "临时", "索引")
+EXCLUDED_TOP = ("备份", "临时", "索引", "嗅探")
 EXCLUDED_NOTE = [
     {"path": "备份", "why": "备份目录自身不参与备份"},
     {"path": "临时", "why": "临时工作区（入库中间态）"},
     {"path": "索引", "why": "全文索引可重建（reindex）"},
+    {"path": "嗅探", "why": "结构嗅探的临时结果，可随时重新嗅探"},
 ]
 _VERSION_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_v\d{4}$")
 _CHUNK = 1024 * 256

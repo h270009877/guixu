@@ -1,7 +1,7 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 当前：**v0.7.0（M1–M6 全部落地）** —— FastAPI 本地服务 + 原生 JS 界面；覆盖「采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
+> 当前：**v0.8.0（M1–M6 + 页面结构嗅探器）** —— FastAPI 本地服务 + 原生 JS 界面；覆盖「结构嗅探 → 采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
 > 路线、差异盘点与验收记录见 `00_策划与规范/归墟知识库_开发计划与v0.2迭代清单_v1.0.md`。
 
 ## 里程碑
@@ -14,7 +14,8 @@
 | M3 | v0.4.0 | `9038018` | 多类型采集（HTML/PDF/Office/TXT）、图片本地化、同 URL 去重、批量队列、混合内容按章节拆为元素 |
 | M4 | v0.5.0 | `51e93df` | AI 智能分析网关：候选筛选 / 上下文包 / 确认卡 / 唯一出站口 / 台账哈希链 / mock 离线模拟 |
 | M5 | v0.6.0 | `c140b5c` | 工作台、总结页（E0 规则抽取 + 历史/确认/勾选/过期/移除）、标签索引与筛选、关键词关系谱、相似推荐（TF-IDF） |
-| M6 | v0.7.0 | 本次 | 剪贴板 / AI 问答入库、外链图文知识笔记导出（自包含 HTML）、备份中心、`.kbpack` 导出/导入、启动脚本 |
+| M6 | v0.7.0 | `57da8ba` | 剪贴板 / AI 问答入库、外链图文知识笔记导出（自包含 HTML）、备份中心、`.kbpack` 导出/导入、启动脚本 |
+| M6.5 | v0.8.0 | 本次 | 页面结构嗅探器（采集前置）：页面类型 / 布局 / 内容区块 / 导航结构 / 图片文本分布 / 结构预览 SVG / 采集范围建议 / 可复用接口 |
 
 ## 目录
 
@@ -24,20 +25,20 @@
 ├─ 01_原型/                界面原型 v1.0–v5.0（v5.0 为设计基线）
 ├─ 02_样例/ 02_设计稿/     开发对照样例与设计稿
 ├─ app/
-│  ├─ requirements.txt     后端依赖（fastapi / uvicorn / httpx / trafilatura / pypdf）
+│  ├─ requirements.txt     后端依赖（fastapi / uvicorn / httpx / trafilatura / pypdf / lxml）
 │  ├─ server/              FastAPI 本地服务（仅监听 127.0.0.1:8765）
 │  │  ├─ main.py           入口：参数解析 + Core 初始化 + uvicorn 启动
 │  │  ├─ app.py            应用装配：Host/Origin/CSP 中间件、异常处理、静态资源
 │  │  ├─ core.py           库 / 条目 / 密级 / 保护白名单 / 出站判定 / 设置 / FTS5 / 哈希链日志
 │  │  ├─ routers/          health / libraries / items / search / egress / logs / settings /
-│  │  │                    capture / compliance / ai / presentation / backup / kbpack
-│  │  └─ services/         web_capture（采集）· compliance（合规）· ai_gateway（AI 网关）·
-│  │                       presentation（总结/标签/关系谱/相似/工作台）· notes（文本入库/图文笔记）·
-│  │                       backup（备份中心）· kbpack（知识包）
+│  │  │                    capture / compliance / ai / presentation / backup / kbpack / sniffer
+│  │  └─ services/         web_capture（采集）· sniffer（结构嗅探）· compliance（合规）·
+│  │                       ai_gateway（AI 网关）· presentation（总结/标签/关系谱/相似/工作台）·
+│  │                       notes（文本入库/图文笔记）· backup（备份中心）· kbpack（知识包）
 │  ├─ web/                 前端（index.html + app.css + app.js，原生 JS 无构建）
-│  └─ tests/               7 套自动化测试（共 570 项断言）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               8 套自动化测试（共 682 项断言）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
-├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库）
+├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果）
 └─ README.md
 ```
 
@@ -62,7 +63,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 
 **常用入口**
 - **文本入库**（顶栏）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
-- **导入网页**（列表顶部）：链接 → 抓取正文（HTML/PDF/Office/TXT）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。
+- **导入网页**（列表顶部）：链接 →（可选）**先「嗅探页面结构」预览页面类型 / 布局 / 区块 / 导航 / 资料分布与结构预览图，确认采集范围** → 抓取正文（HTML/PDF/Office/TXT）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。
 - **智能分析**（顶栏）：从当前库选候选（排除受保护/敏感）→ 上下文包 → 确认卡 → 确认发送 → 台账。
 - **导出图文笔记**（条目详情）：自包含单文件 HTML（图片本地化内嵌 data URI、无脚本）；受保护/敏感库条目禁用。
 - **设置 → 备份中心 / 知识包**：运行备份、校验备份版本、列出历史；导出 `.kbpack`、选择文件导入（skip / rename / overwrite，可仅预览）。
@@ -79,14 +80,27 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_ai.py             # 60 项：M4 AI 网关 / 确认卡 / 台账 / mock
 ./.venv/Scripts/python.exe tests/test_presentation.py   # 78 项：M5 总结页 / 标签 / 关系谱 / 相似 / 工作台
 ./.venv/Scripts/python.exe tests/test_m6.py             # 130 项：M6 文本入库 / 图文笔记 / 备份 / kbpack / 脚本
+./.venv/Scripts/python.exe tests/test_sniffer.py        # 112 项：v0.8 结构嗅探 / 预览 SVG / 复用接口 / 异常与出站策略
 ```
 
-## 接口（v0.7.0，前缀 `/api/v1`）
+## 页面结构嗅探器（v0.8.0，采集前置）
+
+在正式采集前对目标页面做一次只读探测，帮助先看清页面内容再决定采集范围。**不写入知识库**，只把结果落盘到 `<数据目录>/嗅探/<sniff_id>.json`（`sniff_id` 形如 `sn_YYYYMMDD_HHMMSS_xxxxxx`，不自动清理；**不纳入备份**）。
+
+- **输入**：一个网址（`url`）+ 可选 `library_id`（受所选库的出站策略约束）。
+- **输出**（schema `guixu.sniff/1.0`）：页面类型（文章/图集/商品/列表/视频/表单/首页/其他 + 置信度 + 判定依据）、整体布局（单栏/两栏、语义标签、区域摘要）、有序内容区块（标题/段落/图片/图片组/视频/列表/卡片/表格/表单/代码/引用/评论/嵌入…）、导航结构（顶部 / 面包屑 / 页脚，含内外部链接标记）、资料分布（文字/段落/标题/图片/媒体/链接/附件/表单/脚本/JSON-LD）、采集建议与采集范围三项（文字 / 图片本地化 / 章节拆分）及提示（动态渲染、图片较多、版权声明、登录墙）。
+- **结构预览数据**：`preview`（schema `guixu.sniff.preview/1.0`）含 `svg`（680 宽的示意线框图，带 `viewBox` / `role="img"` / 标题与描述）、`groups`（按区域分组的行摘要）与 `truncated`；主体最多画前 12 块，其余以「另有 N 块未画出」标注。纯函数 `analyze_html(html, final_url)` / `build_preview(result)` 可脱离网络与 Core 单独复用。
+- **复用接口**：`POST /api/v1/sniff` 返回完整结果；`GET /api/v1/sniff/{sniff_id}` 读历史结果；`GET /api/v1/sniff/history?limit=10` 读最近列表（不含 SVG）；`POST /api/v1/capture/web` 接受 `sniff_id`，写入 `扩展/抓取信息.json` 与采集日志，便于追溯。
+- **异常与错误码**：`bad_url 400`、`library_not_found 404`、`sniff_not_found 404`、`library_sensitive 403`、`outbound_disabled 403`、`private_address 403`、`robots_disallowed 403`、`page_too_large 413`、`unsupported_content 415`（图片等不支持类型）、`not_html 415`（PDF/Office/TXT 等非网页，提示改用文档导入或文本入库）、`antibot_challenge 422`（WAF / 人机验证挑战页）、`extract_failed 422`（空内容 / 无有效结构，提示动态渲染页可改用浏览器复制正文）、`fetch_timeout 504`、`fetch_http_error 502`、`too_many_redirects 502`、`fetch_failed 502`、`extractor_missing 500`。所有失败路径均不落盘新结果，并记 `sniff_failed` 日志（含错误码）。
+- **边界**：仅静态 HTML 分析（不执行 JS）；纯脚本渲染的空壳页会被识别为 `extract_failed` 或提示 `dynamic_shell`；WAF / 登录墙不会绕过。
+
+## 接口（v0.8.0，前缀 `/api/v1`）
 
 - 基础：`GET /health`、`GET|POST /libraries`、`POST /libraries/current`、`POST /libraries/{id}/egress`
 - 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`
 - 保护与治理：`GET /logs`、`GET /logs/verify`、`GET|PATCH /settings`
-- 采集：`POST /capture/web`、`POST /capture/web/batch`、**`POST /capture/note`**（M6，剪贴板/AI 问答入库）
+- 采集：`POST /capture/web`（支持 `sniff_id`）、`POST /capture/web/batch`、**`POST /capture/note`**（M6，剪贴板/AI 问答入库）
+- 结构嗅探（v0.8）：**`POST /sniff`**、**`GET /sniff/history`**、**`GET /sniff/{sniff_id}`**
 - 合规：`POST /compliance/check`、`POST /compliance/refactor`（M2）
 - AI：`GET /ai/status`、`GET /ai/candidates`、`POST /ai/context`、`POST /ai/confirm`、`POST /ai/send`、`GET /ai/ledger`（M4）
 - 展示：`GET /workbench`、`GET /tags`、`GET /graph`、`GET /items/{id}/summary`、`POST /items/{id}/summary`、`DELETE /items/{id}/summary`、`GET /items/{id}/similar`（M5）
@@ -104,7 +118,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ## 备份中心与 `.kbpack`
 
 **本地备份**（`POST /backup/run`，写入 `<数据目录>/备份/<YYYY-MM-DD>_vNNNN/`）：
-- `项目文件/`：知识库、设置、日志、`库清单.json` 等（排除 `备份/`、`临时/`、`索引/`）；
+- `项目文件/`：知识库、设置、日志、`库清单.json` 等（排除 `备份/`、`临时/`、`索引/`、`嗅探/`）；
 - `备份清单.json`（schema `guixu.backup/1.0`）：逐文件 `path / bytes / mtime / sha256`、`fingerprint`、`manifest_sha256`、`parent_version`、`excluded`；
 - `校验清单.sha256`（`<sha256>  <相对路径>`，首行为清单自身哈希）；
 - `已校验.ok`（通过三级校验后写入：L1 单文件回读、L2 清单与指纹、L3 校验清单）。

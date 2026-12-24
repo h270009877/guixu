@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import config as C
 from core import ApiError, Core
-from routers import ai, backup, capture, compliance, egress, health, items, kbpack, libraries, logs, presentation, search
+from routers import ai, backup, capture, compliance, egress, health, items, kbpack, libraries, logs, presentation, search, sniffer
 from routers import settings as settings_router
 
 MIME = {
@@ -117,7 +117,7 @@ def create_app(core: Core, cfg: C.RuntimeConfig | None = None) -> FastAPI:
 
     for r in (health.router, libraries.router, items.router, search.router, egress.router,
               logs.router, settings_router.router, capture.router, compliance.router, ai.router,
-              presentation.router, backup.router, kbpack.router):
+              presentation.router, backup.router, kbpack.router, sniffer.router):
         app.include_router(r)
 
     def _static_file(rel):

@@ -1,0 +1,35 @@
+# -*- coding: utf-8 -*-
+"""归墟 v0.8 · 页面结构嗅探路由（采集前置环节；结果可被其他模块复用）。"""
+from fastapi import APIRouter, Body, Depends, Query
+
+from config import RuntimeConfig
+from core import Core
+from deps import get_cfg, get_core, parse_limit
+from services.sniffer import get_sniff, list_sniffs, sniff_url
+
+router = APIRouter(prefix="/api/v1/sniff", tags=["sniff"])
+
+
+@router.post("")
+def sniff_endpoint(payload: dict | None = Body(default=None),
+                   core: Core = Depends(get_core), cfg: RuntimeConfig = Depends(get_cfg)):
+    """嗅探一个网址的页面结构（只读探测，不写入知识库）。
+    成功返回 200 + 完整嗅探结果（含 sniff_id、页面类型、布局、区块、导航、资料分布、preview.svg）；
+    失败返回明确错误码与中文提示（见 services/sniffer.py 顶部异常表）。"""
+    b = payload or {}
+    return sniff_url(core, cfg, url=b.get("url"), library_id=b.get("library_id") or None)
+
+
+@router.get("/history")
+def sniff_history(limit: str | None = Query(default=None, description="返回条数上限（1–50）"),
+                  core: Core = Depends(get_core)):
+    """最近嗅探记录（摘要，按时间倒序；不含 SVG，需要时用 /{sniff_id} 取完整结果）。"""
+    n = parse_limit(limit, default=10, lo=1, hi=50)
+    rows = list_sniffs(core, limit=n)
+    return {"ok": True, "count": len(rows), "sniffs": rows}
+
+
+@router.get("/{sniff_id}")
+def sniff_detail(sniff_id: str, core: Core = Depends(get_core)):
+    """按 sniff_id 读取已落盘的嗅探结果（供采集确认与后续模块复用）。"""
+    return get_sniff(core, sniff_id)

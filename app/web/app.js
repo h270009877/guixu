@@ -1,4 +1,4 @@
-/* 归墟 v0.7.0 前端（原生 JS，无构建）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
+/* 归墟 v0.8.0 前端（原生 JS，无构建）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
 'use strict';
 
 const state = { libs: [], curLib: null, items: [], q: '', tag: '', tags: [], selected: null, item: null, logs: [], settings: { outbound_enabled: false }, view: 'workbench', wb: null, graph: null, summary: null, similar: null };
@@ -18,7 +18,8 @@ const ACTIONS = {
   summary_stale: '总结过期', summary_remove: '移除总结页', summary_restore: '恢复总结历史',
   note_capture_start: '文本入库', note_capture_done: '入库完成',
   backup_run: '运行备份', backup_run_failed: '备份失败', backup_verify: '校验备份',
-  kbpack_export: '导出知识包', kbpack_import: '导入知识包'
+  kbpack_export: '导出知识包', kbpack_import: '导入知识包',
+  sniff_start: '嗅探开始', sniff_done: '嗅探完成', sniff_failed: '嗅探失败'
 };
 const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
 const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
@@ -659,27 +660,32 @@ function openImportModal() {
   const outbound = !!(state.settings && state.settings.outbound_enabled);
   const gate = sensitive
     ? '<div class="warn-box">当前是敏感库：禁止任何出网抓取，请先切换到通用库再导入（本地新建 / 粘贴文本不受影响）。</div>'
-    : (outbound ? '' : '<div class="warn-box">「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后才会访问你提交的外部地址（可随时在设置里关闭；敏感库始终禁止出站）。</div>');
-  modal(`<h2>导入网页 / 文档 <span class="muted" style="margin-left:0">HTML · PDF · Word · Excel · PPT · TXT → Markdown → 入库</span></h2>
+    : (outbound ? '' : '<div class="warn-box" id="impGate">「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后才会访问你提交的外部地址（可随时在设置里关闭；敏感库始终禁止出站）。</div>');
+  modal(`<h2>导入网页 / 文档 <span class="muted" style="margin-left:0">先嗅探页面结构 → 确认采集范围 → 抓取入库</span></h2>
     <div class="field"><label class="lb" for="impUrls">链接（一行一条，最多 30 条；多行按批量队列顺序抓取）</label>
       <textarea id="impUrls" class="imp-urls" placeholder="https://…&#10;https://…/report.pdf" spellcheck="false"></textarea></div>
+    <div class="sniff-bar">
+      <button class="btn small" id="impSniff" type="button" ${sensitive ? 'disabled' : ''}>嗅探页面结构</button>
+      <span class="muted">采集前预览：识别页面类型、整体布局、内容区块、导航结构与图片 / 文本分布，生成结构预览图（不写入知识库；仅支持单个链接）</span>
+    </div>
     <div class="grid2">
       <div class="field"><label class="lb" for="impCat">类别</label><input type="text" id="impCat" value="阅读剪藏" maxlength="20"></div>
       <div class="field"><label class="lb" for="impTopic">主题（留空用站点名）</label><input type="text" id="impTopic" value="" placeholder="留空则用站点名" maxlength="24"></div>
     </div>
     <div class="field"><label class="lb" for="impTags">标签（逗号分隔，可选）</label><input type="text" id="impTags" placeholder="网页剪藏, 待整理"></div>
-    <div class="imp-opts">
+    <div class="imp-opts" id="impOpts">
       <label class="chk"><input type="checkbox" id="impLocalize" checked> 正文图片本地化到 <code>附件/assets/</code></label>
       <label class="chk"><input type="checkbox" id="impSplit"> 混合内容按 <code>##</code> 章节拆为元素</label>
     </div>
     <div class="hint">只访问你提交的地址，不递归跟链、不登录、不绕过付费墙，遵守 robots.txt；同 URL 已入库时会提示是否仍要新建；单页最多本地化 12 张图片，失败图片保留原链接、不阻断入库；图片 / 拆分选项仅对 HTML 网页生效。抓取与入库全程记入软件日志。新条目默认为「公开」密级（抓取内容不做合规重构）。</div>
     ${gate}
     <div class="imp-msg" id="impMsg"></div>
+    <div id="sniffBox" class="sniff-box" hidden></div>
     <div id="impResult"></div>
     <div class="foot">
       <button class="btn" type="button" data-close>取消</button>
       <button class="btn primary" id="impGo" type="button" ${sensitive ? 'disabled' : ''}>${sensitive ? '敏感库禁止抓取' : (outbound ? '抓取并入库' : '开启出站并抓取')}</button>
-    </div>`);
+    </div>`, 'imp-modal');
   const urlInput = $('#impUrls'); if (urlInput) urlInput.focus();
   const readUrls = () => ($('#impUrls').value || '').split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
   const collectOpts = () => ({
@@ -687,14 +693,101 @@ function openImportModal() {
     category: ($('#impCat').value || '').trim(),
     topic: ($('#impTopic').value || '').trim(),
     tags: ($('#impTags').value || '').trim(),
-    localize_images: $('#impLocalize').checked,
-    split_sections: $('#impSplit').checked
+    localize_images: $('#snLocalize') ? $('#snLocalize').checked : $('#impLocalize').checked,
+    split_sections: $('#snSplit') ? $('#snSplit').checked : $('#impSplit').checked
+  });
+  /* ---------- 页面结构嗅探（采集前置环节：只读探测 → 结构预览 → 确认采集范围） ---------- */
+  let sniffRes = null;
+  const resetSniff = () => {
+    sniffRes = null;
+    const box = $('#sniffBox'); if (box) { box.hidden = true; box.innerHTML = ''; }
+    const op = $('#impOpts'); if (op) op.hidden = false;
+  };
+  const renderSniff = (d) => {
+    const pt = d.page_type || {}, ly = d.layout || {}, mt = d.materials || {}, cap = d.capture || {}, nav = d.navigation || {};
+    const tx = mt.text || {}, im = mt.images || {}, md = mt.media || {}, lk = mt.links || {}, fm = mt.forms || {}, scn = mt.scripts || {};
+    const counts = nav.counts || {};
+    const reasons = (pt.reasons || []).map(r => esc(r)).join('；');
+    const warns = ((d.duplicate && d.duplicate.exists) ? `<div class="sniff-warn info">该链接已在知识库中：${(d.duplicate.items || []).map(i => '「' + esc(i.title) + '」').join('、')}；仍可采集，抓取时会提示是否新建重复条目。</div>` : '')
+      + (cap.warnings || []).map(w => `<div class="sniff-warn ${w.level === 'warn' ? 'warn' : 'info'}">${esc(w.message)}</div>`).join('');
+    const chips = [
+      ['文字', `${tx.chars || 0} 字`], ['段落', tx.paragraphs || 0], ['小标题', tx.headings || 0],
+      ['图片', `${im.total || 0}（正文 ${im.in_main || 0}）`], ['视频/嵌入', (md.video || 0) + (md.video_embeds || 0)],
+      ['链接', `${lk.total || 0}（外链 ${lk.external || 0}）`], ['附件', lk.attachment_count || 0],
+      ['表单', fm.count || 0], ['脚本', scn.count || 0]
+    ].map(x => `<span class="sniff-chip"><b>${esc(x[0])}</b>${esc(String(x[1]))}</span>`).join('');
+    const blocks = (d.blocks || []).map(b => `<div class="sniff-brow"><span class="sniff-bid">${esc(b.id)}</span><span class="sniff-k">${esc(b.kind_label)}</span><span class="sniff-btxt">${esc(b.preview || '—')}</span>${(b.count || 1) > 1 ? `<span class="sniff-bcnt">×${esc(b.count)}</span>` : ''}</div>`).join('')
+      || '<div class="muted" style="margin:4px 0">未解析到内容区块</div>';
+    const navRows = (nav.groups || []).map(g => `<div class="sniff-navrow"><span class="sniff-navlab">${esc(g.label)}（${(g.items || []).length}）</span><span class="sniff-navitems">${(g.items || []).map(i => esc(i.text) + (i.external ? ' ↗' : '')).join(' · ')}</span></div>`).join('')
+      || '<div class="muted" style="margin:4px 0">未识别到顶部 / 页脚导航链接</div>';
+    const regions = (ly.regions || []).map(r => `<span class="sniff-region">${esc(r.summary)}</span>`).join('');
+    const sug = cap.suggested || {};
+    const byKey = {}; (cap.scope || []).forEach(s => { byKey[s.key] = s; });
+    const scopeRow = (id, checked, disabled, label, detail) => `<label class="chk">
+        <input type="checkbox" ${id ? `id="${id}"` : ''} ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
+        <span class="sc-txt"><span>${label}</span><span class="sc-detail">${esc(detail || '')}</span></span>
+      </label>`;
+    const scopeHtml = `<div class="sniff-scope">
+        ${scopeRow('', true, true, '正文文字', (byKey.text || {}).detail || '')}
+        ${scopeRow('snLocalize', !!sug.localize_images, !(byKey.images || {}).available, '正文图片本地化到 <code>附件/assets/</code>', (byKey.images || {}).detail || '')}
+        ${scopeRow('snSplit', !!sug.split_sections, !(byKey.sections || {}).available, '按 <code>##</code> 章节拆为元素', (byKey.sections || {}).detail || '')}
+      </div>`;
+    return `<div class="sniff-head">
+        <div class="sniff-title"><b>${esc(d.title || '未命名页面')}</b><span class="muted">${esc(d.url_host || '')}</span></div>
+        <div class="sniff-badges"><span class="sniff-badge strong">${esc(pt.label || '网页')}</span><span class="sniff-badge">置信度 ${Math.round((pt.confidence || 0) * 100)}%</span><span class="sniff-badge">${esc(ly.label || '')}</span><span class="sniff-badge">HTTP ${esc(d.http_status)} · ${esc(d.bytes)} B · ${esc(d.fetch_ms)} ms</span></div>
+        ${reasons ? `<div class="hint">判定依据：${reasons}</div>` : ''}
+      </div>
+      ${regions ? `<div class="sniff-regions">${regions}</div>` : ''}
+      ${warns}
+      <div class="sniff-chips">${chips}</div>
+      <div class="sniff-sec">结构预览图 <span class="muted">示意线框图 · 由嗅探结果生成${(d.preview && d.preview.truncated) ? ' · 已截断（仅画前 12 块）' : ''}</span></div>
+      <div class="sniff-preview">${(d.preview && d.preview.svg) || '<div class="muted">无预览图</div>'}</div>
+      <div class="sniff-cols">
+        <div>
+          <div class="sniff-sec">主要内容区块 <span class="muted">${(d.blocks || []).length} 块${d.blocks_truncated ? '（已截断）' : ''}</span></div>
+          <div class="sniff-blocks">${blocks}</div>
+        </div>
+        <div>
+          <div class="sniff-sec">导航结构 <span class="muted">共 ${counts.links_total || 0} 链接 · 内部 ${counts.internal || 0} / 外部 ${counts.external || 0}</span></div>
+          <div class="sniff-nav">${navRows}</div>
+          <div class="sniff-sec" style="margin-top:10px">确认采集范围 <span class="muted">本次抓取将按此执行</span></div>
+          ${scopeHtml}
+          <div class="hint">嗅探编号 ${esc(d.sniff_id)}：抓取时写入 <code>扩展/抓取信息.json</code>，便于追溯与复用。</div>
+        </div>
+      </div>`;
+  };
+  if (urlInput) urlInput.oninput = () => { if (sniffRes) { resetSniff(); const m = $('#impMsg'); if (m) { m.textContent = '链接已变更，请重新嗅探页面结构（或直接抓取）'; m.className = 'imp-msg'; } } };
+  $('#impSniff').onclick = () => once($('#impSniff'), async () => {
+    const urls = readUrls();
+    const msg = $('#impMsg');
+    if (!urls.length) { msg.className = 'imp-msg err'; msg.textContent = '请先填写一个链接，再嗅探页面结构'; if (urlInput) urlInput.focus(); return; }
+    if (urls.length > 1) { msg.className = 'imp-msg err'; msg.textContent = '结构嗅探一次只支持 1 个链接；多条链接将按批量队列直接抓取'; return; }
+    if (sensitive) { msg.className = 'imp-msg err'; msg.textContent = '当前是敏感库：禁止出网，无法嗅探外部页面'; return; }
+    try {
+      resetSniff();
+      await ensureOutbound(msg);
+      msg.className = 'imp-msg'; msg.textContent = '正在嗅探页面结构（最长约 20 秒；不写入知识库）…';
+      const d = await api('/sniff', { method: 'POST', timeout: 45000, body: JSON.stringify({ url: urls[0], library_id: state.curLib }) });
+      sniffRes = d;
+      $('#sniffBox').innerHTML = renderSniff(d);
+      $('#sniffBox').hidden = false;
+      $('#impOpts').hidden = true;
+      msg.className = 'imp-msg';
+      msg.textContent = `嗅探完成：${d.page_type.label} · ${(d.blocks || []).length} 个区块 · 正文约 ${((d.materials || {}).text || {}).chars || 0} 字 · 已生成结构预览图，请确认采集范围后抓取`;
+    } catch (e) {
+      resetSniff();
+      msg.className = 'imp-msg err';
+      msg.textContent = '嗅探失败：' + (e.message || '未知错误');
+      toast('嗅探失败：' + (e.message || '未知错误'));
+    }
   });
   const ensureOutbound = async (msg) => {
     if (state.settings.outbound_enabled) return;
     msg.className = 'imp-msg'; msg.textContent = '正在开启出站网络请求总开关…';
     const s = await api('/settings', { method: 'PATCH', body: JSON.stringify({ outbound_enabled: true }) });
     state.settings = Object.assign({}, state.settings, s.settings || {});
+    const gt = $('#impGate'); if (gt) gt.hidden = true;
+    const go = $('#impGo'); if (go && go.textContent === '开启出站并抓取') go.textContent = '抓取并入库';
     toast('出站网络请求已开启：仅访问你提交的地址，可在设置中随时关闭');
   };
   $('#impGo').onclick = () => once($('#impGo'), async () => {
@@ -707,7 +800,7 @@ function openImportModal() {
       const opts = collectOpts();
       if (urls.length === 1) {
         msg.className = 'imp-msg'; msg.textContent = '正在抓取并抽取内容（最长约 15 秒；PDF / Office 文档最长约 30 秒），请稍候…';
-        const send = (onDup) => api('/capture/web', { method: 'POST', timeout: 60000, body: JSON.stringify({ ...opts, url: urls[0], on_duplicate: onDup }) });
+        const send = (onDup) => api('/capture/web', { method: 'POST', timeout: 60000, body: JSON.stringify({ ...opts, url: urls[0], on_duplicate: onDup, sniff_id: sniffRes ? sniffRes.sniff_id : undefined }) });
         const d = await send('skip');
         if (d.status === 'skipped') {
           const ex = d.existing || {};
