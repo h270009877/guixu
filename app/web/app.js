@@ -1,11 +1,13 @@
-/* 归墟 v0.1.0 前端（原生 JS，无构建） */
+/* 归墟 v0.2.0 前端（原生 JS，无构建） */
 'use strict';
 
-const state = { libs: [], curLib: null, items: [], q: '', selected: null, item: null, logs: [] };
+const state = { libs: [], curLib: null, items: [], q: '', selected: null, item: null, logs: [], settings: { outbound_enabled: false } };
 const ACTIONS = {
   app_start: '启动', vault_open: '打开库', library_create: '新建库', library_switch: '切换库',
   library_egress_change: '出站策略', item_create: '新建条目', item_edit: '编辑条目', search: '检索',
-  whitelist_mark: '加白名单', whitelist_unmark: '移白名单', egress_allowed: '出站通过', egress_blocked: '出站拒绝'
+  whitelist_mark: '加白名单', whitelist_unmark: '移白名单', egress_allowed: '出站通过', egress_blocked: '出站拒绝',
+  web_fetch_start: '开始抓取', web_fetch_done: '抓取结束', import_commit: '网页入库',
+  ai_switch_on: '开启出站', ai_switch_off: '关闭出站'
 };
 const WL_TEXT = { unmarked: '未标记', active: '白名单生效', stale: '已过期（内容已变更）', pending: '待复核（标记来源异常）' };
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,10 +28,11 @@ function toast(msg) {
   clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2200);
 }
 async function api(path, opt = {}) {
+  const { timeout = 15000, ...rest } = opt;
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 15000);
+  const timer = setTimeout(() => ctl.abort(), timeout);
   try {
-    const res = await fetch('/api/v1' + path, { headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, ...opt });
+    const res = await fetch('/api/v1' + path, { headers: { 'Content-Type': 'application/json' }, signal: ctl.signal, ...rest });
     let data = {};
     try { data = await res.json(); } catch (e) { /* 非 JSON 响应按状态码报错 */ }
     if (!res.ok) throw new Error((data.error && data.error.message) || ('请求失败（' + res.status + '）'));
@@ -72,6 +75,13 @@ async function loadLibs() {
     badge.className = 'badge neutral'; badge.textContent = '通用库';
   }
   badge.title = `出站策略代次 ${cur.generation}，校验${cur.verified ? '通过' : '未通过：' + cur.reason}`;
+}
+
+async function loadSettings() {
+  try {
+    const d = await api('/settings');
+    state.settings = Object.assign({ outbound_enabled: false }, d.settings || {});
+  } catch (e) { /* 设置读取失败不阻断主流程，保持默认关闭 */ }
 }
 
 async function loadItems() {
@@ -129,14 +139,18 @@ function renderDetail() {
   const wlBtn = (wl.state === 'active' || wl.state === 'stale')
     ? `<button class="btn small" id="btnWl" type="button">${wl.state === 'stale' ? '按当前内容重新确认' : '修改白名单'}</button>`
     : `<button class="btn small" id="btnWl" type="button">加入白名单</button>`;
+  const src = (it.source && it.source.url) ? it.source : null;
+  const srcHtml = src ? `<div class="source-line">来源：<a href="${esc(src.url)}" target="_blank" rel="noopener noreferrer">${esc(src.label || src.url)}</a>${src.site ? ' · ' + esc(src.site) : ''}${src.author ? ' · ' + esc(src.author) : ''}${src.published_at ? ' · 发布于 ' + esc(src.published_at) : ''}${src.captured_at ? ' · 抓取于 ' + esc(fmtTime(src.captured_at)) : ''}</div>` : '';
   box.innerHTML = `<article class="detail">
     <h1>${esc(it.title)}</h1>
     <div class="meta">
       <span>${esc(it.library_name)}${it.library_mode === 'sensitive' ? '（敏感库）' : ''}</span>
       <span>${esc(it.category || '收件箱')} / ${esc(it.topic || '通用')}</span>
       <span>v${esc(it.version)}</span><span>更新 ${esc(fmtTime(it.updated))}</span>
+      ${it.type === 'web' ? '<span class="type-chip">网页剪藏 · 已存档原始页面</span>' : ''}
       <span><code>${esc(it.id)}</code></span>
     </div>
+    ${srcHtml}
     <div class="tags">${(it.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('') || '<span class="muted" style="margin:0">无标签</span>'}</div>
     <div class="actions">
       <button class="btn small" id="btnEdit" type="button">编辑</button>
@@ -245,14 +259,77 @@ function openEditModal() {
   });
 }
 
+/* ---------- 导入网页（M1：抓取正文 → 转 Markdown → 入库） ---------- */
+function openImportModal() {
+  const cur = state.libs.find(l => l.library_id === state.curLib) || {};
+  const sensitive = cur.mode === 'sensitive';
+  const outbound = !!(state.settings && state.settings.outbound_enabled);
+  const gate = sensitive
+    ? '<div class="warn-box">当前是敏感库：禁止任何出网抓取，请先切换到通用库再导入网页（本地新建 / 粘贴文本不受影响）。</div>'
+    : (outbound ? '' : '<div class="warn-box">「出站网络请求」总开关当前为关闭状态。点「开启出站并抓取」即视为知情同意：开启后才会访问你提交的外部页面（可随时在设置里关闭；敏感库始终禁止出站）。</div>');
+  modal(`<h2>导入网页 <span class="muted" style="margin-left:0">抓取正文 → 转 Markdown → 入库</span></h2>
+    <div class="field"><label class="lb" for="impUrl">网页链接（http:// 或 https://）</label><input type="text" id="impUrl" placeholder="https://…" autocomplete="off" spellcheck="false"></div>
+    <div class="grid2">
+      <div class="field"><label class="lb" for="impCat">类别</label><input type="text" id="impCat" value="阅读剪藏" maxlength="20"></div>
+      <div class="field"><label class="lb" for="impTopic">主题（留空用站点名）</label><input type="text" id="impTopic" value="" placeholder="留空则用站点名" maxlength="24"></div>
+    </div>
+    <div class="field"><label class="lb" for="impTags">标签（逗号分隔，可选）</label><input type="text" id="impTags" placeholder="网页剪藏, 待整理"></div>
+    <div class="hint">只访问你提交的这一个页面：不递归抓取站内链接、不登录、不绕过付费墙，遵守 robots.txt；自动去除导航、评论与页脚；原始页面存入该条目的「扩展/」目录；抓取与入库全程记入软件日志。</div>
+    ${gate}
+    <div class="imp-msg" id="impMsg"></div>
+    <div class="foot">
+      <button class="btn" type="button" data-close>取消</button>
+      <button class="btn primary" id="impGo" type="button" ${sensitive ? 'disabled' : ''}>${sensitive ? '敏感库禁止抓取' : (outbound ? '抓取并入库' : '开启出站并抓取')}</button>
+    </div>`);
+  const urlInput = $('#impUrl'); if (urlInput) urlInput.focus();
+  $('#impGo').onclick = () => once($('#impGo'), async () => {
+    const url = $('#impUrl').value.trim();
+    const msg = $('#impMsg');
+    if (!url) { msg.className = 'imp-msg err'; msg.textContent = '请先填写网页链接'; $('#impUrl').focus(); return; }
+    try {
+      if (!state.settings.outbound_enabled) {
+        msg.className = 'imp-msg'; msg.textContent = '正在开启出站网络请求总开关…';
+        const s = await api('/settings', { method: 'PATCH', body: JSON.stringify({ outbound_enabled: true }) });
+        state.settings = Object.assign({}, state.settings, s.settings || {});
+        toast('出站网络请求已开启：仅访问你提交的页面，可在设置中随时关闭');
+      }
+      msg.className = 'imp-msg'; msg.textContent = '正在抓取页面并抽取正文（最长约 15 秒），请稍候…';
+      const d = await api('/capture/web', {
+        method: 'POST', timeout: 45000,
+        body: JSON.stringify({
+          library_id: state.curLib, url,
+          category: ($('#impCat').value || '').trim(),
+          topic: ($('#impTopic').value || '').trim(),
+          tags: ($('#impTags').value || '').trim()
+        })
+      });
+      closeModal();
+      await loadSettings();
+      await loadLibs();
+      await loadItems();
+      await openItem(d.item.id);
+      const c = d.capture || {};
+      toast(`已抓取并入库：${d.item.title}（正文 ${c.char_count || 0} 字）`);
+    } catch (e) {
+      msg.className = 'imp-msg err'; msg.textContent = e.message || '抓取失败';
+      toast(e.message || '抓取失败');
+    }
+  });
+}
+
 /* ---------- 设置 ---------- */
 function openSettingsModal() {
   const cur = state.libs.find(l => l.library_id === state.curLib) || {};
   const zoom = localStorage.getItem('gx_zoom') || '100';
   const eff = cur.mode === 'sensitive' ? '敏感库（禁止一切出网）' : '通用库';
+  const outbound = !!(state.settings && state.settings.outbound_enabled);
   modal(`<h2>设置</h2>
     <div class="field"><label class="lb" for="setZoom">界面缩放（决策 51-B：四档）</label>
       <select id="setZoom">${['90', '100', '110', '125'].map(z => `<option value="${z}" ${z === zoom ? 'selected' : ''}>${z}%</option>`).join('')}</select></div>
+    <hr>
+    <h3>出站网络请求（总开关）</h3>
+    <div class="hint" style="margin-bottom:6px">当前：<b>${outbound ? '已开启' : '已关闭（默认）'}</b>。开启后外部请求（当前仅「网页抓取」）才会出站；敏感库始终禁止出站；开关变更写软件日志。</div>
+    <button class="btn small ${outbound ? 'danger' : ''}" id="swOutbound" type="button">${outbound ? '关闭出站网络请求' : '开启出站网络请求'}</button>
     <hr>
     <h3>当前知识库 · 出站策略</h3>
     <div class="hint" style="margin-bottom:6px">${esc(cur.name || '')}：<b>${esc(eff)}</b>（代次 ${esc(cur.generation || 1)}，校验${cur.verified ? '通过' : '未通过：' + esc(cur.reason)}）</div>
@@ -260,7 +337,7 @@ function openSettingsModal() {
       ? `<div class="hint">敏感库禁止该库内容触发任何出网请求（智能分析、总结页外部引擎、网页抓取等），白名单在敏感库也不生效。切回通用库需要输入库名确认。</div>
          <div class="field" style="margin-top:6px"><input type="text" id="egConfirm" placeholder="输入库名以确认：${esc(cur.name || '')}"></div>
          <button class="btn small" id="egToStd" type="button">改为通用库</button>`
-      : `<div class="hint">通用库下，条目仍需白名单生效且用途匹配，才会被允许作为外部引擎输入（v0.1.0 尚未接入真实外部引擎）。</div>
+      : `<div class="hint">通用库下：网页抓取已可用（仍需开启上方「出站网络请求」总开关）；智能分析 / 总结页外部引擎尚未接入。白名单相关规则仍为 v0.1 旧口径，将在下一迭代对齐为「受软件保护」。</div>
          <div class="field" style="margin-top:6px"><input type="text" id="egReason" maxlength="100" placeholder="改为敏感库的原因（可选）"></div>
          <button class="btn small danger" id="egToSens" type="button">改为敏感库</button>`}
     <hr>
@@ -271,6 +348,15 @@ function openSettingsModal() {
     <button class="btn small" id="nlSave" type="button">创建知识库</button>
     <div class="foot"><button class="btn primary" type="button" data-close>完成</button></div>`);
   $('#setZoom').onchange = e => { localStorage.setItem('gx_zoom', e.target.value); applyZoom(); };
+  if ($('#swOutbound')) $('#swOutbound').onclick = () => once($('#swOutbound'), async () => {
+    const want = !state.settings.outbound_enabled;
+    try {
+      const s = await api('/settings', { method: 'PATCH', body: JSON.stringify({ outbound_enabled: want }) });
+      state.settings = Object.assign({}, state.settings, s.settings || {});
+      toast(want ? '已开启出站网络请求总开关' : '已关闭出站网络请求总开关');
+      openSettingsModal();
+    } catch (e) { toast(e.message); }
+  });
   if ($('#egToSens')) $('#egToSens').onclick = async () => {
     try {
       await api('/libraries/' + encodeURIComponent(cur.library_id) + '/egress', { method: 'POST', body: JSON.stringify({ mode: 'sensitive', reason: ($('#egReason').value || '').trim() }) });
@@ -329,10 +415,11 @@ function bind() {
   };
   $('#list').onclick = e => { const b = e.target.closest('.item-card'); if (b) openItem(b.dataset.id); };
   $('#btnNew').onclick = openNewModal;
+  $('#btnImport').onclick = openImportModal;
   $('#btnSettings').onclick = openSettingsModal;
   $('#btnLogs').onclick = () => openLogsModal().catch(e => toast(e.message));
 }
 (async function boot() {
   applyZoom(); bind();
-  try { await loadLibs(); await loadItems(); } catch (e) { toast(e.message); }
+  try { await loadSettings(); await loadLibs(); await loadItems(); } catch (e) { toast(e.message); }
 })();

@@ -90,6 +90,7 @@ body {
   border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0;
 }
 .list-head { display: flex; align-items: center; justify-content: space-between; padding: 12px; border-bottom: 1px solid var(--line-2); font-size: 13px; font-weight: 600; }
+.head-acts { display: flex; align-items: center; gap: 6px; }
 .list { overflow: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
 .item-card {
   text-align: left; width: 100%; border: 1px solid transparent; background: transparent;
@@ -152,6 +153,14 @@ body {
 .modal textarea { min-height: 150px; resize: vertical; line-height: 1.7; font-family: var(--font); }
 .modal input:focus, .modal textarea:focus, .modal select:focus { border-color: var(--ink-2); background: var(--panel); }
 .modal .hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.modal .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modal .warn-box { font-size: 12px; line-height: 1.7; color: var(--ink-2); background: var(--ochre-bg); border: 1px solid #E7DCC4; border-radius: 7px; padding: 8px 10px; margin: 10px 0 0; }
+.modal .imp-msg { font-size: 12px; color: var(--ink-2); min-height: 18px; margin-top: 8px; word-break: break-word; }
+.modal .imp-msg.err { color: var(--brick); }
+.source-line { font-size: 12px; color: var(--muted); margin: -6px 0 12px; word-break: break-all; }
+.source-line a { color: var(--ochre); text-decoration: none; border-bottom: 1px dotted currentColor; }
+.source-line a:hover { border-bottom-style: solid; }
+.type-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px; background: var(--soft); border: 1px solid var(--line); color: var(--ink-2); }
 .modal .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .modal .check { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 4px 0; }
 .modal .check input { width: 14px; height: 14px; }

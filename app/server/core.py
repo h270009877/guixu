@@ -1,8 +1,18 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.1.0 内核：库/条目/白名单/出站判定/全文索引/哈希链日志（仅标准库）。"""
+"""归墟内核：库/条目/白名单/出站判定/全文索引/哈希链日志（文件即真源）。
+
+v0.2.0 相对 v0.1.0 的内核增量：
+  · 进程内写锁收进 Core.lock（替代 main.py 全局 LOCK），便于 FastAPI 线程池与抓取服务共用
+  · 条目 frontmatter 新增可选 `type`（note / web / file …）与 `source`（来源记录）
+  · create_item 支持 extras（写入 扩展/ 或 附件/ 的附属文件）与附加条目事件（如 capture）
+  · 设置读写（设置/设置.json）：当前仅 outbound_enabled（出站网络请求总开关，默认关）
+  其余行为与 v0.1.0 完全兼容。
+"""
 import os, re, json, hashlib, sqlite3, shutil, secrets, string, threading
 from collections import deque
 from datetime import datetime
+
+from errors import ApiError
 
 SCHEMA_LIB = "3.1"
 SCHEMA_ITEM = "2.1"
@@ -10,12 +20,9 @@ POLICY_VERSION = "library-egress@1.0.0"
 WHITELIST_POLICY = "whitelist@1.0.0"
 PURPOSES = ("ai_analysis", "summary_external")
 GENESIS = "genesis"
-
-
-class ApiError(Exception):
-    def __init__(self, code, message, status=400):
-        super().__init__(message)
-        self.code, self.message, self.status = code, message, status
+SOURCE_KINDS = ("file", "url", "note", "web")
+DEFAULT_SETTINGS = {"outbound_enabled": False}
+EXTRA_DIRS = ("扩展", "附件")
 
 
 def now_iso():
@@ -108,10 +115,16 @@ def _parse_scalar(s):
 
 def dump_md(fm, body):
     lines = ["---"]
-    order = ["id", "title", "created", "updated", "category", "topic", "tags", "version", "content_hash"]
+    order = ["id", "title", "type", "created", "updated", "category", "topic", "tags", "version", "content_hash"]
     for k in order:
-        if k in fm and fm[k] is not None:
+        if k in fm and fm[k] is not None and fm[k] != "":
             lines.append(f"{k}: {_yaml_scalar(fm[k])}")
+    src = fm.get("source")
+    if isinstance(src, dict) and src:
+        lines.append("source:")
+        for k in ("kind", "label", "url", "site", "author", "published_at", "captured_at"):
+            if src.get(k) not in (None, ""):
+                lines.append(f"  {k}: {_yaml_scalar(src[k])}")
     wl = fm.get("whitelist")
     if wl:
         lines.append("whitelist:")
@@ -192,10 +205,12 @@ def clean_title(title, n=24):
 class Core:
     def __init__(self, data_root):
         self.root = os.path.abspath(data_root)
+        self.lock = threading.RLock()      # 进程内写锁：同一时刻只允许一个核心写操作
         for d in ("知识库", "索引", "日志", "临时", "设置"):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
         self.registry_path = os.path.join(self.root, "库清单.json")
         self.log_path = os.path.join(self.root, "日志", "软件日志.jsonl")
+        self.settings_path = os.path.join(self.root, "设置", "设置.json")
         self.db_path = os.path.join(self.root, "索引", "全文", "ft.sqlite")
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self.db = sqlite3.connect(self.db_path, check_same_thread=False)
@@ -209,6 +224,49 @@ class Core:
             self.db.close()
         except Exception:
             pass
+
+    # ---- 设置（设置/设置.json） ----
+    def get_settings(self):
+        """读取用户设置；缺失或损坏时回落到默认值（出站网络请求总开关默认关闭）。"""
+        data = read_json(self.settings_path, None)
+        out = dict(DEFAULT_SETTINGS)
+        if isinstance(data, dict):
+            for k in DEFAULT_SETTINGS:
+                if isinstance(data.get(k), bool):
+                    out[k] = data[k]
+            if isinstance(data.get("updated_at"), str):
+                out["updated_at"] = data["updated_at"]
+        return out
+
+    def update_settings(self, patch):
+        """只接受已知布尔开关；有变化才落盘并写软件日志。"""
+        if not isinstance(patch, dict):
+            raise ApiError("bad_request", "settings 必须是 JSON 对象", 400)
+        cur = self.get_settings()
+        changed = []
+        for k in DEFAULT_SETTINGS:
+            if k in patch:
+                v = patch[k]
+                if not isinstance(v, bool):
+                    raise ApiError("bad_request", f"{k} 必须是 true / false", 400)
+                if bool(cur.get(k)) != v:
+                    cur[k] = v
+                    changed.append(k)
+        unknown = [k for k in patch if k not in DEFAULT_SETTINGS]
+        if unknown and not changed:
+            raise ApiError("bad_request", "未知设置项：" + "、".join(map(str, unknown[:5])), 400)
+        if not changed:
+            return {k: cur[k] for k in cur if k != "updated_at"}
+        ts = now_iso()
+        out = {k: cur[k] for k in DEFAULT_SETTINGS}
+        out["updated_at"] = ts
+        write_json_atomic(self.settings_path, out)
+        if "outbound_enabled" in changed:
+            on = bool(out["outbound_enabled"])
+            self.log("ai_switch_on" if on else "ai_switch_off",
+                     "开启出站网络请求总开关" if on else "关闭出站网络请求总开关",
+                     {"switch": "outbound", "value": on})
+        return {k: out[k] for k in out if k != "updated_at"}
 
     # ---- paths ----
     def lib_root(self, lib_id):
@@ -670,7 +728,10 @@ class Core:
         lib_id, lib_name = self._lib_of_path(folder, ctx)
         eff = self.effective_egress(lib_id, (ctx or {}).get("reg"), ctx)
         wl["library_blocked"] = eff["mode"] != "standard"
-        return {"id": fm["id"], "title": fm["title"], "category": fm.get("category", ""), "topic": fm.get("topic", ""),
+        src = fm.get("source")
+        return {"id": fm["id"], "title": fm["title"], "type": fm.get("type") or "note",
+                "source": src if isinstance(src, dict) else None,
+                "category": fm.get("category", ""), "topic": fm.get("topic", ""),
                 "tags": fm.get("tags", []), "version": fm.get("version", 1), "created": fm.get("created"),
                 "updated": fm.get("updated"), "content_hash": cur, "body": body,
                 "library_id": lib_id, "library_name": lib_name, "library_mode": eff["mode"],
@@ -692,10 +753,60 @@ class Core:
                 it = self.get_item(iid, ctx=ctx)
             except (ApiError, OSError, sqlite3.Error):
                 continue
-            out.append({k: it[k] for k in ("id", "title", "category", "topic", "tags", "version", "updated", "whitelist", "library_id")})
+            out.append({k: it[k] for k in ("id", "title", "type", "source", "category", "topic", "tags", "version", "updated", "whitelist", "library_id")})
         return out
 
-    def create_item(self, lib_id, title, body, category="", topic="", tags=None):
+    @staticmethod
+    def _norm_source(source):
+        """来源记录：{kind, label, url?, site?, author?, published_at?, captured_at?}。"""
+        if source is None:
+            return None
+        if not isinstance(source, dict):
+            raise ApiError("bad_source", "source 必须是对象", 400)
+        kind = str(source.get("kind") or "").strip()
+        if kind not in SOURCE_KINDS:
+            raise ApiError("bad_source", "source.kind 只能是 file / url / note / web", 400)
+        out = {"kind": kind}
+        label = str(source.get("label") or "").strip()[:120]
+        url = str(source.get("url") or "").strip()
+        if url:
+            if len(url) > 2048 or not re.match(r"^https?://", url, re.I):
+                raise ApiError("bad_source", "source.url 必须是 http/https 完整地址", 400)
+            out["url"] = url
+            label = label or url[:120]
+        if not label:
+            raise ApiError("bad_source", "source.label 必填", 400)
+        out["label"] = label
+        for k in ("site", "author", "published_at", "captured_at"):
+            v = source.get(k)
+            if v not in (None, ""):
+                out[k] = str(v).strip()[:120 if k in ("site", "author") else 40]
+        return out
+
+    @staticmethod
+    def _norm_extras(extras):
+        """附属文件：只允许写入 扩展/ 或 附件/ 目录，防止路径穿越。"""
+        if not extras:
+            return []
+        if not isinstance(extras, dict):
+            raise ApiError("bad_extras", "extras 必须是 {相对路径: 内容} 对象", 400)
+        out = []
+        for rel, data in extras.items():
+            rel = str(rel or "").replace("\\", "/").lstrip("/")
+            parts = [p for p in rel.split("/") if p]
+            if len(parts) < 2 or parts[0] not in EXTRA_DIRS or any(p in (".", "..") for p in parts) or ":" in rel:
+                raise ApiError("bad_extras", "附属文件只能写入 扩展/ 或 附件/ 目录", 400)
+            if isinstance(data, str):
+                data = data.encode("utf-8")
+            elif isinstance(data, (bytes, bytearray)):
+                data = bytes(data)
+            else:
+                raise ApiError("bad_extras", "附属文件内容必须是字符串或字节", 400)
+            out.append(("/".join(parts), data))
+        return out
+
+    def create_item(self, lib_id, title, body, category="", topic="", tags=None,
+                    type=None, source=None, extras=None, event_action=None, event_detail=None):
         title = ("" if title is None else str(title)).strip()
         category = ("" if category is None else str(category)).strip()
         topic = ("" if topic is None else str(topic)).strip()
@@ -713,8 +824,14 @@ class Core:
         lib_dir = os.path.join(self.root, *entry["path"].split("/"))
         ts = now_iso()
         tags = norm_tags(tags)
+        source_n = self._norm_source(source)
+        extra_files = self._norm_extras(extras)
         fm = {"id": "", "title": title, "created": ts, "updated": ts, "category": category,
               "topic": topic, "tags": tags, "version": 1}
+        if type:
+            fm["type"] = str(type).strip()
+        if source_n:
+            fm["source"] = source_n
         self._next_item_id(lib_dir, entry["name"], fm)
         h = content_hash(fm, body)
         fm["content_hash"] = h
@@ -728,11 +845,22 @@ class Core:
             md = dump_md(fm, body)
             write_text_atomic(os.path.join(tmp, "正文.md"), md)
             write_text_atomic(os.path.join(tmp, "版本", "v0001.md"), md)
+            for rel, data in extra_files:
+                p = os.path.join(tmp, *rel.split("/"))
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "wb") as f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
             manifest = {"schema_version": SCHEMA_ITEM, "id": fm["id"], "title": title, "version": 1, "content_hash": h,
                         "created": ts, "updated": ts, "category": fm["category"], "topic": fm["topic"], "tags": tags,
+                        "type": fm.get("type") or "note", "source": source_n,
                         "whitelist": None, "log_head": None}
             write_json_atomic(os.path.join(tmp, "清单.json"), manifest)
             ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"), {"action": "create", "detail": {"title": title}})
+            if event_action:
+                ev = self._append_chained(os.path.join(tmp, "操作日志.jsonl"),
+                                          {"action": str(event_action), "detail": event_detail or {}})
             manifest["log_head"] = ev["event_hash"]
             write_json_atomic(os.path.join(tmp, "清单.json"), manifest)
             os.makedirs(os.path.dirname(final), exist_ok=True)
