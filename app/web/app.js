@@ -1254,9 +1254,108 @@ const AI_REASON = {
 const AI_PROVIDER = { deepseek: 'DeepSeek', openai_compatible: 'OpenAI 兼容接口', mock: '本地离线模拟（mock）' };
 let aiState = null;
 
+/* 分析项目 · 文件占位池（1:1 复刻原型 v5.0 _v5_aipool：6 格/行，满 6 个自动增行） */
+const AIP_COLS = 6;
+const AIP_EXT_KIND = {
+  image: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg', 'heic', 'tif', 'tiff'],
+  video: ['mp4', 'mov', 'webm', 'm4v', 'avi', 'mkv', 'wmv'],
+  audio: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'wma'],
+  pdf: ['pdf'],
+  word: ['doc', 'docx', 'rtf'],
+  excel: ['xls', 'xlsx', 'csv'],
+  ppt: ['ppt', 'pptx'],
+  text: ['txt', 'md', 'markdown', 'json', 'html', 'htm']
+};
+const AIP_KIND_LB = { image: '图片', video: '视频', audio: '音频', pdf: 'PDF', word: 'Word', excel: 'Excel', ppt: 'PPT', text: '文本', other: '文件' };
+const AIP_KIND_CLS = { image: 'k-img', video: 'k-video', audio: 'k-audio', pdf: 'k-pdf', word: 'k-word', excel: 'k-excel', ppt: 'k-ppt', text: 'k-text' };
+const AIP_ACCEPT = '.jpg,.jpeg,.png,.webp,.gif,.bmp,.svg,.mp4,.mov,.webm,.m4v,.avi,.mkv,.mp3,.wav,.m4a,.aac,.flac,.ogg,.pdf,.doc,.docx,.rtf,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.md,.markdown,.json,.html,.htm';
+
+function aipKindOf(ext) {
+  ext = String(ext || '').toLowerCase();
+  for (const k in AIP_EXT_KIND) { if (AIP_EXT_KIND[k].indexOf(ext) >= 0) return k; }
+  return null;
+}
+function aipFmtSize(n) {
+  n = Number(n) || 0;
+  if (!n) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+  return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+function aipKbExt(it) {
+  if (it.type === 'pdf') return 'pdf';
+  if (it.type === 'json') return 'json';
+  if (it.type === 'web') return 'html';
+  return 'md';
+}
+function aipPoolEntries(s) {
+  const byId = new Map(((s.cand && s.cand.candidates) || []).map(c => [c.id, c]));
+  const out = [];
+  s.picked.forEach(id => {
+    const it = byId.get(id);
+    if (!it) return;
+    const ext = aipKbExt(it);
+    out.push({ uid: 'aip_kb_' + it.id, src: 'kb', itemId: it.id, name: (it.title || '未命名') + '.' + ext, ext,
+               kind: aipKindOf(ext) || 'text', size: 0, label: '知识库条目' });
+  });
+  (s.local || []).forEach(f => out.push(f));
+  return out;
+}
+function aipSlotTotal(n) { return (Math.floor(n / AIP_COLS) + 1) * AIP_COLS; }
+function aipSlotHtml(e) {
+  const cls = AIP_KIND_CLS[e.kind] || '';
+  const meta = (AIP_KIND_LB[e.kind] || '文件') + (e.size ? ' · ' + aipFmtSize(e.size) : '') + ' · ' + (e.label || '本机文件');
+  return `<div class="v5aip-slot full" data-aip-id="${esc(e.uid)}" title="${esc(e.name + ' · ' + meta)}">
+    <span class="v5aip-ext ${cls}">${esc(String(e.ext || 'FILE').toUpperCase().slice(0, 4))}</span>
+    <span class="v5aip-name">${esc(e.name)}</span>
+    <span class="v5aip-kind">${esc(meta)}</span>
+    <button type="button" class="v5aip-rm" data-aip-rm="${esc(e.uid)}" title="移出占位框" aria-label="移出占位框"><svg class="ic"><use href="#i-close"></use></svg></button>
+  </div>`;
+}
+function aipPoolHtml(pool) {
+  const total = aipSlotTotal(pool.length);
+  let h = '';
+  for (let i = 0; i < total; i++) {
+    if (i < pool.length) h += aipSlotHtml(pool[i]);
+    else h += '<button type="button" class="v5aip-slot empty" data-aip-pick="1" title="点击选择文件，或把文件拖到这里"><svg class="ic"><use href="#i-doc"></use></svg><span>附件占位框</span></button>';
+  }
+  return `<div class="v5aip-grid">${h}</div>`;
+}
+function aiRerender() {
+  const m = document.querySelector('.modal-mask > .modal');
+  const top = m ? m.scrollTop : 0;
+  renderAiModal();
+  const m2 = document.querySelector('.modal-mask > .modal');
+  if (m2) m2.scrollTop = top;
+}
+function aipAddFiles(fileList) {
+  const arr = Array.from(fileList || []);
+  if (!arr.length) return 0;
+  const s = aiState;
+  if (!s) return 0;
+  if (!s.local) s.local = [];
+  let added = 0; const bad = [];
+  arr.forEach(f => {
+    const nm = String((f && f.name) || '');
+    const dot = nm.lastIndexOf('.');
+    const ext = dot >= 0 ? nm.slice(dot + 1).toLowerCase() : '';
+    const kind = aipKindOf(ext);
+    if (!nm || !kind) { if (nm) bad.push(nm); return; }
+    s.aipSeq = (s.aipSeq || 0) + 1;
+    s.local.push({ uid: 'aip_' + s.aipSeq, src: 'local', name: nm, ext, kind, size: f.size || 0, label: '本机文件' });
+    added++;
+  });
+  if (bad.length) toast('已忽略不支持的文件类型：' + bad.slice(0, 3).map(x => '「' + x + '」').join('、') + (bad.length > 3 ? ' 等 ' + bad.length + ' 个' : ''));
+  if (added) {
+    aiRerender();
+    toast('已放入 ' + added + ' 个文件到「分析项目」占位池（共 ' + (s.picked.size + s.local.length) + ' 个）');
+  }
+  return added;
+}
+
 async function openAiModal() {
   const pre = (state.checked || []).slice();
-  aiState = { step: 'pick', status: null, cand: null, picked: new Set(), direction: (state.homeAiQ || '').trim(), confirm: null, result: null, ledger: null, prevStep: 'pick', busy: false, err: '', pre };
+  aiState = { step: 'pick', status: null, cand: null, picked: new Set(), local: [], aipSeq: 0, excluded: 0, direction: (state.homeAiQ || '').trim(), confirm: null, result: null, ledger: null, prevStep: 'pick', busy: false, err: '', pre };
   state.homeAiQ = '';
   renderAiModal();
   await aiRefresh();
@@ -1269,7 +1368,18 @@ async function aiRefresh() {
     ]);
     aiState.status = st; aiState.cand = cd; aiState.err = '';
     const okIds = new Set((cd.candidates || []).filter(c => c.selectable).map(c => c.id));
-    if (aiState.pre && aiState.pre.length) { aiState.pre.forEach(id => { if (okIds.has(id)) aiState.picked.add(id); }); aiState.pre = null; }
+    if (aiState.pre && aiState.pre.length) {
+      const maxN = cd.max_items || 8;
+      let excluded = 0;
+      aiState.pre.forEach(id => {
+        if (okIds.has(id) && aiState.picked.size < maxN) aiState.picked.add(id);
+        else if (!aiState.picked.has(id)) excluded++;
+      });
+      aiState.pre = null;
+      aiState.excluded = excluded;
+    } else {
+      aiState.excluded = 0;
+    }
     aiState.picked = new Set([...aiState.picked].filter(id => okIds.has(id)));
   } catch (e) { aiState.err = e.message || '读取 AI 状态失败'; }
   renderAiModal();
@@ -1296,6 +1406,15 @@ function renderAiModal() {
   if (s.step === 'pick') {
     const cd = s.cand;
     const maxN = (cd && cd.max_items) || 8;
+    const pool = aipPoolEntries(s);
+    const total = aipSlotTotal(pool.length);
+    const rowsN = total / AIP_COLS;
+    const excl = s.excluded || 0;
+    const conn = st
+      ? (st.can_send
+        ? `已连接 ${esc(AI_PROVIDER[st.provider] || st.provider)}（${esc(st.model || '—')}）：点「生成确认卡」后先本地构造确认卡，你确认后才会发送；敏感库、受保护（白名单）、私密 / 机密级资料永不被引用。`
+        : `当前还不可发送：${esc((st.blocked_reasons || []).map(r => AI_BLOCK[r] || r).join('；') || '请先在设置 › AI 服务 中完成配置')}`)
+      : '';
     const rows = cd ? (cd.candidates || []).map(c => {
       const checked = s.picked.has(c.id);
       const dis = !c.selectable;
@@ -1307,17 +1426,36 @@ function renderAiModal() {
         </span>
       </label>`;
     }).join('') : '';
-    body = `<div class="ai-sec">1. 选择资料 <span class="muted" id="aiPickedCnt">已选 ${s.picked.size} 条</span></div>
-      ${cd ? `<div class="hint">当前库：${esc(cd.library_name || '')}${cd.library_mode === 'sensitive' ? '（敏感库：全部不可选）' : ''} · 可选 ${cd.selectable} / 共 ${cd.total} 条 · 最多选 ${maxN} 条；受保护（白名单）、敏感库、私密 / 机密级资料永不被引用。</div>` : ''}
-      <div class="ai-cand">${rows || '<div class="muted" style="margin:8px">当前库暂无可分析的条目</div>'}</div>
-      <div class="field" style="margin-top:10px"><label class="lb" for="aiDir">分析方向（可选，≤300 字）</label>
-        <input type="text" id="aiDir" maxlength="300" value="${esc(s.direction)}" placeholder="例：归纳核心观点与可执行动作，标出资料间的矛盾"></div>
-      <div class="ai-msg ${s.err ? 'err' : ''}">${esc(s.err || (s.busy ? '正在本地构造上下文并生成确认卡（不联网）…' : ''))}</div>
-      <div class="foot">
-        <button class="btn" type="button" id="aiLedgerBtn">台账</button>
-        <button class="btn" type="button" data-close>取消</button>
-        <button class="btn primary" id="aiConfirmBtn" type="button" ${(!cd || !s.picked.size || s.busy) ? 'disabled' : ''}>生成确认卡（不发送）</button>
-      </div>`;
+    body = `<div class="v5aip-box">
+      <div class="v5aip-hint">
+        <h3>在下方「分析项目」放入文件、填写「分析方向」后点「生成确认卡」（不发送）</h3>
+        <p>在资料列表中勾选的条目会放入这里的<b>文件占位框</b>中；也可以把外部的图片、视频、PDF、音频、Word / Excel / PPT 等办公文件<b>拖到占位框</b>里（或点击空占位框选择文件）。</p>
+        <p>占位框数量默认 <b>6 个</b>：第 6 个填满后自动出现第二行，第二行最后一个占位框填满时自动出现第三行，以此类推（第四行、第五行…）。占位框作为本次需要分析的文件占位池，供 AI 引用检索。</p>
+        ${conn ? `<p class="v5aip-conn">${conn}</p>` : ''}
+      </div>
+      <div class="v5aip-sec">
+        <div class="v5aip-lb">分析项目
+          <span class="sub">已放入 <b>${pool.length}</b> 个文件 · 占位池 ${total} 格（${rowsN} 行，满 ${AIP_COLS} 个自动增行）</span>
+          ${excl ? `<span class="v5aip-excl">另有 ${excl} 个所选条目受白名单保护 / 密级限制或超出单次 ${maxN} 条上限，未放入占位池（不可送 AI 分析）</span>` : ''}
+        </div>
+        <div class="v5aip-poolwrap" id="v5AiPoolWrap">${aipPoolHtml(pool)}</div>
+        <div class="v5aip-tip">支持：图片（JPG / PNG / WebP / GIF）· 视频（MP4 / MOV / WebM）· PDF · 音频（MP3 / WAV / M4A）· Word / Excel / PPT · Markdown / TXT。把文件拖到上方占位池即可加入；外部文件仅记录文件名与大小，不读取真实内容（不随本次请求发送）。</div>
+        <input type="file" id="v5AiFile" hidden multiple accept="${AIP_ACCEPT}">
+      </div>
+      <div class="v5aip-sec">
+        <div class="v5aip-lb">分析方向</div>
+        <textarea id="v5AiDir" class="v5aip-dir" rows="3" maxlength="300" spellcheck="false" placeholder="输入需要对文件进行的分析方向，如：对上述文件进行推断 XXX 的数据可能性，如果提高 XX，是否一样达成效果。">${esc(s.direction)}</textarea>
+      </div>
+    </div>
+    <div class="ai-sec" style="margin-top:14px">从当前库选择资料 <span class="muted" id="aiPickedCnt">已选 ${s.picked.size} 条</span></div>
+    ${cd ? `<div class="hint">当前库：${esc(cd.library_name || '')}${cd.library_mode === 'sensitive' ? '（敏感库：全部不可选）' : ''} · 可选 ${cd.selectable} / 共 ${cd.total} 条 · 最多选 ${maxN} 条；受保护（白名单）、敏感库、私密 / 机密级资料永不被引用。</div>` : ''}
+    <div class="ai-cand">${rows || '<div class="muted" style="margin:8px">当前库暂无可分析的条目</div>'}</div>
+    <div class="ai-msg ${s.err ? 'err' : ''}">${esc(s.err || (s.busy ? '正在本地构造上下文并生成确认卡（不联网）…' : ''))}</div>
+    <div class="foot">
+      <button class="btn" type="button" id="aiLedgerBtn">台账</button>
+      <button class="btn" type="button" data-close>取消</button>
+      <button class="btn primary" id="aiConfirmBtn" type="button" ${(!cd || !s.picked.size || s.busy) ? 'disabled' : ''}>生成确认卡（不发送）</button>
+    </div>`;
   } else if (s.step === 'confirm' && s.confirm) {
     const cc = s.confirm.confirm_card;
     const ctx = s.confirm.context || {};
@@ -1332,6 +1470,7 @@ function renderAiModal() {
       ${cc.security_notice ? `<div class="ai-notice">${esc(cc.security_notice)}</div>` : ''}
       ${(cc.warnings || []).length ? `<div class="ai-warn">${cc.warnings.map(w => '· ' + esc(w)).join('<br>')}</div>` : ''}
       <div class="ai-cand">${(cc.items || []).map(x => `<div class="ai-prow"><span class="ai-row-title">${esc(x.title)}</span>${secBadge(x.security_level, true)}<span class="muted">${esc(x.chars)} 字${x.included ? '' : ' · 未纳入'}</span></div>`).join('')}</div>
+      ${(s.local || []).length ? `<div class="hint" style="margin-top:6px">外部占位文件（仅记录文件名与大小，不读取真实内容、不随本次请求发送）：${esc(s.local.map(f => f.name).join('、'))}</div>` : ''}
       <details class="ai-ctx"><summary>查看将发送的完整上下文（含密级提示段与节选）</summary><pre>${esc(ctx.text || '')}</pre></details>
       <div class="ai-msg err">${esc(s.err || '')}</div>
       <div class="foot">
@@ -1380,7 +1519,7 @@ function renderAiModal() {
     ${statusHtml}
     ${body}`, 'ai-modal');
 
-  const dirEl = $('#aiDir');
+  const dirEl = $('#v5AiDir');
   if (dirEl) dirEl.oninput = e => { aiState.direction = e.target.value; };
   document.querySelectorAll('.ai-cb').forEach(cb => {
     cb.onchange = () => {
@@ -1390,15 +1529,48 @@ function renderAiModal() {
         if (aiState.picked.size >= maxN) { cb.checked = false; toast('最多选择 ' + maxN + ' 条资料'); return; }
         aiState.picked.add(id);
       } else aiState.picked.delete(id);
-      const btn = $('#aiConfirmBtn'); if (btn) btn.disabled = !aiState.picked.size;
-      const cnt = $('#aiPickedCnt'); if (cnt) cnt.textContent = `已选 ${aiState.picked.size} 条`;
+      aiRerender();
     };
   });
+  const poolWrap = $('#v5AiPoolWrap');
+  if (poolWrap) {
+    poolWrap.addEventListener('dragover', e => {
+      e.preventDefault();
+      try { e.dataTransfer.dropEffect = 'copy'; } catch (err) { /* 个别浏览器不支持设置 dropEffect，忽略 */ }
+      poolWrap.classList.add('is-drag');
+    });
+    poolWrap.addEventListener('dragleave', e => {
+      if (!e.relatedTarget || !poolWrap.contains(e.relatedTarget)) poolWrap.classList.remove('is-drag');
+    });
+    poolWrap.addEventListener('drop', e => {
+      e.preventDefault(); e.stopPropagation();
+      poolWrap.classList.remove('is-drag');
+      const f = e.dataTransfer && e.dataTransfer.files;
+      if (f && f.length) aipAddFiles(f); else toast('没有检测到文件：请把本机文件拖到占位框中');
+    });
+  }
+  document.querySelectorAll('[data-aip-rm]').forEach(b => {
+    b.onclick = e => {
+      e.preventDefault(); e.stopPropagation();
+      const uid = b.dataset.aipRm || '';
+      if (uid.indexOf('aip_kb_') === 0) aiState.picked.delete(uid.slice('aip_kb_'.length));
+      else aiState.local = (aiState.local || []).filter(x => x.uid !== uid);
+      aiRerender();
+    };
+  });
+  document.querySelectorAll('[data-aip-pick]').forEach(b => {
+    b.onclick = e => {
+      e.preventDefault();
+      const fi = $('#v5AiFile'); if (fi) fi.click();
+    };
+  });
+  const fileEl = $('#v5AiFile');
+  if (fileEl) fileEl.onchange = () => { aipAddFiles(fileEl.files); try { fileEl.value = ''; } catch (err) { /* 清空选择器失败无影响 */ } };
   const bConfirm = $('#aiConfirmBtn');
   if (bConfirm) bConfirm.onclick = () => once(bConfirm, async () => {
-    const dir = (($('#aiDir') && $('#aiDir').value) || '').trim();
+    const dir = (($('#v5AiDir') && $('#v5AiDir').value) || '').trim();
     aiState.direction = dir;
-    if (!aiState.picked.size) { toast('请先勾选至少一条资料'); return; }
+    if (!aiState.picked.size) { toast('请先在「分析项目」放入至少一条知识库资料（在下方列表勾选）'); return; }
     aiState.busy = true; aiState.err = ''; renderAiModal();
     try {
       const d = await api('/ai/confirm', { method: 'POST', body: JSON.stringify({ library_id: state.curLib, item_ids: [...aiState.picked], direction: dir }) });

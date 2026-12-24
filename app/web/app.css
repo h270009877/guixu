@@ -2764,3 +2764,13 @@ body{color:var(--ink);font-size:13.5px}
 .detail-tabs{overflow-x:auto;scrollbar-width:none}
 .detail-tabs::-webkit-scrollbar{display:none}
 .dtab{flex:none;white-space:nowrap}
+
+/* ── 智能分析弹窗：还原原型 v5.0「分析项目」占位池模块（抵消 .modal 通用表单/标题规则） ── */
+.modal .v5aip-box{margin-top:12px}
+.modal .v5aip-hint h3{margin:0 0 6px;font-size:13.5px;font-weight:650;line-height:1.6;color:var(--ink)}
+.modal .v5aip-lb{font-size:13px;color:var(--ink)}
+.modal textarea.v5aip-dir{display:block;width:100%;min-height:88px;height:auto;padding:11px 12px;border:1px solid var(--line-2);border-radius:11px;background:#fff;font:inherit;font-size:13px;line-height:1.75;color:var(--ink);resize:vertical;text-align:left}
+.modal textarea.v5aip-dir:focus{outline:0;border-color:#C9A15A;background:#fff;box-shadow:0 0 0 3px rgba(201,161,90,.14)}
+.modal .v5aip-slot{padding:0}
+.modal .v5aip-slot.empty{padding:0}
+.modal .v5aip-slot.full{padding:10px 8px 8px}
