@@ -11,6 +11,7 @@ v0.2.0 相对 v0.1.0 的内核增量：
 import os, re, json, hashlib, sqlite3, shutil, secrets, string, threading
 from collections import deque
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from errors import ApiError
 
@@ -26,6 +27,14 @@ SENSITIVE_VAULT_NAME = "敏感资料库"               # 私密 / 机密条目�
 GENESIS = "genesis"
 SOURCE_KINDS = ("file", "url", "note", "web")
 DEFAULT_SETTINGS = {"outbound_enabled": False}
+AI_PROVIDERS = ("deepseek", "openai_compatible", "mock")
+AI_DEFAULTS = {
+    "ai_enabled": False,
+    "ai_provider": "deepseek",
+    "ai_base_url": "https://api.deepseek.com",
+    "ai_model": "deepseek-chat",
+    "ai_api_key": "",
+}
 EXTRA_DIRS = ("扩展", "附件")
 
 
@@ -260,23 +269,59 @@ class Core:
             pass
 
     # ---- 设置（设置/设置.json） ----
-    def get_settings(self):
-        """读取用户设置；缺失或损坏时回落到默认值（出站网络请求总开关默认关闭）。"""
+    @staticmethod
+    def mask_key(key):
+        k = str(key or "")
+        if not k:
+            return ""
+        if len(k) <= 8:
+            return "*" * len(k)
+        return k[:3] + "****" + k[-4:]
+
+    def _read_settings_raw(self):
+        """内部读取完整设置（含原始 API Key）；缺失或损坏时回落到默认值。"""
         data = read_json(self.settings_path, None)
-        out = dict(DEFAULT_SETTINGS)
+        out = {**DEFAULT_SETTINGS, **AI_DEFAULTS}
         if isinstance(data, dict):
             for k in DEFAULT_SETTINGS:
                 if isinstance(data.get(k), bool):
                     out[k] = data[k]
+            if isinstance(data.get("ai_enabled"), bool):
+                out["ai_enabled"] = data["ai_enabled"]
+            prov = data.get("ai_provider")
+            if isinstance(prov, str) and prov in AI_PROVIDERS:
+                out["ai_provider"] = prov
+            for k in ("ai_base_url", "ai_model", "ai_api_key"):
+                v = data.get(k)
+                if isinstance(v, str):
+                    out[k] = v
             if isinstance(data.get("updated_at"), str):
                 out["updated_at"] = data["updated_at"]
         return out
 
+    def get_settings(self):
+        """公开读取设置：不回传原始 API Key（只给是否已设置 + 脱敏串）。"""
+        raw = self._read_settings_raw()
+        out = {k: raw[k] for k in ("outbound_enabled", "ai_enabled", "ai_provider", "ai_base_url", "ai_model")}
+        out["ai_api_key_set"] = bool(raw.get("ai_api_key"))
+        out["ai_api_key_masked"] = self.mask_key(raw.get("ai_api_key"))
+        if isinstance(raw.get("updated_at"), str):
+            out["updated_at"] = raw["updated_at"]
+        return out
+
+    def get_ai_config(self):
+        """供 services/ai_gateway 使用：含原始 API Key 的内部配置（不得直接回传前端/日志）。"""
+        raw = self._read_settings_raw()
+        out = {k: raw.get(k, v) for k, v in AI_DEFAULTS.items()}
+        out["outbound_enabled"] = bool(raw.get("outbound_enabled"))
+        return out
+
     def update_settings(self, patch):
-        """只接受已知布尔开关；有变化才落盘并写软件日志。"""
+        """更新设置：布尔开关 + AI 服务配置（ai_provider/base_url/model/api_key）。
+        校验类型与取值；有变化才落盘并写软件日志（日志与返回值均不含原始 API Key）。"""
         if not isinstance(patch, dict):
             raise ApiError("bad_request", "settings 必须是 JSON 对象", 400)
-        cur = self.get_settings()
+        cur = self._read_settings_raw()
         changed = []
         for k in DEFAULT_SETTINGS:
             if k in patch:
@@ -286,13 +331,68 @@ class Core:
                 if bool(cur.get(k)) != v:
                     cur[k] = v
                     changed.append(k)
-        unknown = [k for k in patch if k not in DEFAULT_SETTINGS]
+        if "ai_enabled" in patch:
+            v = patch["ai_enabled"]
+            if not isinstance(v, bool):
+                raise ApiError("bad_request", "ai_enabled 必须是 true / false", 400)
+            if bool(cur.get("ai_enabled")) != v:
+                cur["ai_enabled"] = v
+                changed.append("ai_enabled")
+        if "ai_provider" in patch:
+            v = patch["ai_provider"]
+            if not isinstance(v, str) or v.strip() not in AI_PROVIDERS:
+                raise ApiError("bad_provider", "ai_provider 只能是 deepseek / openai_compatible / mock", 400)
+            v = v.strip()
+            if cur.get("ai_provider") != v:
+                cur["ai_provider"] = v
+                changed.append("ai_provider")
+        if "ai_base_url" in patch:
+            v = patch["ai_base_url"]
+            if v is None:
+                v = ""
+            if not isinstance(v, str):
+                raise ApiError("bad_base_url", "ai_base_url 必须是字符串", 400)
+            v = v.strip()
+            if not v:
+                v = AI_DEFAULTS["ai_base_url"]
+            if len(v) > 500 or re.search(r"[\s\x00-\x1f]", v):
+                raise ApiError("bad_base_url", "ai_base_url 格式不正确（≤500 字符，不能含空白）", 400)
+            u = None
+            try:
+                u = urlsplit(v)
+            except Exception:
+                u = None
+            if not u or u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
+                raise ApiError("bad_base_url", "ai_base_url 必须是 http/https 完整地址，且不能携带账号密码", 400)
+            if cur.get("ai_base_url") != v:
+                cur["ai_base_url"] = v
+                changed.append("ai_base_url")
+        if "ai_model" in patch:
+            v = patch["ai_model"]
+            if not isinstance(v, str) or not v.strip() or len(v.strip()) > 80:
+                raise ApiError("bad_request", "ai_model 必须是 1–80 字符的模型名", 400)
+            v = v.strip()
+            if cur.get("ai_model") != v:
+                cur["ai_model"] = v
+                changed.append("ai_model")
+        if "ai_api_key" in patch:
+            v = patch["ai_api_key"]
+            if v is not None:
+                if not isinstance(v, str):
+                    raise ApiError("bad_request", "ai_api_key 必须是字符串", 400)
+                v = v.strip()
+                if len(v) > 300:
+                    raise ApiError("bad_request", "ai_api_key 过长（上限 300 字符）", 400)
+                if cur.get("ai_api_key") != v:
+                    cur["ai_api_key"] = v
+                    changed.append("ai_api_key")
+        unknown = [k for k in patch if k not in DEFAULT_SETTINGS and k not in AI_DEFAULTS]
         if unknown and not changed:
             raise ApiError("bad_request", "未知设置项：" + "、".join(map(str, unknown[:5])), 400)
         if not changed:
-            return {k: cur[k] for k in cur if k != "updated_at"}
+            return {k: v for k, v in self.get_settings().items() if k != "updated_at"}
         ts = now_iso()
-        out = {k: cur[k] for k in DEFAULT_SETTINGS}
+        out = {k: cur.get(k, v) for k, v in {**DEFAULT_SETTINGS, **AI_DEFAULTS}.items()}
         out["updated_at"] = ts
         write_json_atomic(self.settings_path, out)
         if "outbound_enabled" in changed:
@@ -300,7 +400,17 @@ class Core:
             self.log("ai_switch_on" if on else "ai_switch_off",
                      "开启出站网络请求总开关" if on else "关闭出站网络请求总开关",
                      {"switch": "outbound", "value": on})
-        return {k: out[k] for k in out if k != "updated_at"}
+        ai_changed = [k for k in changed if k.startswith("ai_")]
+        if ai_changed:
+            try:
+                host = urlsplit(out.get("ai_base_url") or "").hostname or ""
+            except Exception:
+                host = ""
+            self.log("ai_config_update",
+                     "更新 AI 服务配置：" + "、".join(("密钥" if k == "ai_api_key" else k) for k in ai_changed),
+                     {"keys": ai_changed, "ai_enabled": bool(out.get("ai_enabled")), "provider": out.get("ai_provider"),
+                      "model": out.get("ai_model"), "base_url_host": host, "api_key_changed": "ai_api_key" in ai_changed})
+        return {k: v for k, v in self.get_settings().items() if k != "updated_at"}
 
     # ---- paths ----
     def lib_root(self, lib_id):

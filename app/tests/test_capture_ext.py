@@ -521,7 +521,7 @@ def main():
             core.reindex()
         sr2 = c.get("/api/v1/search?q=" + urllib.parse.quote("色卡比对") + "&library_id=" + std_id).json()
         check("reindex 后元素索引可重建并命中", any(h.get("kind") == "element" for h in sr2["results"]), sr2["hits"])
-        check("抓取请求带 Guixu/0.4 标识 UA", all("Guixu/0.4" in ua for _, ua in hits("/doc.pdf")), hits("/doc.pdf")[:1])
+        check("抓取请求带 Guixu 标识 UA", all("Guixu/" in ua for _, ua in hits("/doc.pdf")), hits("/doc.pdf")[:1])
 
         check("全部通过", not FAIL, FAIL)
     finally:

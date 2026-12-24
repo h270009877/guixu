@@ -1,4 +1,4 @@
-/* 归墟 v0.4.0 前端（原生 JS，无构建）：受保护白名单 / 条目密级 / 导出拦截 / 16 项合规 / 多类型采集与元素拆分 */
+/* 归墟 v0.5.0 前端（原生 JS，无构建）：受保护白名单 / 条目密级 / 合规校验 / 多类型采集与元素拆分 / AI 智能分析网关 */
 'use strict';
 
 const state = { libs: [], curLib: null, items: [], q: '', selected: null, item: null, logs: [], settings: { outbound_enabled: false } };
@@ -12,7 +12,8 @@ const ACTIONS = {
   compliance_check: '合规校验', compliance_refactor: '自动重构',
   web_fetch_start: '开始抓取', web_fetch_done: '抓取结束', import_commit: '网页入库',
   asset_localize: '图片本地化', split_apply: '章节拆分', web_batch_done: '批量抓取',
-  ai_switch_on: '开启出站', ai_switch_off: '关闭出站'
+  ai_switch_on: '开启出站', ai_switch_off: '关闭出站',
+  ai_config_update: 'AI 服务配置', ai_blocked: 'AI 出站拒绝', ai_request: 'AI 请求', ai_response: 'AI 响应'
 };
 const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
 const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
@@ -532,12 +533,206 @@ function openImportModal() {
   });
 }
 
+/* ---------- 智能分析（M4：候选筛选 → 确认卡 → 确认发送 → 台账） ---------- */
+const AI_BLOCK = {
+  ai_disabled: 'AI 智能分析未启用（设置 › AI 服务 中开启）',
+  ai_not_configured: 'AI 服务配置不完整（接口地址 / 模型 / API Key）',
+  outbound_disabled: '「出站网络请求」总开关未开启'
+};
+const AI_REASON = {
+  library_sensitive: '敏感库禁止 AI 分析',
+  protected_whitelist: '受保护（白名单）不被引用',
+  security_sensitive: '私密 / 机密级不被引用',
+  item_not_in_library: '不属于当前库'
+};
+const AI_PROVIDER = { deepseek: 'DeepSeek', openai_compatible: 'OpenAI 兼容接口', mock: '本地离线模拟（mock）' };
+let aiState = null;
+
+async function openAiModal() {
+  aiState = { step: 'pick', status: null, cand: null, picked: new Set(), direction: '', confirm: null, result: null, ledger: null, prevStep: 'pick', busy: false, err: '' };
+  renderAiModal();
+  await aiRefresh();
+}
+async function aiRefresh() {
+  try {
+    const [st, cd] = await Promise.all([
+      api('/ai/status'),
+      api('/ai/candidates?library_id=' + encodeURIComponent(state.curLib || ''))
+    ]);
+    aiState.status = st; aiState.cand = cd; aiState.err = '';
+    const okIds = new Set((cd.candidates || []).filter(c => c.selectable).map(c => c.id));
+    aiState.picked = new Set([...aiState.picked].filter(id => okIds.has(id)));
+  } catch (e) { aiState.err = e.message || '读取 AI 状态失败'; }
+  renderAiModal();
+}
+function renderAiModal() {
+  const s = aiState;
+  if (!s) return;
+  const st = s.status;
+  const statusHtml = st
+    ? `<div class="ai-status">
+        <span class="ai-pill ${st.can_send ? (st.provider === 'mock' ? 'sim' : 'ok') : 'no'}">${st.can_send ? (st.provider === 'mock' ? '可模拟发送' : '可发送') : '暂不可发送'}</span>
+        <span class="type-chip">${esc(AI_PROVIDER[st.provider] || st.provider)}</span>
+        <span class="type-chip">${esc(st.model || '—')}</span>
+        <span class="type-chip ${st.outbound_enabled ? '' : 'protect'}">出站总开关：${st.outbound_enabled ? '开' : '关'}</span>
+        <span class="type-chip ${(st.api_key_set || st.provider === 'mock') ? '' : 'protect'}">API Key：${st.provider === 'mock' ? '免' : (st.api_key_set ? '已配置 ' + esc(st.api_key_masked || '') : '未配置')}</span>
+        <span class="type-chip">台账链：${st.ledger && st.ledger.chain ? (st.ledger.chain.ok ? '校验通过 · ' + st.ledger.chain.events + ' 条' : '校验异常') : '—'}</span>
+        ${(st.blocked_reasons || []).length ? `<div class="ai-block">当前阻断：${st.blocked_reasons.map(r => esc(AI_BLOCK[r] || r)).join('；')}</div>` : ''}
+        ${st.provider === 'mock' ? '<div class="hint">当前为离线模拟（mock）：不访问任何网络，仅用于演示与验证「确认 → 发送 → 台账」链路。</div>' : ''}
+        <div class="hint">接口地址：<code>${esc(st.base_url || '')}</code> · 台账：<code>${esc((st.ledger && st.ledger.file) || '')}</code></div>
+      </div>`
+    : `<div class="ai-status"><div class="hint">${esc(s.err || '正在读取 AI 服务状态…')}</div></div>`;
+
+  let body = '';
+  if (s.step === 'pick') {
+    const cd = s.cand;
+    const maxN = (cd && cd.max_items) || 8;
+    const rows = cd ? (cd.candidates || []).map(c => {
+      const checked = s.picked.has(c.id);
+      const dis = !c.selectable;
+      return `<label class="ai-row ${dis ? 'dis' : ''}">
+        <input type="checkbox" class="ai-cb" data-id="${esc(c.id)}" ${checked ? 'checked' : ''} ${dis ? 'disabled' : ''}>
+        <span class="ai-row-main">
+          <span class="ai-row-head"><span class="ai-row-title">${esc(c.title)}</span>${secBadge(c.security_level, true)}${dis ? `<span class="ai-reason">${esc(AI_REASON[c.reason] || c.reason || '不可选')}</span>` : ''}</span>
+          <span class="muted ai-row-meta">${esc(c.category || '收件箱')} / ${esc(c.topic || '通用')} · ${esc(c.chars)} 字 · ${esc(fmtTime(c.updated))}${c.protected ? ' · 受保护' : ''}</span>
+        </span>
+      </label>`;
+    }).join('') : '';
+    body = `<div class="ai-sec">1. 选择资料 <span class="muted" id="aiPickedCnt">已选 ${s.picked.size} 条</span></div>
+      ${cd ? `<div class="hint">当前库：${esc(cd.library_name || '')}${cd.library_mode === 'sensitive' ? '（敏感库：全部不可选）' : ''} · 可选 ${cd.selectable} / 共 ${cd.total} 条 · 最多选 ${maxN} 条；受保护（白名单）、敏感库、私密 / 机密级资料永不被引用。</div>` : ''}
+      <div class="ai-cand">${rows || '<div class="muted" style="margin:8px">当前库暂无可分析的条目</div>'}</div>
+      <div class="field" style="margin-top:10px"><label class="lb" for="aiDir">分析方向（可选，≤300 字）</label>
+        <input type="text" id="aiDir" maxlength="300" value="${esc(s.direction)}" placeholder="例：归纳核心观点与可执行动作，标出资料间的矛盾"></div>
+      <div class="ai-msg ${s.err ? 'err' : ''}">${esc(s.err || (s.busy ? '正在本地构造上下文并生成确认卡（不联网）…' : ''))}</div>
+      <div class="foot">
+        <button class="btn" type="button" id="aiLedgerBtn">台账</button>
+        <button class="btn" type="button" data-close>取消</button>
+        <button class="btn primary" id="aiConfirmBtn" type="button" ${(!cd || !s.picked.size || s.busy) ? 'disabled' : ''}>生成确认卡（不发送）</button>
+      </div>`;
+  } else if (s.step === 'confirm' && s.confirm) {
+    const cc = s.confirm.confirm_card;
+    const ctx = s.confirm.context || {};
+    body = `<div class="ai-sec">2. 发送前确认卡 <span class="muted">此刻尚未发出任何数据</span></div>
+      <div class="warn-box">${esc(cc.message)}</div>
+      <div class="ai-kv">
+        <div><span class="k">发送目标</span><span class="v">${esc(AI_PROVIDER[cc.provider] || cc.provider)} / ${esc(cc.model)} · <code>${esc(cc.base_url_host || cc.base_url)}</code></span></div>
+        <div><span class="k">资料规模</span><span class="v">纳入 ${esc(cc.counts.included)} / 共选 ${esc(cc.counts.items)} 条 · 共 ${esc(cc.counts.chars)} 字${cc.truncated ? ' · 超出部分已截断节选' : ''}</span></div>
+        <div><span class="k">最高密级</span><span class="v">${secBadge(cc.security_level)}</span></div>
+        <div><span class="k">确认令牌</span><span class="v"><code>${esc(cc.confirm_token)}</code> · 有效至 ${esc(fmtTime(cc.expires_at))}（${esc(cc.ttl_s)} 秒，一次性）</span></div>
+      </div>
+      ${cc.security_notice ? `<div class="ai-notice">${esc(cc.security_notice)}</div>` : ''}
+      ${(cc.warnings || []).length ? `<div class="ai-warn">${cc.warnings.map(w => '· ' + esc(w)).join('<br>')}</div>` : ''}
+      <div class="ai-cand">${(cc.items || []).map(x => `<div class="ai-prow"><span class="ai-row-title">${esc(x.title)}</span>${secBadge(x.security_level, true)}<span class="muted">${esc(x.chars)} 字${x.included ? '' : ' · 未纳入'}</span></div>`).join('')}</div>
+      <details class="ai-ctx"><summary>查看将发送的完整上下文（含密级提示段与节选）</summary><pre>${esc(ctx.text || '')}</pre></details>
+      <div class="ai-msg err">${esc(s.err || '')}</div>
+      <div class="foot">
+        <button class="btn" type="button" id="aiBackBtn">返回修改</button>
+        <button class="btn primary" id="aiSendBtn" type="button" ${s.busy ? 'disabled' : ''}>${s.busy ? '正在发送…' : (cc.provider === 'mock' ? '确认发送（本地模拟，零网络）' : '确认发送')}</button>
+      </div>`;
+  } else if (s.step === 'result' && s.result) {
+    const r = s.result, p = r.result.parsed, raw = r.result.raw_text || '';
+    const parsedHtml = p
+      ? `${p.summary ? `<p><b>摘要：</b>${esc(p.summary)}</p>` : ''}
+        ${(p.conclusions || []).length ? `<div class="ai-sub">结论</div><ul>${p.conclusions.map(c => typeof c === 'string' ? `<li>${esc(c)}</li>` : `<li>${esc(c.text || '')}${(c.citations || []).length ? `<span class="muted"> ${esc([].concat(c.citations).map(x => '[' + x + ']').join(' '))}</span>` : ''}</li>`).join('')}</ul>` : ''}
+        ${(p.gaps || []).length ? `<div class="ai-sub">资料缺口</div><ul>${p.gaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+        ${(p.actions || []).length ? `<div class="ai-sub">建议动作</div><ul>${p.actions.map(a => `<li>${esc(typeof a === 'string' ? a : (a.text || JSON.stringify(a)))}</li>`).join('')}</ul>` : ''}`
+      : `<pre class="ai-raw">${esc(raw)}</pre>`;
+    body = `<div class="ai-sec">3. 分析结果 <span class="muted">${esc(r.analysis_id)}</span></div>
+      ${r.result.parse_note ? `<div class="ai-warn">解析提示：${esc(r.result.parse_note)}</div>` : ''}
+      ${p && p.mock ? '<div class="hint">本次为离线模拟（mock）返回，未向任何外部服务发送数据。</div>' : ''}
+      <div class="ai-kv">
+        <div><span class="k">服务</span><span class="v">${esc(AI_PROVIDER[r.provider] || r.provider)} / ${esc(r.model)} · HTTP ${esc(r.http_status)} · ${esc(r.elapsed_ms)} ms</span></div>
+        <div><span class="k">用量</span><span class="v"><code>${esc(JSON.stringify(r.usage || {}))}</code></span></div>
+        <div><span class="k">最高密级</span><span class="v">${secBadge((r.context || {}).security_level || 'public')}</span></div>
+        <div><span class="k">记录</span><span class="v"><code>${esc(r.record_file || '')}</code> · 台账事件 <code>${esc(String(r.ledger || '').slice(0, 16))}…</code></span></div>
+      </div>
+      <div class="ai-result">${parsedHtml}</div>
+      <div class="foot">
+        <button class="btn" type="button" id="aiLedgerBtn">台账</button>
+        <button class="btn primary" type="button" data-close>完成</button>
+      </div>`;
+  } else if (s.step === 'ledger') {
+    const lg = s.ledger;
+    const rows = lg ? (lg.entries || []).map(e => `<div class="ai-lrow">
+      <span class="ai-pill ${e.status === 'ok' ? 'ok' : 'no'}">${esc(e.status)}</span>
+      <span class="ai-lmain"><b>${esc(e.provider || '')} / ${esc(e.model || '')}</b> · ${esc((e.item_ids || []).length)} 条 · ${esc(e.chars || 0)} 字
+        ${e.analysis_id ? ` · <code>${esc(e.analysis_id)}</code>` : ''}${e.reason ? ` · ${esc(e.reason)}` : ''}
+        <span class="muted">${esc(fmtTime(e.at))} · 密级 ${esc(e.security_level || '')}${e.elapsed_ms != null ? ' · ' + esc(e.elapsed_ms) + ' ms' : ''}</span></span>
+    </div>`).join('') : '';
+    body = `<div class="ai-sec">AI 出站台账 <span class="muted">${esc((lg && lg.ledger_file) || '')} · 共 ${esc(lg ? lg.count : 0)} 条 · 哈希链${lg && lg.chain && lg.chain.ok ? '校验通过' : '校验异常'}</span></div>
+      <div class="ai-cand">${rows || '<div class="muted" style="margin:8px">暂无台账记录</div>'}</div>
+      <div class="foot">
+        <button class="btn" type="button" id="aiLedgerBack">返回</button>
+        <button class="btn primary" type="button" data-close>关闭</button>
+      </div>`;
+  }
+
+  modal(`<h2>智能分析 <span class="muted" style="margin-left:0">候选筛选 → 确认卡 → 确认发送 → 台账</span></h2>
+    ${statusHtml}
+    ${body}`, 'ai-modal');
+
+  const dirEl = $('#aiDir');
+  if (dirEl) dirEl.oninput = e => { aiState.direction = e.target.value; };
+  document.querySelectorAll('.ai-cb').forEach(cb => {
+    cb.onchange = () => {
+      const id = cb.dataset.id;
+      const maxN = (aiState.cand && aiState.cand.max_items) || 8;
+      if (cb.checked) {
+        if (aiState.picked.size >= maxN) { cb.checked = false; toast('最多选择 ' + maxN + ' 条资料'); return; }
+        aiState.picked.add(id);
+      } else aiState.picked.delete(id);
+      const btn = $('#aiConfirmBtn'); if (btn) btn.disabled = !aiState.picked.size;
+      const cnt = $('#aiPickedCnt'); if (cnt) cnt.textContent = `已选 ${aiState.picked.size} 条`;
+    };
+  });
+  const bConfirm = $('#aiConfirmBtn');
+  if (bConfirm) bConfirm.onclick = () => once(bConfirm, async () => {
+    const dir = (($('#aiDir') && $('#aiDir').value) || '').trim();
+    aiState.direction = dir;
+    if (!aiState.picked.size) { toast('请先勾选至少一条资料'); return; }
+    aiState.busy = true; aiState.err = ''; renderAiModal();
+    try {
+      const d = await api('/ai/confirm', { method: 'POST', body: JSON.stringify({ library_id: state.curLib, item_ids: [...aiState.picked], direction: dir }) });
+      aiState.confirm = d; aiState.step = 'confirm'; aiState.busy = false; aiState.err = '';
+    } catch (e) { aiState.busy = false; aiState.err = e.message || '生成确认卡失败'; }
+    renderAiModal();
+  });
+  const bBack = $('#aiBackBtn');
+  if (bBack) bBack.onclick = () => { aiState.step = 'pick'; aiState.confirm = null; aiState.err = ''; renderAiModal(); };
+  const bSend = $('#aiSendBtn');
+  if (bSend) bSend.onclick = () => once(bSend, async () => {
+    const tok = aiState.confirm && aiState.confirm.confirm_token;
+    if (!tok) return;
+    aiState.busy = true; aiState.err = ''; renderAiModal();
+    try {
+      const d = await api('/ai/send', { method: 'POST', timeout: 90000, body: JSON.stringify({ confirm_token: tok, confirm: true }) });
+      aiState.result = d; aiState.step = 'result'; aiState.busy = false;
+      try { aiState.status = await api('/ai/status'); } catch (e) { /* 状态刷新失败不阻断结果展示 */ }
+      toast('分析完成：' + d.analysis_id);
+    } catch (e) { aiState.busy = false; aiState.err = (e.message || '发送失败') + '（如确认令牌已失效，请返回重新生成）'; }
+    renderAiModal();
+  });
+  const bLedger = $('#aiLedgerBtn');
+  if (bLedger) bLedger.onclick = () => once(bLedger, async () => {
+    aiState.prevStep = aiState.step;
+    try {
+      const d = await api('/ai/ledger?limit=40');
+      aiState.ledger = d; aiState.step = 'ledger'; aiState.err = '';
+      try { aiState.status = await api('/ai/status'); } catch (e2) { /* 状态刷新失败不阻断台账展示 */ }
+    } catch (e) { toast(e.message); }
+    renderAiModal();
+  });
+  const bLBack = $('#aiLedgerBack');
+  if (bLBack) bLBack.onclick = () => { aiState.step = aiState.prevStep || 'pick'; renderAiModal(); };
+}
+
 /* ---------- 设置 ---------- */
 function openSettingsModal() {
   const cur = state.libs.find(l => l.library_id === state.curLib) || {};
   const zoom = localStorage.getItem('gx_zoom') || '100';
   const eff = cur.mode === 'sensitive' ? '敏感库（禁止一切出网）' : '通用库';
   const outbound = !!(state.settings && state.settings.outbound_enabled);
+  const ai = Object.assign({ ai_enabled: false, ai_provider: 'deepseek', ai_base_url: 'https://api.deepseek.com', ai_model: 'deepseek-chat', ai_api_key_set: false, ai_api_key_masked: '' }, state.settings || {});
   modal(`<h2>设置</h2>
     <div class="field"><label class="lb" for="setZoom">界面缩放（决策 51-B：四档）</label>
       <select id="setZoom">${['90', '100', '110', '125'].map(z => `<option value="${z}" ${z === zoom ? 'selected' : ''}>${z}%</option>`).join('')}</select></div>
@@ -545,6 +740,19 @@ function openSettingsModal() {
     <h3>出站网络请求（总开关）</h3>
     <div class="hint" style="margin-bottom:6px">当前：<b>${outbound ? '已开启' : '已关闭（默认）'}</b>。开启后外部请求（网页抓取 / AI 分析）才会出站；敏感库始终禁止出站；开关变更写软件日志。</div>
     <button class="btn small ${outbound ? 'danger' : ''}" id="swOutbound" type="button">${outbound ? '关闭出站网络请求' : '开启出站网络请求'}</button>
+    <hr>
+    <h3>AI 智能分析（唯一出站口）</h3>
+    <div class="hint" style="margin-bottom:6px">仅在你生成确认卡并点「确认发送」后，才会把所选资料的节选发往以下服务；敏感库、受保护（白名单）、私密 / 机密级资料永不被选中；关闭出站总开关时零请求。API Key 仅保存在本机设置文件，界面只显示脱敏值；配置变更写入软件日志（不含密钥）。</div>
+    <div class="field"><label class="chk"><input type="checkbox" id="aiEnabled" ${ai.ai_enabled ? 'checked' : ''}> 启用 AI 智能分析</label></div>
+    <div class="grid2">
+      <div class="field"><label class="lb" for="aiProvider">服务商</label>
+        <select id="aiProvider">${Object.keys(AI_PROVIDER).map(k => `<option value="${k}" ${k === ai.ai_provider ? 'selected' : ''}>${esc(AI_PROVIDER[k])}</option>`).join('')}</select></div>
+      <div class="field"><label class="lb" for="aiModel">模型</label><input type="text" id="aiModel" maxlength="80" value="${esc(ai.ai_model || '')}" placeholder="如 deepseek-chat"></div>
+    </div>
+    <div class="field"><label class="lb" for="aiBase">接口地址（OpenAI 兼容，https）</label><input type="text" id="aiBase" maxlength="500" value="${esc(ai.ai_base_url || '')}" placeholder="https://api.deepseek.com"></div>
+    <div class="field"><label class="lb" for="aiKey">API Key ${ai.ai_api_key_set ? '（已配置，留空不修改）' : '（未配置）'}</label>
+      <input type="password" id="aiKey" maxlength="300" autocomplete="off" placeholder="${ai.ai_api_key_set ? '已保存：' + esc(ai.ai_api_key_masked || '') + '（留空不改）' : 'sk-…'}"></div>
+    <button class="btn small" id="aiSave" type="button">保存 AI 服务配置</button>
     <hr>
     <h3>当前知识库 · 出站策略</h3>
     <div class="hint" style="margin-bottom:6px">${esc(cur.name || '')}：<b>${esc(eff)}</b>（代次 ${esc(cur.generation || 1)}，校验${cur.verified ? '通过' : '未通过：' + esc(cur.reason)}）</div>
@@ -563,6 +771,22 @@ function openSettingsModal() {
     <button class="btn small" id="nlSave" type="button">创建知识库</button>
     <div class="foot"><button class="btn primary" type="button" data-close>完成</button></div>`);
   $('#setZoom').onchange = e => { localStorage.setItem('gx_zoom', e.target.value); applyZoom(); };
+  if ($('#aiSave')) $('#aiSave').onclick = () => once($('#aiSave'), async () => {
+    const patch = {
+      ai_enabled: $('#aiEnabled').checked,
+      ai_provider: $('#aiProvider').value,
+      ai_base_url: ($('#aiBase').value || '').trim(),
+      ai_model: ($('#aiModel').value || '').trim()
+    };
+    const key = ($('#aiKey').value || '').trim();
+    if (key) patch.ai_api_key = key;
+    try {
+      const s = await api('/settings', { method: 'PATCH', body: JSON.stringify(patch) });
+      state.settings = Object.assign({}, state.settings, s.settings || {});
+      toast('AI 服务配置已保存' + (key ? '（API Key 已更新）' : ''));
+      openSettingsModal();
+    } catch (e) { toast(e.message); }
+  });
   if ($('#swOutbound')) $('#swOutbound').onclick = () => once($('#swOutbound'), async () => {
     const want = !state.settings.outbound_enabled;
     try {
@@ -608,9 +832,9 @@ async function openLogsModal() {
 }
 
 /* ---------- 弹窗基础 ---------- */
-function modal(inner) {
+function modal(inner, cls) {
   const root = $('#modalRoot');
-  root.innerHTML = `<div class="modal-mask" data-mask><div class="modal" role="dialog" aria-modal="true">${inner}</div></div>`;
+  root.innerHTML = `<div class="modal-mask" data-mask><div class="modal ${cls ? esc(cls) : ''}" role="dialog" aria-modal="true">${inner}</div></div>`;
   root.querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
   root.querySelector('[data-mask]').addEventListener('mousedown', e => { if (e.target.hasAttribute('data-mask')) closeModal(); });
 }
@@ -637,6 +861,7 @@ function bind() {
   $('#list').onclick = e => { const b = e.target.closest('.item-card'); if (b) openItem(b.dataset.id); };
   $('#btnNew').onclick = openNewModal;
   $('#btnImport').onclick = openImportModal;
+  $('#btnAi').onclick = () => openAiModal().catch(e => toast(e.message));
   $('#btnSettings').onclick = openSettingsModal;
   $('#btnLogs').onclick = () => openLogsModal().catch(e => toast(e.message));
 }
