@@ -78,6 +78,35 @@ def main():
         check("graph 统计一致", gp["stats"]["nodes"] == len(gp["nodes"]) and gp["stats"]["edges"] == len(gp["edges"]) and gp["stats"]["items"] == 3, gp["stats"])
         check("graph limit 生效", len(c.get("/api/v1/graph", params={"library_id": std_id, "limit": 5}).json()["nodes"]) <= 5)
 
+        # ---------- 关键词关系谱（界面原型 v5：关键词 / 标签 → 星形关联条目） ----------
+        gk = c.get("/api/v1/graph", params={"library_id": std_id, "keyword": "精修"}).json()
+        check("关键词关系谱：命中 2 篇且中心关键词解析为标签",
+              gk["mode"] == "keyword_relations" and gk["keyword"] == "精修" and gk["total"] == 2
+              and gk["resolved"]["kind"] == "tag" and gk["resolved"]["tag"]["name"] == "精修", gk)
+        check("关键词关系谱：标签双计数（含子标签 / 仅自身）",
+              gk["counts"] == {"incl": 2, "self": 2} and gk["resolved"]["tag"]["self"] == 2, gk["counts"])
+        check("关键词关系谱：命中明细字段与命次数",
+              {"title_count", "tag_hit", "body_count", "only_tag", "score"} <= set(gk["hits"][0])
+              and gk["hits"][0]["id"] == sop["id"] and gk["hits"][0]["title_count"] >= 1
+              and gk["hits"][0]["tag_hit"] == 1, gk["hits"])
+        gk2 = c.get("/api/v1/graph", params={"library_id": std_id, "keyword": "材质"}).json()
+        check("关键词关系谱：标签命中加权排在标题命中之上的同分项前",
+              gk2["total"] == 2 and gk2["hits"][0]["id"] == optics["id"], [h["id"] for h in gk2["hits"]])
+        gk3 = c.get("/api/v1/graph", params={"library_id": std_id, "keyword": "不存在的词xyz"}).json()
+        check("关键词关系谱：无命中 → 空 hits + 自由关键词",
+              gk3["total"] == 0 and gk3["hits"] == [] and gk3["resolved"]["kind"] == "free", gk3)
+        gk4 = c.get("/api/v1/graph", params={"library_id": std_id, "keyword": "#精修"}).json()
+        check("关键词关系谱：#标签 → 仅标签 · 含子标签范围",
+              gk4["scope"] == "tag_incl" and gk4["total"] == 2 and gk4["keyword"] == "精修", gk4)
+        gk5 = c.get("/api/v1/graph", params={"library_id": std_id, "keyword": "精修", "scope": "title"}).json()
+        check("关键词关系谱：仅标题范围",
+              gk5["scope"] == "title" and gk5["total"] == 2 and all(h["title_count"] > 0 for h in gk5["hits"]), gk5)
+        gk6 = c.get("/api/v1/graph", params={"library_id": std_id, "keyword": "精修", "cap": 24}).json()
+        check("关键词关系谱：标签表按篇数降序", gk6["tags"][0]["name"] == "精修" and gk6["tags"][0]["self"] == 2, gk6["tags"])
+        check("关键词关系谱：范围文案", gk["scope_text"] == "标题 + 正文 + 标签" and gk4["scope_text"] == "仅标签 · 含子标签", [gk["scope_text"], gk4["scope_text"]])
+        gk8 = c.get("/api/v1/graph", params={"library_id": std_id, "keyword": "  "}).json()
+        check("关键词关系谱：空白关键词回落旧共现图", "nodes" in gk8 and "hits" not in gk8, list(gk8)[:6])
+
         # ---------- 相似推荐 ----------
         sm = c.get(f"/api/v1/items/{sop['id']}/similar").json()
         check("similar 返回同库候选且不含自身", all(x["id"] != sop["id"] for x in sm["similar"]) and sm["total_candidates"] == 2, sm)

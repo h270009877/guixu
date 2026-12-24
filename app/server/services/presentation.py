@@ -915,6 +915,123 @@ def keyword_graph(core, library_id=None, limit=40):
             "nodes": nodes, "edges": edges}
 
 
+# ---------------- 关键词关系谱（v5 原型：关键词 / 标签 → 星形关联条目） ----------------
+GRAPH_TAG_ALIAS = {"验收标准": "验收", "修图": "精修"}
+GRAPH_SCOPE_TEXT = {"all": "标题 + 正文 + 标签", "title": "仅标题",
+                    "tag_incl": "仅标签 · 含子标签", "tag_self": "仅标签 · 仅自身"}
+
+
+def _graph_tag_table(items):
+    """库内标签表（标签名 → 含子标签篇数 self）；按 self 降序、名称升序。"""
+    table = {}
+    for it in items:
+        for t in it.get("tags") or []:
+            name = str(t).strip()
+            if not name:
+                continue
+            key = name.lower()
+            if key not in table:
+                table[key] = {"key": key, "name": name,
+                              "id": "tg_" + sha256_hex(key)[:6].upper(), "self": 0}
+            table[key]["self"] += 1
+    return sorted(table.values(), key=lambda t: (-t["self"], t["name"]))
+
+
+def _graph_resolve_kw(raw, table):
+    """解析关键词：#标签 / tag:标签 / tag:=标签 / title:词 前缀可指定匹配方式（与原型 v5 口径一致）。"""
+    s = str(raw or "").strip()
+    scope, kw = "", s
+    if s.startswith("tag:="):
+        scope, kw = "tag_self", s[5:]
+    elif s.startswith("tag:"):
+        scope, kw = "tag_incl", s[4:]
+    elif s.startswith("title:"):
+        scope, kw = "title", s[6:]
+    elif s.startswith("#"):
+        scope, kw = "tag_incl", s[1:]
+    kw = re.sub(r"\s+", " ", kw.strip())[:24].strip()
+    lk = kw.lower()
+    tag = next((t for t in table if t["key"] == lk), None)
+    alias = False
+    if tag is None and kw in GRAPH_TAG_ALIAS:
+        tag = next((t for t in table if t["key"] == GRAPH_TAG_ALIAS[kw].lower()), None)
+        alias = bool(tag)
+    return {"kw": kw, "scope": scope, "tag": tag, "kind": "tag" if tag else "free", "alias": alias}
+
+
+def keyword_relations(core, library_id=None, keyword="", scope="all", cap=24):
+    """关键词关系谱：以关键词或标签为中心节点，匹配 标题 / 标签 / 正文 命中的条目（本地计算，不出网）。
+    返回字段与原型 v5「关键词关系谱 v1.1」一致：hits 带 title_count / tag_hit / body_count / only_tag / score。"""
+    try:
+        cap = max(24, min(int(cap), 60))
+    except (TypeError, ValueError):
+        cap = 24
+    reg = core._registry()
+    lib_id = library_id or reg.get("current_library_id")
+    entry = next((e for e in reg.get("libraries", []) if e.get("library_id") == lib_id), None)
+    items = core.list_items(lib_id, limit=2000)
+    table = _graph_tag_table(items)
+    r = _graph_resolve_kw(keyword, table)
+    scope = scope if scope in GRAPH_SCOPE_TEXT else "all"
+    eff = r["scope"] or scope
+    q = r["kw"].lower()
+    bodies = {}
+    if q:
+        try:
+            rows = core.db.execute("SELECT id, body FROM docs WHERE library_id=?", (lib_id or "",)).fetchall()
+            bodies = {row[0]: (row[1] or "") for row in rows}
+        except Exception:
+            bodies = {}
+    hits = []
+    if q:
+        tag = r["tag"]
+        for it in items:
+            title = str(it.get("title") or "")
+            tl = title.lower()
+            tags = [str(t) for t in (it.get("tags") or [])]
+            tag_names = []
+            if tag:
+                tag_names = [t for t in tags
+                             if t.lower() == tag["key"]
+                             or (eff == "tag_incl" and t.lower().startswith(tag["key"] + "/"))]
+            tag_hit = len(tag_names)
+            title_count = tl.count(q)
+            body_count = bodies.get(it["id"], "").lower().count(q)
+            if eff == "title":
+                hit = title_count > 0
+            elif eff in ("tag_incl", "tag_self"):
+                hit = tag_hit > 0
+            else:
+                hit = title_count > 0 or tag_hit > 0 or body_count > 0
+            if not hit:
+                continue
+            only_tag = tag_hit > 0 and title_count == 0 and body_count == 0
+            score = (3 if title_count > 0 else 0) + min(tag_hit, 5) * 2 + min(body_count, 10) * 0.4
+            hits.append({"id": it["id"], "title": title, "type": it.get("type") or "note",
+                         "category": it.get("category") or "", "tags": tags,
+                         "updated": it.get("updated") or "", "in_title": title_count > 0,
+                         "title_count": title_count, "tag_hit": tag_hit, "tag_names": tag_names,
+                         "body_count": body_count, "score": round(score, 2), "only_tag": only_tag})
+        # 与原型排序一致：score 降序 → updated 降序 → id 升序（稳定排序分三步）
+        hits.sort(key=lambda h: h["id"])
+        hits.sort(key=lambda h: h["updated"], reverse=True)
+        hits.sort(key=lambda h: -h["score"])
+    cnt_self = 0
+    if r["tag"]:
+        cnt_self = sum(1 for it in items
+                       if any(str(t).lower() == r["tag"]["key"] for t in (it.get("tags") or [])))
+    total = len(hits)
+    return {"library_id": lib_id, "library_name": entry.get("name") if entry else None,
+            "mode": "keyword_relations", "raw": str(keyword or ""), "keyword": r["kw"],
+            "scope": eff, "scope_text": GRAPH_SCOPE_TEXT[eff],
+            "resolved": {"kind": r["kind"], "alias": r["alias"],
+                         "tag": ({"key": r["tag"]["key"], "name": r["tag"]["name"],
+                                  "id": r["tag"]["id"], "self": r["tag"]["self"]} if r["tag"] else None)},
+            "counts": {"incl": total, "self": cnt_self},
+            "total": total, "cap": cap, "truncated": total > cap,
+            "tags": table, "hits": hits[:cap]}
+
+
 # ---------------- 工作台 ----------------
 
 def _greeting():

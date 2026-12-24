@@ -1876,7 +1876,7 @@ function updateShell() {
     if (sub) sub.textContent = (wb && wb.greeting) ? `${wb.greeting}，${pend > 0 ? '今天有 ' + pend + ' 条总结待确认' : '今天还没有待确认的总结'}` : '本地知识库 · 全部在你这台电脑上';
   } else if (v === 'graph') {
     if (t) t.textContent = '关键词图谱';
-    if (sub) sub.textContent = `${cur.name || '知识库'} · 标签 + 标题关键词共现 · 本地计算`;
+    if (sub) sub.textContent = '以关键词为中心，看它关联了哪些条目';
   } else {
     if (t) t.textContent = state.q ? '搜索结果' : state.view === 'inbox' ? '收件箱' : state.tag ? '标签筛选' : state.cat ? state.cat : '全部知识';
     if (sub) sub.textContent = `${cur.name || '知识库'} · ${(state.items || []).length} 条${state.q ? ' · 搜索「' + state.q + '」' : state.tag ? ' · 标签「' + state.tag + '」' : ' · 本地存储'}`;
@@ -1919,14 +1919,10 @@ function switchView(v) {
 async function loadWorkbench(silent) {
   const libQ = 'library_id=' + encodeURIComponent(state.curLib || '');
   try {
-    const [wb, gp] = await Promise.all([
-      api('/workbench?' + libQ),
-      api('/graph?' + libQ + '&limit=30').catch(() => null)
-    ]);
-    state.wb = wb; state.graph = gp;
-    renderWorkbench(wb, gp);
+    const wb = await api('/workbench?' + libQ);
+    state.wb = wb;
+    renderWorkbench(wb);
     updateShell();
-    if (state.view === 'graph') renderGraph(gp);
   } catch (e) {
     if (!silent && state.view === 'home') { const box = $('#homeWrap'); if (box) box.innerHTML = `<div class="empty"><h3>读取工作台失败</h3><p>${esc(e.message)}</p></div>`; }
   }
@@ -2025,41 +2021,622 @@ function renderWorkbench(wb, gp) {
   const aiInp = $('#homeAiInput');
   if (aiInp) aiInp.onkeydown = e => { if (e.key === 'Enter') { state.homeAiQ = aiInp.value; aiGo(); } };
 }
-/* 关键词图谱（独立视图，原型 .graph-mode） */
-async function loadGraphView() {
-  const wrap = $('#graphWrap'); if (!wrap) return;
-  let gp = state.graph;
-  if (!gp) {
-    try { gp = await api('/graph?library_id=' + encodeURIComponent(state.curLib || '') + '&limit=30'); state.graph = gp; }
-    catch (e) { wrap.innerHTML = `<div class="empty"><h3>关系谱读取失败</h3><p>${esc(e.message)}</p></div>`; return; }
-  }
-  renderGraph(gp);
+/* ================= 关键词关系谱（1:1 复刻 原型 v5.0「关键词关系谱 v1.1」；数据走 /api/v1/graph?keyword=…） ================= */
+const GX = {
+  inited: false, bound: false, kw: '', rawKw: '', scope: 'all', cap: 24, lastResp: null,
+  resolved: null, total: 0, truncated: false, cntIncl: 0, cntSelf: 0,
+  nodes: [], edges: [], nodeEls: {}, edgeEls: {}, view: { k: 1, tx: 0, ty: 0 },
+  hover: null, drag: null, raf: 0, last: null, seen: null, custom: [], tagsTable: [],
+  w: 0, h: 0, reqSeq: 0, matchTimer: 0, matchSeq: 0, loading: false, loaded: false
+};
+const GX_DEFAULT_KW = '精修';   /* 原型默认关键词（真实库标签「精修」有 4 篇，可直接命中） */
+const GX_NS = 'http://www.w3.org/2000/svg';
+const GX_SCOPE_TEXT = { all: '标题 + 正文 + 标签', title: '仅标题', tag_incl: '仅标签 · 含子标签', tag_self: '仅标签 · 仅自身', tag: '仅标签 · 含子标签' };
+const GX_SAMPLE_WORDS = ['白底图', '净饮机', 'Seedream'];
+
+function gxScopeText(s) { return GX_SCOPE_TEXT[s] || GX_SCOPE_TEXT.all; }
+function gxTruncate(s, max) { const arr = Array.from(String(s == null ? '' : s)); return arr.length > max ? arr.slice(0, max).join('') + '…' : arr.join(''); }
+/* 仅解析输入前缀（决定检索范围与提示文案）；关键词是否命中标签、命中多少由服务端返回 */
+function gxResolveLocal(raw) {
+  let s = String(raw == null ? '' : raw).trim(), scope = '', kw = s;
+  if (/^tag:=/.test(s)) { scope = 'tag_self'; kw = s.slice(5); }
+  else if (/^tag:/.test(s)) { scope = 'tag_incl'; kw = s.slice(4); }
+  else if (/^title:/.test(s)) { scope = 'title'; kw = s.slice(6); }
+  else if (/^#/.test(s)) { scope = 'tag_incl'; kw = s.slice(1); }
+  kw = kw.trim().replace(/\s+/g, ' ').slice(0, 24);
+  return { kw, scope };
 }
-function renderGraph(gp) {
-  const wrap = $('#graphWrap'); if (!wrap) return;
-  const nodes = (gp && gp.nodes) ? gp.nodes.slice(0, 30) : [];
-  const sub = (gp && gp.stats) ? `${gp.stats.nodes} 个节点 · ${gp.stats.edges} 条连线 · 本地计算` : '标签 + 标题关键词共现 · 本地计算';
-  if (!nodes.length) {
-    wrap.innerHTML = `<div class="graph-inner"><div class="graph-head"><div><div class="graph-title">关键词图谱</div><div class="graph-sub">${esc(sub)}</div></div></div><div class="graph-canvas"><div class="empty"><div class="em-ic"><svg class="ic"><use href="#i-graph"></use></svg></div><h3>暂无可绘制的标签或关键词</h3><p>给条目加上标签后，这里会显示关键词之间的关系谱</p></div></div></div>`;
+function gxUrl(raw, scope, cap) {
+  return '/graph?library_id=' + encodeURIComponent(state.curLib || '') +
+    '&keyword=' + encodeURIComponent(raw || '') + '&scope=' + encodeURIComponent(scope || 'all') +
+    '&cap=' + encodeURIComponent(cap || 24);
+}
+function gxSvgEl(tag, attrs, text) {
+  const e = document.createElementNS(GX_NS, tag);
+  if (attrs) Object.keys(attrs).forEach(k => e.setAttribute(k, attrs[k]));
+  if (text != null) e.textContent = text;
+  return e;
+}
+function gxMatchText(d) {
+  const loc = gxResolveLocal(d.raw != null ? d.raw : '');
+  let txt = d.total ? ('找到 ' + d.total + ' 个匹配「' + d.keyword + '」的文件' + (d.truncated ? '，图谱显示前 ' + d.cap + ' 个' : ''))
+    : ('没有文件匹配「' + d.keyword + '」（' + d.scope_text + '）');
+  if (d.resolved && d.resolved.kind === 'tag' && d.resolved.tag) txt += ' · 标签 #' + d.resolved.tag.name + (d.resolved.alias ? '（别名解析）' : '');
+  else if (loc.scope) txt += ' · 未建为标签，按自由词匹配';
+  return txt;
+}
+/* 布局：中心关键词 + 外围文件，按标题宽度加权分配角度（星形放射，射线不交叉） */
+function graphLayout(w, h) {
+  const nodes = GX.nodes || []; if (!nodes.length) return;
+  const cx = Math.round(w / 2), cy = Math.round(h / 2);
+  nodes[0].x = cx; nodes[0].y = cy;
+  const files = nodes.slice(1); const n = files.length;
+  if (!n) return;
+  const maxR = Math.max(140, Math.min(w / 2 - 140, h / 2 - 78));
+  const ring = (arr, R, startAng) => {
+    if (!arr.length) return;
+    const weights = arr.map(f => 74 + Math.min(Array.from(String(f.title || '')).length, 14) * 7);
+    const sum = weights.reduce((a, b) => a + b, 0) || 1;
+    let ang = startAng;
+    arr.forEach((f, i) => {
+      const share = Math.PI * 2 * weights[i] / sum;
+      const a = ang + share / 2;
+      f.x = cx + Math.cos(a) * R; f.y = cy + Math.sin(a) * R;
+      ang += share;
+    });
+  };
+  if (n <= 9) {
+    const R = Math.min(maxR, Math.max(170, 150 + n * 16));
+    ring(files, R, -Math.PI / 2);
+  } else {
+    const outerN = Math.ceil(n * 0.6);
+    const outer = files.slice(0, outerN), inner = files.slice(outerN);
+    const Rout = Math.min(maxR, 210 + (n - 10) * 6);
+    const Rin = Math.max(118, Math.round(Rout * 0.55));
+    ring(outer, Rout, -Math.PI / 2);
+    ring(inner, Rin, -Math.PI / 2 + Math.PI / Math.max(inner.length, 1));
+  }
+}
+function graphLabelPos(nd, w, h) {
+  if (nd.y < (h / 2 - 6)) return { x: 0, y: -(nd.r + 11), anchor: 'middle' };
+  if (nd.y > (h - 96)) {
+    return nd.x <= (w / 2) ? { x: nd.r + 10, y: 4, anchor: 'start' } : { x: -(nd.r + 10), y: 4, anchor: 'end' };
+  }
+  return { x: 0, y: nd.r + 18, anchor: 'middle' };
+}
+function graphEdgeXY(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 1;
+  const r1 = a.r + 1, r2 = b.r + 1;
+  return { x1: a.x + dx / d * r1, y1: a.y + dy / d * r1, x2: b.x - dx / d * r2, y2: b.y - dy / d * r2 };
+}
+function graphTipHide() { const t = $('#graphTip'); if (t) t.hidden = true; }
+function graphShowTip(nd, cx, cy) {
+  const tip = $('#graphTip'), stage = $('#graphStage'); if (!tip || !stage) return;
+  let html = '';
+  if (nd.kind === 'kw') {
+    html = '<div class="gt-title">关键词 · ' + esc(nd.title) + '</div>' +
+      '<div class="gt-hit">包含该关键词的文件：<b>' + (GX.total || 0) + '</b> 个' + (GX.truncated ? '（图谱仅显示前 ' + (GX.nodes.length - 1) + ' 个）' : '') + '</div>' +
+      '<div class="gt-meta">拖动中心节点可移动整张图；拖动外围节点可单独调整位置。</div>';
+  } else {
+    const it = nd.meta || {}; const m = it; const bits = [];
+    if (m.title_count) bits.push('标题命中 ' + m.title_count + ' 次');
+    if (m.tag_hit) bits.push('标签命中 ' + m.tag_hit + ' 个');
+    if (m.body_count) bits.push('正文命中 ' + m.body_count + ' 次');
+    const typeLabel = (TYPES[it.type] && TYPES[it.type].label) || it.type || '文件';
+    const metaBits = [];
+    if (it.category) metaBits.push(esc(it.category));
+    if (it.tags && it.tags.length) metaBits.push('#' + it.tags.slice(0, 4).map(esc).join(' #'));
+    html = '<div class="gt-title">' + esc(it.title) + '</div>' +
+      '<div class="gt-meta">' + esc(typeLabel) + (metaBits.length ? ' · ' + metaBits.join(' · ') : '') + '</div>' +
+      '<div class="gt-hit">' + (bits.length ? bits.join(' · ') : '命中关键词') + '</div>' +
+      '<div class="gt-meta">点击打开条目 · 拖动可调整位置</div>';
+  }
+  tip.innerHTML = html; tip.hidden = false;
+  const sr = stage.getBoundingClientRect();
+  const tw = tip.offsetWidth || 240, th = tip.offsetHeight || 80;
+  let x = cx - sr.left + 16, y = cy - sr.top + 16;
+  if (x + tw > sr.width - 10) x = cx - sr.left - tw - 14;
+  if (y + th > sr.height - 10) y = cy - sr.top - th - 14;
+  tip.style.left = Math.max(8, Math.round(x)) + 'px';
+  tip.style.top = Math.max(8, Math.round(y)) + 'px';
+}
+function graphSetHover(nid) {
+  if (GX.hover === nid) return;
+  GX.hover = nid;
+  const nodes = GX.nodes || [], edges = GX.edges || [];
+  const adj = {};
+  edges.forEach(ed => { if (ed.a === nid) adj[ed.b] = 1; if (ed.b === nid) adj[ed.a] = 1; });
+  nodes.forEach(nd => {
+    const g = GX.nodeEls && GX.nodeEls[nd.id]; if (!g) return;
+    const on = nd.id === nid, near = !!nid && !!adj[nd.id];
+    g.classList.toggle('hot', on);
+    g.classList.toggle('dim', !!nid && !on && !near);
+  });
+  edges.forEach(ed => {
+    const line = GX.edgeEls && GX.edgeEls[ed.a + '|' + ed.b]; if (!line) return;
+    const on = !!nid && (ed.a === nid || ed.b === nid);
+    line.classList.toggle('hot', on);
+    line.classList.toggle('dim', !!nid && !on);
+  });
+}
+function graphApplyView() {
+  const vp = $('#gViewport'); if (!vp) return;
+  vp.setAttribute('transform', 'translate(' + GX.view.tx.toFixed(2) + ',' + GX.view.ty.toFixed(2) + ') scale(' + GX.view.k.toFixed(4) + ')');
+  const z = $('#graphZoomTxt'); if (z) z.textContent = Math.round(GX.view.k * 100) + '%';
+}
+function graphZoomBy(f) {
+  const st = $('#graphStage'); if (!st) return;
+  const mx = st.clientWidth / 2, my = st.clientHeight / 2;
+  const k0 = GX.view.k, k1 = Math.min(2.4, Math.max(0.45, k0 * f));
+  if (k1 === k0) return;
+  GX.view.tx = mx - (mx - GX.view.tx) * (k1 / k0);
+  GX.view.ty = my - (my - GX.view.ty) * (k1 / k0);
+  GX.view.k = k1;
+  graphApplyView();
+}
+function graphFit() {
+  const st = $('#graphStage'); if (!st || !GX.nodes.length) return;
+  const w = st.clientWidth || 900, h = st.clientHeight || 600;
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  const acc = (x1, y1, x2, y2) => { minX = Math.min(minX, x1); minY = Math.min(minY, y1); maxX = Math.max(maxX, x2); maxY = Math.max(maxY, y2); };
+  GX.nodes.forEach(nd => {
+    acc(nd.x - nd.r, nd.y - nd.r, nd.x + nd.r, nd.y + nd.r);
+    const kw = nd.kind === 'kw';
+    const lp = kw ? { x: 0, y: nd.r + 24, anchor: 'middle' } : graphLabelPos(nd, w, h);
+    const maxCh = kw ? 12 : 14;
+    const lw = Math.min(Array.from(String(nd.title || '')).length, maxCh) * (kw ? 15 : 12) + 14;
+    const lx = nd.x + lp.x, ly = nd.y + lp.y;
+    if (lp.anchor === 'middle') acc(lx - lw / 2, ly - 14, lx + lw / 2, ly + 6);
+    else if (lp.anchor === 'start') acc(lx, ly - 14, lx + lw, ly + 6);
+    else acc(lx - lw, ly - 14, lx, ly + 6);
+  });
+  const padX = 34, padTop = 64, padBottom = 28;
+  const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+  const k = Math.min(1, Math.max(0.45, Math.min((w - padX * 2) / bw, (h - padTop - padBottom) / bh)));
+  GX.view.k = k;
+  GX.view.tx = (w - bw * k) / 2 - minX * k;
+  GX.view.ty = padTop + (h - padTop - padBottom - bh * k) / 2 - minY * k;
+  graphApplyView();
+}
+function graphUpdateNode(id) {
+  const nd = (GX.nodes || []).find(x => x.id === id); if (!nd) return;
+  const g = GX.nodeEls && GX.nodeEls[id];
+  if (g) {
+    g.setAttribute('transform', 'translate(' + nd.x.toFixed(1) + ',' + nd.y.toFixed(1) + ')');
+    if (nd.kind === 'file') {
+      const label = g.querySelector('.glabel');
+      if (label) {
+        const lp = graphLabelPos(nd, GX.w, GX.h);
+        label.setAttribute('x', lp.x); label.setAttribute('y', lp.y); label.setAttribute('text-anchor', lp.anchor);
+      }
+    }
+  }
+  const byId = {}; GX.nodes.forEach(x => { byId[x.id] = x; });
+  (GX.edges || []).forEach(ed => {
+    if (ed.a !== id && ed.b !== id) return;
+    const line = GX.edgeEls && GX.edgeEls[ed.a + '|' + ed.b]; if (!line) return;
+    const p = graphEdgeXY(byId[ed.a], byId[ed.b]);
+    line.setAttribute('x1', p.x1.toFixed(1)); line.setAttribute('y1', p.y1.toFixed(1));
+    line.setAttribute('x2', p.x2.toFixed(1)); line.setAttribute('y2', p.y2.toFixed(1));
+  });
+}
+function graphDraw() {
+  const stage = $('#graphStage'); if (!stage) return;
+  const w = stage.clientWidth || 900, h = stage.clientHeight || 600;
+  GX.w = w; GX.h = h;
+  const gE = $('#gEdges'), gN = $('#gNodes'), empty = $('#graphEmpty'), status = $('#graphStatus');
+  if (!gE || !gN) return;
+  gE.innerHTML = ''; gN.innerHTML = '';
+  GX.nodeEls = {}; GX.edgeEls = {}; GX.hover = null;
+  graphTipHide();
+  const nodes = GX.nodes || [];
+  if (!nodes.length || !nodes.some(n => n.kind === 'file')) {
+    empty.hidden = false;
+    if (GX.loading && !GX.loaded) {
+      empty.innerHTML = '<div class="ge-ic"><svg class="ic"><use href="#i-graph"/></svg></div>' +
+        '<h3>正在检索「' + esc(GX.kw) + '」…</h3>' +
+        '<p>正在本地库中匹配标题、标签与正文（不出网）。</p>';
+      status.innerHTML = '<span>关键词 <b>' + esc(GX.kw || '—') + '</b></span><span class="sep"></span><span>检索中…</span>';
+      graphApplyView();
+      return;
+    }
+    empty.innerHTML = '<div class="ge-ic"><svg class="ic"><use href="#i-graph"/></svg></div>' +
+      '<h3>没有找到包含「' + esc(GX.kw) + '」的文件</h3>' +
+      '<p>请检查关键词是否写对，或换一个更短的词；也可以换个检索范围（当前：<b>' + esc(gxScopeText(GX.scope)) + '</b>）。等资料入库后再试也可以。</p>';
+    status.innerHTML = '<span>关键词 <b>' + esc(GX.kw || '—') + '</b></span><span class="sep"></span><span>关联文件 <b>0</b> 个</span><span class="sep"></span><span>' + esc(gxScopeText(GX.scope)) + '</span>';
+    graphApplyView();
     return;
   }
-  const W = 760, H = 480, cx = W / 2, cy = H / 2, rx = 290, ry = 170;
-  const pos = {}; const n = nodes.length;
-  nodes.forEach((nd, i) => { const ang = (-Math.PI / 2) + (2 * Math.PI * i) / n; pos[nd.id] = { x: cx + rx * Math.cos(ang), y: cy + ry * Math.sin(ang) }; });
-  const maxW = Math.max(1, ...((gp.edges || []).map(e => e.weight)));
-  const edgesSvg = (gp.edges || []).filter(e => pos[e.source] && pos[e.target]).map(e => {
-    const a = pos[e.source], b = pos[e.target];
-    const sw = (0.6 + 1.8 * (e.weight / maxW)).toFixed(2);
-    const op = e.kind === 'tag_tag' ? 0.55 : e.kind === 'tag_keyword' ? 0.35 : 0.22;
-    return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="currentColor" stroke-width="${sw}" stroke-opacity="${op}"></line>`;
-  }).join('');
-  const nodeSvg = nodes.map(nd => {
-    const p = pos[nd.id]; const isTag = nd.type === 'tag';
-    const r = Math.min(13, 5 + Math.sqrt(nd.count || 1) * 2.4);
-    return `<g class="gnode ${isTag ? 'gtag' : 'gkw'}" data-gtag="${isTag ? esc(nd.label) : ''}"><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}"></circle><text x="${p.x.toFixed(1)}" y="${(p.y + r + 12).toFixed(1)}" text-anchor="middle">${esc(String(nd.label).slice(0, 10))}</text></g>`;
-  }).join('');
-  wrap.innerHTML = `<div class="graph-inner"><div class="graph-head"><div><div class="graph-title">关键词图谱</div><div class="graph-sub">${esc(sub)} · 点击标签可筛选条目</div></div></div><div class="graph-canvas"><svg viewBox="0 0 ${W} ${H}" class="graph-svg" role="img" aria-label="关键词关系谱">${edgesSvg}${nodeSvg}</svg></div><div class="graph-legend"><span><i class="lg"></i>标签</span><span><i class="lg kw"></i>标题关键词</span></div></div>`;
-  wrap.querySelectorAll('.gnode').forEach(g => { if (g.dataset.gtag) g.onclick = async () => { switchView('library'); try { await loadItems(); await filterByTag(g.dataset.gtag); } catch (e) { toast(e.message); } }; });
+  empty.hidden = true;
+  graphLayout(w, h);
+  const byId = {}; nodes.forEach(nd => { byId[nd.id] = nd; });
+  GX.edges.forEach(ed => {
+    const a = byId[ed.a], b = byId[ed.b]; if (!a || !b) return;
+    const p = graphEdgeXY(a, b);
+    const line = gxSvgEl('line', { class: 'gedge' + (ed.dashed ? ' dashed' : ''), x1: p.x1.toFixed(1), y1: p.y1.toFixed(1), x2: p.x2.toFixed(1), y2: p.y2.toFixed(1), 'data-a': ed.a, 'data-b': ed.b });
+    gE.appendChild(line);
+    GX.edgeEls[ed.a + '|' + ed.b] = line;
+  });
+  const nFiles = nodes.length - 1;
+  const labelMax = nFiles > 12 ? 10 : 14;
+  nodes.forEach(nd => {
+    const g = gxSvgEl('g', {
+      class: 'gnode' + (nd.kind === 'kw' ? ' kw' : ''),
+      'data-nid': nd.id,
+      'data-type': nd.kind === 'kw' ? 'kw' : (nd.type || 'md'),
+      transform: 'translate(' + nd.x.toFixed(1) + ',' + nd.y.toFixed(1) + ')'
+    });
+    if (nd.kind === 'kw') {
+      g.appendChild(gxSvgEl('circle', { class: 'gkw-ring', r: (nd.r + 13).toFixed(1) }));
+      g.appendChild(gxSvgEl('circle', { class: 'gkw-dot', r: nd.r }));
+      g.appendChild(gxSvgEl('use', { href: '#i-hash', class: 'gkw-ic', x: -9, y: -9, width: 18, height: 18 }));
+      g.appendChild(gxSvgEl('text', { class: 'gkw-label', x: 0, y: nd.r + 24, 'text-anchor': 'middle' }, gxTruncate(nd.title, 12)));
+    } else {
+      g.appendChild(gxSvgEl('circle', { class: 'gdot', r: nd.r }));
+      g.appendChild(gxSvgEl('circle', { class: 'gdot-fill', r: 3.4 }));
+      const lp = graphLabelPos(nd, w, h);
+      g.appendChild(gxSvgEl('text', { class: 'glabel', x: lp.x, y: lp.y, 'text-anchor': lp.anchor }, gxTruncate(nd.title, labelMax)));
+    }
+    gN.appendChild(g);
+    GX.nodeEls[nd.id] = g;
+  });
+  status.innerHTML = '<span>关键词 <b>' + esc(GX.kw) + '</b></span><span class="sep"></span><span>关联文件 <b>' + GX.total + '</b> 个' + (GX.truncated ? '（显示前 ' + nFiles + ' 个）' : '') + '</span><span class="sep"></span><span>' + esc(gxScopeText(GX.scope)) + '</span><span class="sep"></span><span>悬停看全称 · 点击文件打开 · 拖动节点调整</span>';
+  graphApplyView();
+}
+function graphChipsList() {
+  const out = [];
+  (GX.custom || []).forEach(c => out.push({ kw: c.kw, isNew: true, cnt: null }));
+  (GX.tagsTable || []).slice(0, 12).forEach(t => out.push({ kw: t.name, cnt: t.self, tag: true }));
+  GX_SAMPLE_WORDS.forEach(k => { if (!out.some(x => x.kw.toLowerCase() === k.toLowerCase())) out.push({ kw: k, cnt: null }); });
+  return out.slice(0, 18);
+}
+function renderGraphChips() {
+  const box = $('#graphChips'); if (!box) return;
+  const cur = String((GX.rawKw || GX.kw) || '').toLowerCase();
+  box.innerHTML = graphChipsList().map(c => '<button class="gchip' + (c.kw.toLowerCase() === cur ? ' on' : '') + '" data-gkw="' + esc(c.kw) + '" title="' + (c.tag ? '标签 · 含子标签 ' + c.cnt + ' 篇 · 仅自身 ' + c.cnt + ' 篇' : (c.isNew ? '本次会话新建的关键词（尚未建为标签）' : '自由关键词')) + '">' + (c.tag ? '#' : '') + esc(c.kw) + (c.tag ? '<span class="new">' + c.cnt + '</span>' : '') + (c.isNew ? '<span class="new">新建</span>' : '') + '</button>').join('');
+}
+function updateGraphMatch() {
+  const input = $('#graphKw'), m = $('#graphMatch'); if (!m) return;
+  const raw = input ? input.value : '';
+  const clr = $('#graphKwClear'); if (clr) clr.hidden = !raw;
+  const loc = gxResolveLocal(raw);
+  clearTimeout(GX.matchTimer);
+  if (!loc.kw) { m.textContent = ''; return; }
+  const scope = loc.scope || ($('#graphScope') && $('#graphScope').value) || 'all';
+  const lr = GX.lastResp;
+  if (lr && String(lr.raw || '') === String(raw).trim() && lr.scope === scope) { m.textContent = gxMatchText(lr); return; }
+  m.textContent = '检索中…';
+  GX.matchTimer = setTimeout(async () => {
+    const seq = ++GX.matchSeq;
+    try {
+      const d = await api(gxUrl(raw, scope, GX.cap));
+      if (seq === GX.matchSeq) m.textContent = gxMatchText(d);
+    } catch (e) { if (seq === GX.matchSeq) m.textContent = '检索失败：' + e.message; }
+  }, 180);
+}
+function graphSkeleton() {
+  return `
+  <div class="graph-head">
+    <div class="graph-head-l">
+      <h1 class="graph-title">关键词关系谱</h1>
+      <p class="graph-sub">以关键词或标签为中心节点，放射状连接包含它的文件；<b>虚线边</b>＝仅标签命中（标题与正文都没出现）。输入 <code>#标签</code> / <code>tag:标签</code> / <code>tag:=标签</code> / <code>title:词</code> 可指定匹配方式。</p>
+    </div>
+    <div class="graph-form">
+      <div class="graph-kw">
+        <svg class="ic"><use href="#i-hash"/></svg>
+        <input id="graphKw" maxlength="30" placeholder="关键词或 #标签，如：精修 / #验收" autocomplete="off" spellcheck="false" aria-label="关键词">
+        <button class="gclear" id="graphKwClear" hidden title="清空"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <select class="graph-scope" id="graphScope" title="检索范围" aria-label="检索范围">
+        <option value="all">标题 + 正文 + 标签</option>
+        <option value="title">仅标题</option>
+        <option value="tag_incl">仅标签 · 含子标签</option>
+        <option value="tag_self">仅标签 · 仅自身</option>
+      </select>
+      <button class="btn btn-soft" id="graphGo"><svg class="ic"><use href="#i-graph"/></svg><span>生成图谱</span></button>
+    </div>
+  </div>
+  <div class="graph-bar"><span class="g-label">试试</span><span id="graphChips" style="display:contents"></span><span class="graph-match" id="graphMatch"></span>
+    <span class="g-label" style="margin-left:auto">显示上限</span>
+    <select id="graphCap" class="graph-scope" style="height:26px" title="图谱节点显示上限（24–60）">
+      <option value="24">24 个</option><option value="36">36 个</option><option value="60">60 个</option>
+    </select>
+  </div>
+  <div class="graph-stage" id="graphStage" aria-label="关键词关系谱画布">
+    <svg class="graph-svg" id="graphSvg" role="img" aria-label="关键词关系谱"><g id="gViewport"><g id="gEdges"></g><g id="gNodes"></g></g></svg>
+    <div class="graph-tools">
+      <button class="gtool wide" data-gact="fit" title="适应画布（双击空白处同效）"><svg class="ic"><use href="#i-search"/></svg>适应</button>
+      <button class="gtool wide" data-gact="relayout" title="重新按放射状均匀布局"><svg class="ic"><use href="#i-refresh"/></svg>重新布局</button>
+      <button class="gtool wide" data-gact="export-svg" title="把当前图谱导出为矢量 SVG"><svg class="ic"><use href="#i-download"/></svg>导出 SVG</button>
+      <button class="gtool wide" data-gact="export-png" title="把当前图谱导出为 2x 位图 PNG"><svg class="ic"><use href="#i-download"/></svg>导出 PNG</button>
+    </div>
+    <div class="graph-zoom">
+      <button data-gact="zoom-out" title="缩小（−）" aria-label="缩小">−</button>
+      <span id="graphZoomTxt">100%</span>
+      <button data-gact="zoom-in" title="放大（+）" aria-label="放大">+</button>
+    </div>
+    <div class="graph-status" id="graphStatus"></div>
+    <div class="graph-empty" id="graphEmpty" hidden></div>
+    <div class="graph-tip" id="graphTip" hidden></div>
+  </div>`;
+}
+function renderGraphView() {
+  const wrap = $('#graphWrap'); if (!wrap) return;
+  if (!GX.bound) { wrap.innerHTML = graphSkeleton(); GX.bound = true; bindGraphWrap(); }
+  const input = $('#graphKw'); if (input && document.activeElement !== input) input.value = GX.rawKw || GX.kw || '';
+  const scopeSel = $('#graphScope'); if (scopeSel) scopeSel.value = (GX.scope === 'tag' ? 'tag_incl' : GX.scope) || 'all';
+  const capSel = $('#graphCap'); if (capSel) capSel.value = String(GX.cap);
+  renderGraphChips();
+  graphDraw();
+  updateGraphMatch();
+  const clr = $('#graphKwClear'); if (clr) clr.hidden = !(GX.kw || '');
+  const st = $('#graphStatus'), r = GX.resolved;
+  if (st && r) {
+    if (r.kind === 'tag' && r.tag) st.insertAdjacentHTML('beforeend', '<span class="sep"></span><span>标签 <b>#' + esc(r.tag.name) + '</b> · 含子标签 <b>' + (GX.cntIncl || 0) + '</b> 篇 · 仅自身 <b>' + (GX.cntSelf || 0) + '</b> 篇' + (r.alias ? ' · 经别名' : '') + '</span>');
+    else st.insertAdjacentHTML('beforeend', '<span class="sep"></span><span>自由关键词（尚未建为标签）</span>');
+  }
+}
+async function loadGraphView() {
+  const wrap = $('#graphWrap'); if (!wrap) return;
+  if (!GX.bound) { wrap.innerHTML = graphSkeleton(); GX.bound = true; bindGraphWrap(); }
+  if (!GX.inited) {
+    GX.inited = true; GX.seen = GX.seen || {};
+    GX.kw = GX_DEFAULT_KW; GX.rawKw = GX_DEFAULT_KW; GX.scope = 'all';
+    GX.seen[GX_DEFAULT_KW.toLowerCase()] = 1;
+    GX.loading = true; GX.loaded = false;
+    renderGraphView();
+    await graphRun(GX_DEFAULT_KW, 'all', { raw: GX_DEFAULT_KW, silentRun: true });
+  } else {
+    await graphRun(GX.rawKw || GX.kw || GX_DEFAULT_KW, GX.scope || 'all', { raw: GX.rawKw || GX.kw || GX_DEFAULT_KW, silentRun: true });
+  }
+}
+async function graphRun(kw, scope, opt) {
+  opt = opt || {};
+  const raw = opt.raw != null ? String(opt.raw) : String(kw == null ? '' : kw);
+  const seq = ++GX.reqSeq;
+  GX.loading = true;
+  let d;
+  try { d = await api(gxUrl(raw, scope, GX.cap)); }
+  catch (e) { if (seq === GX.reqSeq) { GX.loading = false; toast('关系谱检索失败：' + e.message); } return null; }
+  if (seq !== GX.reqSeq) return null;
+  GX.loading = false; GX.loaded = true;
+  GX.lastResp = d;
+  GX.tagsTable = d.tags || [];
+  GX.rawKw = raw; GX.kw = d.keyword || ''; GX.scope = d.scope || scope || 'all'; GX.cap = d.cap || GX.cap;
+  GX.resolved = d.resolved || { kind: 'free', tag: null, alias: false };
+  GX.total = d.total || 0; GX.truncated = !!d.truncated;
+  GX.cntIncl = (d.counts && d.counts.incl) || 0; GX.cntSelf = (d.counts && d.counts.self) || 0;
+  const hits = d.hits || [];
+  const centerTitle = GX.resolved.kind === 'tag' && GX.resolved.tag ? ('#' + GX.resolved.tag.name) : GX.kw;
+  GX.nodes = [{ id: 'kw', kind: 'kw', label: centerTitle, title: centerTitle, x: 0, y: 0, r: 30 }];
+  hits.forEach(h => GX.nodes.push({ id: h.id, kind: 'file', label: h.title, title: h.title, x: 0, y: 0, r: 11, type: h.type || 'md', meta: h }));
+  GX.edges = hits.map(h => ({ a: 'kw', b: h.id, dashed: !!h.only_tag }));
+  GX.view = { k: 1, tx: 0, ty: 0 }; GX.hover = null;
+  renderGraphView();
+  return d;
+}
+async function graphSubmit() {
+  const input = $('#graphKw'); if (!input) return;
+  const raw = input.value || '';
+  const loc = gxResolveLocal(raw);
+  if (!loc.kw) { toast('请输入一个关键词或标签（如 #精修）'); input.focus(); return; }
+  const selScope = ($('#graphScope') && $('#graphScope').value) || 'all';
+  const scope = loc.scope || selScope;
+  const d = await graphRun(loc.kw, scope, { raw: String(raw || '').trim() });
+  input.blur();
+  if (!d) return;
+  if (loc.scope && $('#graphScope')) $('#graphScope').value = loc.scope;
+  const seen = GX.seen || (GX.seen = {});
+  const key = String(d.keyword || loc.kw).toLowerCase();
+  const isNew = !(d.resolved && d.resolved.kind === 'tag') && !seen[key];
+  seen[key] = 1;
+  if (isNew) {
+    GX.custom = (GX.custom || []).filter(c => c.kw.toLowerCase() !== key);
+    GX.custom.unshift({ kw: d.keyword || loc.kw, at: Date.now() });
+    if (GX.custom.length > 8) GX.custom.length = 8;
+    renderGraphChips();
+  }
+}
+async function graphOpenFile(id) {
+  if (!id) return;
+  try {
+    state.view = 'library';
+    setWorkspaceMode(); updateShell();
+    if (!(state.allItems || []).length) await loadItems();
+    applyItemFilter(); renderListFilters(); renderList();
+    await openItem(id);
+  } catch (e) { toast(e.message); }
+}
+function graphMoveTick() {
+  GX.raf = 0;
+  const d = GX.drag, last = GX.last; if (!d || !last) return;
+  const mx = last.x, my = last.y;
+  if (d.kind === 'pan') {
+    GX.view.tx = d.ox + (mx - d.sx); GX.view.ty = d.oy + (my - d.sy);
+    if (Math.hypot(mx - d.sx, my - d.sy) > 3) d.moved = true;
+    graphApplyView();
+  } else {
+    const nd = (GX.nodes || []).find(x => x.id === d.id); if (!nd) return;
+    const dx = (mx - d.sx) / GX.view.k, dy = (my - d.sy) / GX.view.k;
+    if (Math.hypot(mx - d.sx, my - d.sy) > 4) d.moved = true;
+    nd.x = d.ox + dx; nd.y = d.oy + dy;
+    graphUpdateNode(d.id);
+  }
+}
+function graphEndDrag(e) {
+  const d = GX.drag; if (!d) return;
+  if (GX.raf) { cancelAnimationFrame(GX.raf); GX.raf = 0; graphMoveTick(); }
+  GX.drag = null;
+  const st = $('#graphStage');
+  if (st) {
+    st.classList.remove('panning');
+    st.querySelectorAll('.gnode.drag').forEach(x => x.classList.remove('drag'));
+    try { st.releasePointerCapture(e.pointerId); } catch (_) {}
+  }
+  if (d.kind === 'node' && !d.moved) {
+    const nd = (GX.nodes || []).find(x => x.id === d.id);
+    if (nd && nd.kind === 'file') graphOpenFile(nd.id);
+  }
+}
+function bindGraphStage() {
+  const st = $('#graphStage'); if (!st || st.dataset.bound) return;
+  st.dataset.bound = '1';
+  st.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const g = e.target.closest ? e.target.closest('.gnode') : null;
+    if (g) {
+      const nd = (GX.nodes || []).find(x => x.id === g.dataset.nid); if (!nd) return;
+      e.preventDefault();
+      GX.drag = { kind: 'node', id: nd.id, sx: e.clientX, sy: e.clientY, ox: nd.x, oy: nd.y, moved: false };
+      g.classList.add('drag'); st.classList.add('panning'); graphTipHide();
+      try { st.setPointerCapture(e.pointerId); } catch (_) {}
+      return;
+    }
+    if (e.target.closest && e.target.closest('.graph-tools, .graph-zoom, .graph-empty')) return;
+    if (!GX.nodes || !GX.nodes.length) return;
+    e.preventDefault();
+    GX.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: GX.view.tx, oy: GX.view.ty, moved: false };
+    st.classList.add('panning'); graphTipHide();
+    try { st.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  st.addEventListener('pointermove', e => {
+    if (GX.drag) {
+      GX.last = { x: e.clientX, y: e.clientY };
+      if (!GX.raf) GX.raf = requestAnimationFrame(graphMoveTick);
+      return;
+    }
+    const g = e.target.closest ? e.target.closest('.gnode') : null;
+    if (g && GX.nodes && GX.nodes.length) {
+      const nd = GX.nodes.find(x => x.id === g.dataset.nid);
+      if (nd) { graphSetHover(nd.id); graphShowTip(nd, e.clientX, e.clientY); return; }
+    }
+    if (GX.hover) { graphSetHover(null); graphTipHide(); }
+  });
+  st.addEventListener('pointerup', graphEndDrag);
+  st.addEventListener('pointercancel', graphEndDrag);
+  st.addEventListener('pointerleave', () => { if (!GX.drag && GX.hover) { graphSetHover(null); graphTipHide(); } });
+  st.addEventListener('wheel', e => {
+    e.preventDefault();
+    const stEl = e.currentTarget;
+    const rect = stEl.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+    const k0 = GX.view.k;
+    const k1 = Math.min(2.4, Math.max(0.45, k0 * Math.exp(-dy * 0.0015)));
+    if (k1 === k0) return;
+    GX.view.tx = mx - (mx - GX.view.tx) * (k1 / k0);
+    GX.view.ty = my - (my - GX.view.ty) * (k1 / k0);
+    GX.view.k = k1;
+    graphApplyView();
+  }, { passive: false });
+  st.addEventListener('dblclick', e => {
+    if (e.target.closest && e.target.closest('.gnode')) return;
+    if (e.target.closest && e.target.closest('.graph-tools, .graph-zoom')) return;
+    graphFit();
+  });
+  st.addEventListener('click', e => {
+    const b = e.target.closest ? e.target.closest('[data-gact]') : null; if (!b) return;
+    const act = b.dataset.gact;
+    if (act === 'fit') graphFit();
+    else if (act === 'relayout') { GX.view = { k: 1, tx: 0, ty: 0 }; graphDraw(); toast('已按放射状重新均匀布局'); }
+    else if (act === 'zoom-in') graphZoomBy(1.2);
+    else if (act === 'zoom-out') graphZoomBy(1 / 1.2);
+    else if (act === 'export-svg') graphExport('svg');
+    else if (act === 'export-png') graphExport('png');
+  });
+}
+function bindGraphWrap() {
+  const wrap = $('#graphWrap'); if (!wrap) return;
+  wrap.addEventListener('click', e => {
+    if (e.target.closest('#graphGo')) { graphSubmit(); return; }
+    if (e.target.closest('#graphKwClear')) { const i = $('#graphKw'); if (i) { i.value = ''; updateGraphMatch(); i.focus(); } return; }
+    const chip = e.target.closest('[data-gkw]');
+    if (chip) { const i = $('#graphKw'); if (i) i.value = chip.dataset.gkw; graphSubmit(); return; }
+  });
+  wrap.addEventListener('input', e => { if (e.target && e.target.id === 'graphKw') updateGraphMatch(); });
+  wrap.addEventListener('change', e => {
+    if (!e.target) return;
+    if (e.target.id === 'graphScope') updateGraphMatch();
+    else if (e.target.id === 'graphCap') {
+      GX.cap = +e.target.value || 24;
+      graphRun(GX.kw, GX.scope, { silentRun: true, raw: GX.rawKw }).then(() => toast('图谱显示上限已设为 ' + GX.cap + ' 个'));
+    }
+  });
+  wrap.addEventListener('keydown', e => {
+    if (e.target && e.target.id === 'graphKw' && e.key === 'Enter') { e.preventDefault(); graphSubmit(); }
+  });
+  bindGraphStage();
+  document.addEventListener('keydown', e => {
+    if (state.view !== 'graph') return;
+    if ($('#modalRoot') && $('#modalRoot').children.length) return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); graphZoomBy(1.2); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); graphZoomBy(1 / 1.2); }
+    else if (e.key === '0') { e.preventDefault(); graphFit(); }
+  });
+  let rz = 0;
+  window.addEventListener('resize', () => {
+    if (state.view !== 'graph') return;
+    clearTimeout(rz);
+    rz = setTimeout(() => { if (state.view === 'graph' && GX.bound) { GX.view = { k: 1, tx: 0, ty: 0 }; graphDraw(); } }, 160);
+  });
+}
+/* ── 导出 SVG / PNG（与原型 v5「关键词关系谱 v1.1」一致） ── */
+function graphSvgString() {
+  const st = $('#graphStage'); if (!st) return '';
+  const w = st.clientWidth || 900, h = st.clientHeight || 600;
+  const nodes = GX.nodes || []; const byId = {}; nodes.forEach(n => byId[n.id] = n);
+  const escXml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let s = '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" font-family="Microsoft YaHei, Segoe UI, sans-serif">';
+  s += '<rect width="' + w + '" height="' + h + '" fill="#F9F9F7"/>';
+  (GX.edges || []).forEach(ed => {
+    const a = byId[ed.a], b = byId[ed.b]; if (!a || !b) return;
+    const p = graphEdgeXY(a, b);
+    s += '<line x1="' + p.x1.toFixed(1) + '" y1="' + p.y1.toFixed(1) + '" x2="' + p.x2.toFixed(1) + '" y2="' + p.y2.toFixed(1) + '" stroke="' + (ed.dashed ? '#9C9C94' : '#CFCFC9') + '" stroke-width="1.1"' + (ed.dashed ? ' stroke-dasharray="4 3"' : '') + '/>';
+  });
+  nodes.forEach(nd => {
+    if (nd.kind === 'kw') {
+      s += '<circle cx="' + nd.x.toFixed(1) + '" cy="' + nd.y.toFixed(1) + '" r="' + (nd.r + 13) + '" fill="none" stroke="#D3DAD8"/><circle cx="' + nd.x.toFixed(1) + '" cy="' + nd.y.toFixed(1) + '" r="' + nd.r + '" fill="#2E4642"/>';
+      s += '<text x="' + nd.x.toFixed(1) + '" y="' + (nd.y + nd.r + 24).toFixed(1) + '" text-anchor="middle" font-size="14" font-weight="600" fill="#1B1B19">' + escXml(gxTruncate(nd.title, 12)) + '</text>';
+    } else {
+      const lp = graphLabelPos(nd, w, h);
+      s += '<circle cx="' + nd.x.toFixed(1) + '" cy="' + nd.y.toFixed(1) + '" r="' + nd.r + '" fill="#FFFFFF" stroke="#CFCFC9"/><circle cx="' + nd.x.toFixed(1) + '" cy="' + nd.y.toFixed(1) + '" r="3.4" fill="#54544E"/>';
+      s += '<text x="' + (nd.x + lp.x).toFixed(1) + '" y="' + (nd.y + lp.y).toFixed(1) + '" text-anchor="' + lp.anchor + '" font-size="12" fill="#33332F">' + escXml(gxTruncate(nd.title, 14)) + '</text>';
+    }
+  });
+  s += '</svg>';
+  return s;
+}
+function gxDownloadBlob(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function graphExport(kind) {
+  const nodes = GX.nodes || [];
+  if (!nodes.some(n => n.kind === 'file')) { toast('当前图谱没有可导出的节点'); return; }
+  const svg = graphSvgString();
+  const fname = '归墟图谱_' + String(GX.kw || '关键词').replace(/[\\/:*?"<>|#]/g, '_') + (GX.scope !== 'all' ? '_' + (GX.scope === 'title' ? '仅标题' : GX.scope === 'tag_self' ? '仅标签自身' : '仅标签') : '') + '.' + kind;
+  if (kind === 'svg') {
+    gxDownloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), fname);
+    toast('已导出 ' + fname); return;
+  }
+  const img = new Image();
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+  img.onload = () => {
+    const st = $('#graphStage'); const w = st.clientWidth || 900, h = st.clientHeight || 600, sc = 2;
+    const cv = document.createElement('canvas'); cv.width = w * sc; cv.height = h * sc;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#F9F9F7'; cx.fillRect(0, 0, cv.width, cv.height); cx.scale(sc, sc); cx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    try {
+      cv.toBlob(b => {
+        if (b) { gxDownloadBlob(b, fname); toast('已导出 ' + fname); }
+        else toast('导出失败：浏览器不支持画布导出');
+      }, 'image/png');
+    } catch (e) { toast('导出 PNG 失败：' + e.message); }
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast('导出 PNG 失败'); };
+  img.src = url;
 }
 
 /* ---------- 多选：浏览器式页面标签栏（原型 .v5-tabbar / .v5-ptab / .v5-tab-ai） ---------- */

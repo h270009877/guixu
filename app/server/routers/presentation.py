@@ -36,8 +36,11 @@ def get_tags(library_id: str | None = Query(default=None), core: Core = Depends(
 
 @router.get("/graph")
 def get_graph(library_id: str | None = Query(default=None), limit: int = Query(default=40),
-              core: Core = Depends(get_core)):
+              keyword: str | None = Query(default=None), scope: str = Query(default="all"),
+              cap: int = Query(default=24), core: Core = Depends(get_core)):
     with core.lock:
+        if keyword is not None and str(keyword).strip():
+            return pres.keyword_relations(core, library_id, keyword, scope, cap)
         return pres.keyword_graph(core, library_id, limit)
 
 

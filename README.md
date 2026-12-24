@@ -3,6 +3,7 @@
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
 > 当前：**v0.9.0（M1–M6 + 页面结构嗅探器 + 页面模块清单 / 站点规则库 + 浏览器采集插件 / 规则管理）** —— FastAPI 本地服务 + 原生 JS 界面 + Chrome/Edge 轻量采集插件；覆盖「浏览器采集 / 结构嗅探 → 模块勾选 → 采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
 > 实测（2026-12-25）：已用真实数据跑通全链路——文本入库、合规校验/重构/新建、总结页闭环、DeepSeek 真实分析（台账 1 条）、图文笔记与知识包导出、嗅探规则 + 按模块抓取、PDF/TXT 文档抓取、白名单保护、备份/校验（最新 `2026-12-25_v0003`，86 文件）；电商视觉知识库 10 条 · 4 条已确认总结。记录见决策记录「v0.9.0 全链路真实数据实测」。
+> 修正（2026-12-25）：「关键词图谱」页按原型 v5.0「关键词关系谱」1:1 重做（标题/说明、关键词输入 + 四档范围、试试标签、显示上限、星形放射画布（中心关键词 + 文件节点、仅标签命中为虚线）、适应/重新布局/导出 SVG·PNG、缩放、状态条、空态与悬停提示），数据走 `GET /api/v1/graph?keyword=…` 本地计算。记录见决策记录「v0.9.0 关键词图谱按原型 v5.0 修正」。
 > 路线、差异盘点与验收记录见 `00_策划与规范/归墟知识库_开发计划与v0.2迭代清单_v1.0.md`。
 
 ## 里程碑
@@ -87,7 +88,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_web_capture.py    # 73 项：M1 网页抓取（夹具站点 + 安全/失败路径）
 ./.venv/Scripts/python.exe tests/test_capture_ext.py    # 67 项：M3 多类型采集 / 图片本地化 / 批量 / 元素
 ./.venv/Scripts/python.exe tests/test_ai.py             # 60 项：M4 AI 网关 / 确认卡 / 台账 / mock
-./.venv/Scripts/python.exe tests/test_presentation.py   # 78 项：M5 总结页 / 标签 / 关系谱 / 相似 / 工作台
+./.venv/Scripts/python.exe tests/test_presentation.py   # 88 项：M5 总结页 / 标签 / 关系谱（含关键词关系谱 10 项）/ 相似 / 工作台
 ./.venv/Scripts/python.exe tests/test_m6.py             # 133 项：M6 文本入库 / 图文笔记 / 备份 / kbpack / 脚本 / 界面 v5 对齐
 ./.venv/Scripts/python.exe tests/test_sniffer.py        # 112 项：v0.8 结构嗅探 / 预览 SVG / 复用接口 / 异常与出站策略
 ./.venv/Scripts/python.exe tests/test_page_modules.py   # 49 项：M6.6 模块清单（含内嵌 PDF·Markdown 默认采用）/ 按勾选抓取 / 站点规则库
@@ -163,7 +164,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 - 浏览器插件（v0.9.0，前缀 `/plugin`）：`POST /pair-code`、`POST /pair`、`GET /status`、`GET|DELETE /devices…`、`POST /precheck`、`POST /capture`、`POST /capture-document`、`GET|PATCH|DELETE /rules…`（详见上文插件一节）
 - 合规：`POST /compliance/check`、`POST /compliance/refactor`（M2）
 - AI：`GET /ai/status`、`GET /ai/candidates`、`POST /ai/context`、`POST /ai/confirm`、`POST /ai/send`、`GET /ai/ledger`（M4）
-- 展示：`GET /workbench`、`GET /tags`、`GET /graph`、`GET /items/{id}/summary`、`POST /items/{id}/summary`、`DELETE /items/{id}/summary`、`GET /items/{id}/similar`（M5）
+- 展示：`GET /workbench`、`GET /tags`、`GET /graph`（**关键词关系谱**：`keyword` + `scope=all|title|tag_incl|tag_self` + `cap=24|36|60` → `hits` 带 `title_count/tag_hit/body_count/only_tag/score`、`tags` 标签表、`resolved` 标签解析；不带 `keyword` 时保留旧「标签共现图」结构以兼容）、`GET /items/{id}/summary`、`POST /items/{id}/summary`、`DELETE /items/{id}/summary`、`GET /items/{id}/similar`（M5）
 - 交付：**`GET /items/{id}/note?format=html`**（M6 图文知识笔记）
 - 备份：**`POST /backup/run`**、**`POST /backup/verify`**、**`GET /backup/list`**（M6）
 - 知识包：**`POST /kbpack/export`**、**`POST /kbpack/import`**（M6）
