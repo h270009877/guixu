@@ -15,7 +15,7 @@ def sniff_endpoint(payload: dict | None = Body(default=None),
                    core: Core = Depends(get_core), cfg: RuntimeConfig = Depends(get_cfg)):
     """嗅探一个网址的页面结构（只读探测，不写入知识库）。
     成功返回 200 + 完整嗅探结果（含 sniff_id、页面类型、布局、区块、导航、资料分布、preview.svg，
-    以及 v0.9 的 modules 模块清单与 rule 规则匹配信息）；
+    以及 M6.6（v0.8.0）的 modules 模块清单与 rule 规则匹配信息）；
     失败返回明确错误码与中文提示（见 services/sniffer.py 顶部异常表）。"""
     b = payload or {}
     return sniff_url(core, cfg, url=b.get("url"), library_id=b.get("library_id") or None)

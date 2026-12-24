@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.4 · 外部采集（M3：多类型文档 / 图片本地化 / 同 URL 去重 / 批量队列 / 混合内容按章节拆分）。
+"""归墟 v0.8.0 · 外部采集（M3：多类型文档 / 图片本地化 / 同 URL 去重 / 批量队列 / 混合内容按章节拆分；M6.6：按嗅探模块勾选抽取 + 文档附件）。
 
 流程（对齐《外部采集与混合内容拆分设计方案》§7.2 / §7.4 / §8 / §9 的 M3 子集）：
   1. URL 归一化（补协议、去 utm_* 跟踪参数、去片段）
@@ -13,8 +13,11 @@
      - PDF：pypdf 逐页抽文字；DOCX/XLSX/PPTX：标准库 zipfile + XML 解析；TXT：编码探测后直读
   7. 混合内容按 `## ` 章节拆为元素（可选）：清单 elements[] + 元素/ 子目录（各自 内容.md/版本/日志）+ 元素索引
   8. 入库：正文.md + 扩展/原始页面.html（或 扩展/原始文件.<ext>）+ 扩展/抓取信息.json + 条目日志 + 软件日志
+  9. 按模块勾选抽取（M6.6，可选 module_ids）：只取勾选的页面模块拼 Markdown；勾中的内嵌 PDF / Markdown / Office
+     附件最多再下载 5 个并追加为「附件：xxx」小节（失败只记报告不阻断入库）；空选 400 / 未知编号 409 modules_mismatch
 
-明确不做（留给后续里程碑）：JS 动态渲染、OCR、视频/音频、合规 16 项预览（新建流已有）。
+明确不做（留给后续里程碑）：JS 动态渲染、OCR、视频/音频下载与转写。
+（合规 16 项预览已在 M2 实现，见 routers/compliance.py；采集流不强制复核合规，见操作流程图 R4，勿再当作“不做”。）
 """
 import hashlib
 import io
@@ -917,7 +920,7 @@ def split_sections_markdown(markdown):
     return out
 
 
-# ---------------- v0.9：按嗅探模块勾选抽取 ----------------
+# ---------------- v0.8.0（M6.6）：按嗅探模块勾选抽取 ----------------
 
 def _fetch_attachment(att, allow_private=False):
     """抓取一个被勾选的文档附件（PDF / Markdown / Office / TXT）并抽取文字；失败只返回原因不阻断入库。"""
@@ -1012,7 +1015,7 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
     """抓取一个地址并入库。返回 {ok, status, item, capture, images, elements}；
     同 URL 已入库且 on_duplicate=skip 时返回 {ok, status:"skipped", existing, duplicates}（不联网）。
     sniff_id：可选的嗅探编号（采集前置的页面结构嗅探结果），仅记录到 抓取信息.json 与条目事件，便于追溯。
-    module_ids：v0.9 可选的模块编号数组（嗅探结果 modules 的 id）；给出时只抽取这些模块的 Markdown 入库，
+    module_ids：v0.8.0（M6.6）可选的模块编号数组（嗅探结果 modules 的 id）；给出时只抽取这些模块的 Markdown 入库，
                 与当前页面结构不一致（页面更新 / 编号未知）返回 409 modules_mismatch。"""
     allow_private = bool(getattr(cfg, "allow_private_fetch", False))
     if on_duplicate not in ("skip", "new"):

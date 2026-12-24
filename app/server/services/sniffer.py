@@ -1228,7 +1228,7 @@ def analyze_html(html, final_url):
                   "html_bytes": len(html.encode("utf-8", "ignore")), "elapsed_ms": parse_ms},
     }
     result["preview"] = build_preview(result)
-    # ---- 13) 模块化结构清单（v0.9）：可逐项勾选的资料模块 + 默认采用/排除 + 自动命名 ----
+    # ---- 13) 模块化结构清单（v0.8.0 · M6.6）：可逐项勾选的资料模块 + 默认采用/排除 + 自动命名 ----
     try:
         pm = page_modules.collect(html, final_url)
         result["modules"] = pm.public()
