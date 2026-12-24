@@ -1,4 +1,4 @@
-/* 归墟 v0.6.0 前端（原生 JS，无构建）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / AI 智能分析 */
+/* 归墟 v0.7.0 前端（原生 JS，无构建）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
 'use strict';
 
 const state = { libs: [], curLib: null, items: [], q: '', tag: '', tags: [], selected: null, item: null, logs: [], settings: { outbound_enabled: false }, view: 'workbench', wb: null, graph: null, summary: null, similar: null };
@@ -15,7 +15,10 @@ const ACTIONS = {
   ai_switch_on: '开启出站', ai_switch_off: '关闭出站',
   ai_config_update: 'AI 服务配置', ai_blocked: 'AI 出站拒绝', ai_request: 'AI 请求', ai_response: 'AI 响应',
   summary_generate: '生成总结', summary_confirm: '确认总结', summary_edit: '编辑总结',
-  summary_stale: '总结过期', summary_remove: '移除总结页', summary_restore: '恢复总结历史'
+  summary_stale: '总结过期', summary_remove: '移除总结页', summary_restore: '恢复总结历史',
+  note_capture_start: '文本入库', note_capture_done: '入库完成',
+  backup_run: '运行备份', backup_run_failed: '备份失败', backup_verify: '校验备份',
+  kbpack_export: '导出知识包', kbpack_import: '导入知识包'
 };
 const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
 const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
@@ -202,6 +205,7 @@ function renderDetail() {
       ${wlBtn}
       ${prot ? '<button class="btn small danger" id="btnWlClear" type="button">移出白名单…</button>' : ''}
       <button class="btn small" id="btnExport" type="button" ${it.export_blocked ? `disabled title="${esc(it.export_blocked_reason === 'protected_whitelist' ? '受保护条目禁止导出，请先移出白名单' : '敏感库条目禁止导出')}"` : ''}>导出 Markdown</button>
+      <button class="btn small" id="btnNoteExport" type="button" ${it.export_blocked ? `disabled title="${esc(it.export_blocked_reason === 'protected_whitelist' ? '受保护条目禁止导出，请先移出白名单' : '敏感库条目禁止导出')}"` : ''}>导出图文笔记</button>
       <button class="btn small" id="btnEgress" type="button">出站资格自检</button>
     </div>
     <div class="panel">
@@ -238,6 +242,7 @@ function renderDetail() {
   if ($('#btnEdit')) $('#btnEdit').onclick = openEditModal;
   if ($('#btnWlClear')) $('#btnWlClear').onclick = openUnprotectModal;
   if ($('#btnExport') && !it.export_blocked) $('#btnExport').onclick = exportItem;
+  if ($('#btnNoteExport') && !it.export_blocked) $('#btnNoteExport').onclick = exportNoteHtml;
   $('#btnEgress').onclick = runEgressCheck;
   document.querySelectorAll('#secOpts .sec-opt').forEach(b => b.onclick = () => changeSec(b.dataset.sec));
   state.summary = null; state.similar = null;
@@ -397,6 +402,66 @@ async function exportItem() {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast(`已导出：${d.filename}（${d.size} B，已写软件日志）`);
   } catch (e) { toast(e.message); }
+}
+
+async function exportNoteHtml() {
+  const it = state.item;
+  if (!it) return;
+  try {
+    const d = await api('/items/' + encodeURIComponent(it.id) + '/note?format=html');
+    const blob = new Blob([d.content], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = d.filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`已导出图文笔记：${d.filename}（${d.size} B，内嵌图片 ${d.images.embedded} 张）`);
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------- 文本入库（M6：剪贴板摘录 / AI 问答结果） ---------- */
+function openNoteModal(kindDefault) {
+  const k = kindDefault === 'ai' ? 'ai' : 'clipboard';
+  modal(`<h2>文本入库 <span class="muted" style="margin-left:0">剪贴板摘录 / AI 问答结果</span></h2>
+    <div class="field"><label class="lb">来源类型</label>
+      <label class="chk"><input type="radio" name="ntKind" value="clipboard" ${k === 'clipboard' ? 'checked' : ''}> 剪贴板摘录（source.kind = clipboard）</label>
+      <label class="chk"><input type="radio" name="ntKind" value="ai" ${k === 'ai' ? 'checked' : ''}> AI 问答结果（source.kind = ai）</label></div>
+    <div class="field"><label class="lb" for="ntText">正文（必填，支持 Markdown）</label><textarea id="ntText" rows="10" maxlength="500000" placeholder="粘贴剪贴板文本，或粘贴 AI 回答…"></textarea></div>
+    <div class="grid2">
+      <div class="field"><label class="lb" for="ntTitle">标题（留空自动取首行）</label><input id="ntTitle" maxlength="120"></div>
+      <div class="field"><label class="lb" for="ntTags">标签（逗号分隔，留空用默认）</label><input id="ntTags" maxlength="200"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label class="lb" for="ntCat">分类（留空用默认）</label><input id="ntCat" maxlength="40" placeholder="AI 问答 / 阅读剪藏"></div>
+      <div class="field"><label class="lb" for="ntTopic">主题（留空用默认）</label><input id="ntTopic" maxlength="40" placeholder="AI 问答 / 剪贴板"></div>
+    </div>
+    <div class="field"><label class="chk"><input type="checkbox" id="ntSplit"> 按二级标题（##）拆分为章节元素</label></div>
+    <div class="field"><label class="lb" for="ntSec">保密级别</label>
+      <select id="ntSec"><option value="public">公开（默认）</option><option value="internal">内部</option><option value="private">私密（自动归入敏感库）</option></select></div>
+    <div class="hint">入库后生成条目（类型 note），原文另存于条目 <code>扩展/</code>（AI问答原文.txt / 剪贴板原文.txt）；日志记录 note_capture_start / note_capture_done。</div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="ntSave" type="button">入库</button></div>`);
+  $('#ntSave').onclick = () => once($('#ntSave'), async () => {
+    const checked = document.querySelector('input[name="ntKind"]:checked');
+    const body = {
+      text: $('#ntText').value || '',
+      source_kind: checked ? checked.value : 'clipboard',
+      title: ($('#ntTitle').value || '').trim(),
+      category: ($('#ntCat').value || '').trim(),
+      topic: ($('#ntTopic').value || '').trim(),
+      tags: ($('#ntTags').value || '').split(/[,，、]+/).map(s => s.trim()).filter(Boolean),
+      split_sections: $('#ntSplit').checked,
+      security_level: $('#ntSec').value || 'public'
+    };
+    if (!body.text.trim()) { toast('正文不能为空'); return; }
+    if (body.security_level === 'private' || body.security_level === 'confidential') body.confirm_sensitive = true;
+    try {
+      const d = await api('/capture/note', { method: 'POST', body: JSON.stringify(body) });
+      closeModal();
+      state.selected = null; state.item = null;
+      await loadItems();
+      toast(`已入库：${d.item.title}（${d.channel === 'ai' ? 'AI 问答' : '剪贴板'}，${d.capture.chars} 字${d.capture.elements ? '，' + d.capture.elements + ' 个元素' : ''}）`);
+      await openItem(d.item.id);
+    } catch (e) { toast(e.message); }
+  });
 }
 
 /* ---------- 白名单（受软件保护） ---------- */
@@ -905,6 +970,27 @@ function openSettingsModal() {
       <input type="password" id="aiKey" maxlength="300" autocomplete="off" placeholder="${ai.ai_api_key_set ? '已保存：' + esc(ai.ai_api_key_masked || '') + '（留空不改）' : 'sk-…'}"></div>
     <button class="btn small" id="aiSave" type="button">保存 AI 服务配置</button>
     <hr>
+    <h3>备份中心（本地版本化备份）</h3>
+    <div class="hint" style="margin-bottom:6px">备份写入数据目录 <code>备份/&lt;日期&gt;_vNNNN/</code>：<code>项目文件/</code> + <code>备份清单.json</code> + <code>校验清单.sha256</code> + <code>已校验.ok</code>（排除 备份/、临时/、索引/）。校验会回读复算每个文件的 sha256 与清单指纹。</div>
+    <div class="bk-acts"><button class="btn small" id="bkRun" type="button">运行备份</button><button class="btn small" id="bkVerify" type="button">校验最新备份</button></div>
+    <div id="bkOut" class="bk-out"><div class="muted" style="margin:4px 0">正在读取备份列表…</div></div>
+    <hr>
+    <h3>知识包（.kbpack 导出 / 导入）</h3>
+    <div class="hint" style="margin-bottom:6px">导出为 zip 格式的 <code>.kbpack</code>（manifest + 条目 JSON，带条目 sha256 与 items_root 哈希链）。默认跳过受保护白名单 / 敏感库 / 私密·机密条目；导入时校验哈希链，并按冲突策略处理同名或同内容条目。</div>
+    <div class="grid2">
+      <div class="field"><label class="lb" for="kpScope">导出范围</label>
+        <select id="kpScope"><option value="">全部知识库</option>${(state.libs || []).map(l => `<option value="${esc(l.library_id)}">仅「${esc(l.name)}」</option>`).join('')}</select></div>
+      <div class="field"><label class="lb" for="kpConflict">导入冲突策略</label>
+        <select id="kpConflict"><option value="skip">跳过（skip，默认）</option><option value="rename">改名保留两份（rename）</option><option value="overwrite">覆盖已有条目（overwrite）</option></select></div>
+    </div>
+    <div class="field"><label class="chk"><input type="checkbox" id="kpSens"> 导出时包含敏感 / 受保护条目（保留密级与保护语义）</label></div>
+    <button class="btn small" id="kpExport" type="button">导出 .kbpack</button>
+    <div class="kp-import">
+      <div class="field"><label class="lb" for="kpFile">选择 .kbpack 文件导入</label><input type="file" id="kpFile" accept=".kbpack,application/zip"></div>
+      <div class="field"><label class="chk"><input type="checkbox" id="kpDry"> 仅预览（dry_run，不写入）</label></div>
+      <button class="btn small" id="kpImport" type="button">导入 .kbpack</button>
+    </div>
+    <hr>
     <h3>当前知识库 · 出站策略</h3>
     <div class="hint" style="margin-bottom:6px">${esc(cur.name || '')}：<b>${esc(eff)}</b>（代次 ${esc(cur.generation || 1)}，校验${cur.verified ? '通过' : '未通过：' + esc(cur.reason)}）</div>
     ${cur.mode === 'sensitive'
@@ -938,6 +1024,12 @@ function openSettingsModal() {
       openSettingsModal();
     } catch (e) { toast(e.message); }
   });
+  loadBackupList();
+  if ($('#bkRun')) $('#bkRun').onclick = () => runBackupNow($('#bkRun'));
+  if ($('#bkVerify')) $('#bkVerify').onclick = () => verifyBackupVersion('');
+  if ($('#bkOut')) $('#bkOut').onclick = e => { const b = e.target.closest('[data-bk-verify]'); if (b) verifyBackupVersion(b.dataset.bkVerify); };
+  if ($('#kpExport')) $('#kpExport').onclick = () => exportKbpack($('#kpExport'));
+  if ($('#kpImport')) $('#kpImport').onclick = () => importKbpack($('#kpImport'));
   if ($('#swOutbound')) $('#swOutbound').onclick = () => once($('#swOutbound'), async () => {
     const want = !state.settings.outbound_enabled;
     try {
@@ -965,6 +1057,101 @@ function openSettingsModal() {
       closeModal(); await loadLibs(); await loadItems(); toast('已创建知识库');
     } catch (e) { toast(e.message); }
   };
+}
+/* ---------- 备份中心 / 知识包（M6） ---------- */
+async function loadBackupList() {
+  const box = $('#bkOut'); if (!box) return;
+  try {
+    const d = await api('/backup/list');
+    if (!d.backups || !d.backups.length) { box.innerHTML = '<div class="muted" style="margin:4px 0">尚无备份版本，点「运行备份」生成第一个版本</div>'; return; }
+    box.innerHTML = d.backups.map(b => `<div class="bk-row">
+      <span class="bk-ver">${esc(b.backup_version)}</span>
+      ${b.is_latest ? '<span class="badge ok">最新</span>' : ''}
+      ${!b.valid ? '<span class="badge warn">清单损坏</span>' : b.failed ? '<span class="badge warn">校验失败</span>' : b.verified ? '<span class="badge neutral">已校验</span>' : '<span class="badge neutral">未校验</span>'}
+      <span class="bk-meta">${esc(fmtTime(b.created_at))} · ${esc(b.reason || '')}${b.label ? ' · ' + esc(b.label) : ''} · ${esc(b.file_count)} 个文件 / ${esc(b.total_bytes)} B</span>
+      <button class="btn small" type="button" data-bk-verify="${esc(b.backup_version)}">校验</button>
+    </div>`).join('');
+  } catch (e) { box.innerHTML = `<div class="muted" style="margin:4px 0">${esc(e.message)}</div>`; }
+}
+async function runBackupNow(btn) {
+  await once(btn, async () => {
+    try {
+      const d = await api('/backup/run', { method: 'POST', body: JSON.stringify({ reason: 'manual' }) });
+      toast(`已生成备份：${d.backup_version}（${d.backup.file_count} 个文件，${d.backup.total_bytes} B）`);
+      await loadBackupList();
+      if (state.view === 'workbench') loadWorkbench(true);
+    } catch (e) { toast(e.message); }
+  });
+}
+async function verifyBackupVersion(version) {
+  try {
+    const d = await api('/backup/verify', { method: 'POST', body: JSON.stringify(version ? { backup_version: version } : {}) });
+    if (d.ok) toast(`备份校验通过：${d.backup_version}（${d.files_checked} 个文件）`);
+    else toast(`备份校验未通过：${d.backup_version}（${d.files_bad.length} 项异常${d.missing.length ? '，' + d.missing.length + ' 个缺失' : ''}）`);
+    await loadBackupList();
+  } catch (e) { toast(e.message); }
+}
+function b64ToBlob(b64, type) {
+  const bin = atob(b64); const len = bin.length; const buf = new Uint8Array(len);
+  for (let i = 0; i < len; i++) buf[i] = bin.charCodeAt(i);
+  return new Blob([buf], { type });
+}
+async function exportKbpack(btn) {
+  await once(btn, async () => {
+    const scope = $('#kpScope') ? $('#kpScope').value : '';
+    const sens = !!($('#kpSens') && $('#kpSens').checked);
+    try {
+      const d = await api('/kbpack/export', { method: 'POST', body: JSON.stringify({ library_id: scope || undefined, include_sensitive: sens, confirm_sensitive: sens }) });
+      const blob = b64ToBlob(d.content_b64, 'application/zip');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = d.filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      const st = (d.manifest && d.manifest.stats) || {};
+      toast(`已导出知识包：${d.filename}（${st.items || 0} 条，跳过 ${st.excluded || 0} 条敏感/受保护）`);
+    } catch (e) { toast(e.message); }
+  });
+}
+function handleKbpackResult(d, dry) {
+  const st = d.stats || {};
+  toast((dry ? '预览完成：' : '导入完成：') + `入库 ${st.imported || 0}、跳过 ${st.skipped || 0}、改名 ${st.renamed || 0}、覆盖 ${st.overwritten || 0}、失败 ${st.failed || 0}`);
+  if (!dry && (st.imported || st.overwritten)) {
+    loadLibs().then(() => { if (state.view === 'workbench') loadWorkbench(true); else return loadItems(); }).catch(() => {});
+  }
+}
+async function sendKbpackImport(b64, conflict, dry, confSens) {
+  try {
+    const d = await api('/kbpack/import', { method: 'POST', body: JSON.stringify({ content_b64: b64, conflict, dry_run: dry, confirm_sensitive: !!confSens }) });
+    handleKbpackResult(d, dry);
+  } catch (e) { toast(e.message); }
+}
+async function importKbpack(btn) {
+  await once(btn, async () => {
+    const fi = $('#kpFile');
+    const file = fi && fi.files && fi.files[0];
+    if (!file) { toast('请先选择一个 .kbpack 文件'); return; }
+    const conflict = ($('#kpConflict') && $('#kpConflict').value) || 'skip';
+    const dry = !!($('#kpDry') && $('#kpDry').checked);
+    let b64 = '';
+    try {
+      b64 = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => { const s = String(fr.result || ''); resolve(s.includes(',') ? s.split(',')[1] : s); };
+        fr.onerror = () => reject(new Error('读取文件失败'));
+        fr.readAsDataURL(file);
+      });
+    } catch (e) { toast(e.message); return; }
+    try {
+      const d = await api('/kbpack/import', { method: 'POST', body: JSON.stringify({ content_b64: b64, conflict, dry_run: dry, confirm_sensitive: false }) });
+      handleKbpackResult(d, dry);
+    } catch (e) {
+      if (e.code === 'confirm_required') {
+        confirmBox('知识包含有敏感条目', '该知识包包含受保护 / 敏感库 / 私密·机密条目。导入后这些条目仍按密级归入敏感库并保持受保护语义。确认导入？', '确认导入', () => { sendKbpackImport(b64, conflict, dry, true); });
+        return;
+      }
+      toast(e.message);
+    }
+  });
 }
 function applyZoom() {
   const z = parseInt(localStorage.getItem('gx_zoom') || '100', 10);
@@ -1118,6 +1305,7 @@ function bind() {
   $('#btnNew').onclick = openNewModal;
   $('#btnImport').onclick = openImportModal;
   $('#btnAi').onclick = () => openAiModal().catch(e => toast(e.message));
+  $('#btnNote').onclick = () => openNoteModal();
   $('#btnSettings').onclick = openSettingsModal;
   $('#btnLogs').onclick = () => openLogsModal().catch(e => toast(e.message));
 }

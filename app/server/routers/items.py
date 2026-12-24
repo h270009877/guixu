@@ -3,6 +3,7 @@ from fastapi import APIRouter, Body, Depends, Query
 
 from core import Core
 from deps import get_core
+from services import notes
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
 
@@ -68,3 +69,10 @@ def set_security_level(item_id: str, payload: dict | None = Body(default=None), 
 def export_item(item_id: str, format: str = Query(default="md"), core: Core = Depends(get_core)):
     with core.lock:
         return core.export_item(item_id, format)
+
+
+@router.get("/{item_id}/note")
+def export_note(item_id: str, format: str = Query(default="html"), core: Core = Depends(get_core)):
+    """M6：外链图文知识笔记导出（自包含单文件 HTML，图片本地化内嵌，不含脚本）。"""
+    with core.lock:
+        return notes.export_note(core, item_id, format)

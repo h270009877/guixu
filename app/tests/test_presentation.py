@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.6 · 展示层（M5）自动化测试：总结页 E0 / 标签 / 关系谱 / 相似推荐 / 工作台。
+"""归墟 v0.7 · 展示层（M5）自动化测试：总结页 E0 / 标签 / 关系谱 / 相似推荐 / 工作台。
 
 运行：app/.venv/Scripts/python app/tests/test_presentation.py
 """
@@ -46,7 +46,7 @@ def main():
 
         # ---------- 版本 ----------
         h = c.get("/api/v1/health").json()
-        check("health 版本 0.6.0", h["version"] == "0.6.0", h)
+        check("health 版本 >= 0.7.0", h["version"] == "0.7.0", h)
 
         # ---------- 工作台 ----------
         wb = c.get("/api/v1/workbench").json()

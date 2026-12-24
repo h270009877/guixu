@@ -4,6 +4,7 @@ from fastapi import APIRouter, Body, Depends, Response
 from config import RuntimeConfig
 from core import Core
 from deps import get_cfg, get_core
+from services.notes import capture_note
 from services.web_capture import capture_web, capture_web_batch
 
 router = APIRouter(prefix="/api/v1/capture", tags=["capture"])
@@ -30,6 +31,13 @@ def capture_web_endpoint(response: Response, payload: dict | None = Body(default
     r = capture_web(core, cfg, url=b.get("url"), **_opts(b))
     response.status_code = 201 if r.get("status") == "created" else 200
     return r
+
+
+@router.post("/note", status_code=201)
+def capture_note_endpoint(payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """M6：剪贴板 / AI 问答文本入库（source.kind = clipboard | ai；可选按 H2 拆章节为元素）。"""
+    with core.lock:
+        return capture_note(core, payload or {})
 
 
 @router.post("/web/batch")

@@ -373,3 +373,13 @@ body {
 .sim-why { flex: 1 1 30%; min-width: 0; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sim-score { flex: 0 0 auto; font-size: 11px; color: var(--ochre); font-variant-numeric: tabular-nums; }
 @media (max-width: 860px) { .wb-grid { grid-template-columns: 1fr; } }
+
+/* v0.7：文本入库 / 备份中心 / 知识包 / 图文笔记 */
+.modal textarea { width: 100%; min-height: 140px; resize: vertical; font: inherit; font-size: 12.5px; line-height: 1.7; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.bk-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.bk-out { max-height: 26vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--soft); }
+.bk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 12px; }
+.bk-row:last-child { border-bottom: 0; }
+.bk-ver { font-family: Consolas, monospace; font-weight: 600; color: var(--ink); }
+.bk-meta { flex: 1 1 60%; min-width: 0; color: var(--muted); font-size: 11px; }
+.kp-import { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }

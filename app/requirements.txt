@@ -1,4 +1,4 @@
-# 归墟 v0.4 服务端依赖（Python 3.11+，已在 3.13 验证）
+# 归墟 v0.7 服务端依赖（Python 3.11+，已在 3.13 验证）
 # 安装（建议项目内虚拟环境）：
 #   python -m venv app/.venv
 #   app\.venv\Scripts\python -m pip install -r app/requirements.txt

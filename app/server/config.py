@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""归墟 · 服务端常量与运行时配置（v0.5：AI 智能分析网关 + 上下文包 + 确认卡 + 台账）。"""
+"""归墟 · 服务端常量与运行时配置（v0.7：M2–M6 全量落地）。"""
 import os
 from dataclasses import dataclass
 
 APP_NAME = "归墟"
-APP_VERSION = "0.6.0"
-SERVER_VERSION = "Guixu/0.6"
+APP_VERSION = "0.7.0"
+SERVER_VERSION = "Guixu/0.7"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.normpath(os.path.join(HERE, "..", "web"))

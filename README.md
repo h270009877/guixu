@@ -1,30 +1,43 @@
 # 归墟 · 本地知识库
 
-> 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`），当前处于开发阶段。
-> 当前：**v0.2.0（骨架换代 + M1 最小流程）** —— FastAPI 本地服务 + 原生 JS 界面；新增「网页抓取入库」（真实抓取一个网页 → 抽取正文转 Markdown → 入库，含原始页面快照）；出站受「出站网络请求」总开关（默认关闭）与库级策略双重约束。
-> 路线与差距盘点见 `00_策划与规范/归墟知识库_开发计划与v0.2迭代清单_v1.0.md`。
+> 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
+> 当前：**v0.7.0（M1–M6 全部落地）** —— FastAPI 本地服务 + 原生 JS 界面；覆盖「采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
+> 路线、差异盘点与验收记录见 `00_策划与规范/归墟知识库_开发计划与v0.2迭代清单_v1.0.md`。
+
+## 里程碑
+
+| 里程碑 | 版本 | 提交 | 内容 |
+|---|---|---|---|
+| M0 | v0.1.0 | `83df868` | 内核：多库 / 条目 / 白名单 / 出站判定 / FTS5 / 哈希链日志 / 灰白界面 |
+| M1 | v0.2.0 | — | FastAPI 骨架（旧接口 100% 兼容）、设置（出站总开关）、`POST /capture/web` 真实网页抓取入库 |
+| M2 | v0.3.0 | `b36ec18` | 白名单反转为「受软件保护」、条目四档密级、导出拦截、16 项合规规则引擎 + 重构器 + 预览确认 |
+| M3 | v0.4.0 | `9038018` | 多类型采集（HTML/PDF/Office/TXT）、图片本地化、同 URL 去重、批量队列、混合内容按章节拆为元素 |
+| M4 | v0.5.0 | `51e93df` | AI 智能分析网关：候选筛选 / 上下文包 / 确认卡 / 唯一出站口 / 台账哈希链 / mock 离线模拟 |
+| M5 | v0.6.0 | `c140b5c` | 工作台、总结页（E0 规则抽取 + 历史/确认/勾选/过期/移除）、标签索引与筛选、关键词关系谱、相似推荐（TF-IDF） |
+| M6 | v0.7.0 | 本次 | 剪贴板 / AI 问答入库、外链图文知识笔记导出（自包含 HTML）、备份中心、`.kbpack` 导出/导入、启动脚本 |
 
 ## 目录
 
 ```
 归墟/
-├─ 00_策划与规范/          策划阶段全部方案/规范 + 决策记录 v1.0 + 开发计划与 v0.2 迭代清单
-├─ 01_原型/                界面原型 v1.0 / v2.0 / v3.0 / v4.0 / v5.0（v5.0 为当前设计基线）
-├─ 02_样例/                导入合规报告与条目样例（开发对照用）
+├─ 00_策划与规范/          策划阶段全部方案/规范 + 决策记录 v1.0 + 开发计划与迭代清单
+├─ 01_原型/                界面原型 v1.0–v5.0（v5.0 为设计基线）
+├─ 02_样例/ 02_设计稿/     开发对照样例与设计稿
 ├─ app/
-│  ├─ requirements.txt     后端依赖（fastapi / uvicorn / httpx / trafilatura）
+│  ├─ requirements.txt     后端依赖（fastapi / uvicorn / httpx / trafilatura / pypdf）
 │  ├─ server/              FastAPI 本地服务（仅监听 127.0.0.1:8765）
 │  │  ├─ main.py           入口：参数解析 + Core 初始化 + uvicorn 启动
 │  │  ├─ app.py            应用装配：Host/Origin/CSP 中间件、异常处理、静态资源
-│  │  ├─ core.py           库 / 条目 / 白名单(旧口径) / 出站判定 / 设置 / FTS5 / 哈希链日志
-│  │  ├─ routers/          health / libraries / items / search / egress / logs / settings / capture
-│  │  └─ services/web_capture.py   网页抓取：URL 规范化、SSRF 防护、robots、限速、抽取、入库
+│  │  ├─ core.py           库 / 条目 / 密级 / 保护白名单 / 出站判定 / 设置 / FTS5 / 哈希链日志
+│  │  ├─ routers/          health / libraries / items / search / egress / logs / settings /
+│  │  │                    capture / compliance / ai / presentation / backup / kbpack
+│  │  └─ services/         web_capture（采集）· compliance（合规）· ai_gateway（AI 网关）·
+│  │                       presentation（总结/标签/关系谱/相似/工作台）· notes（文本入库/图文笔记）·
+│  │                       backup（备份中心）· kbpack（知识包）
 │  ├─ web/                 前端（index.html + app.css + app.js，原生 JS 无构建）
-│  └─ tests/
-│     ├─ smoke_test.py        v0.1 冒烟测试（57 项断言，子进程真起服务）
-│     ├─ test_web_capture.py  网页抓取测试（72 项断言，含夹具站点）
-│     └─ real_web_check.py    真实联网抽查脚本（可选）
-├─ data/                   运行数据（不纳入源码备份；首次启动自动建示例库）
+│  └─ tests/               7 套自动化测试（共 570 项断言）+ real_web_check.py（可选联网抽查）
+├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
+├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库）
 └─ README.md
 ```
 
@@ -36,63 +49,71 @@
 # 首次：安装依赖（建议项目虚拟环境）
 python -m pip install -r 归墟/app/requirements.txt
 
-# 启动（默认 127.0.0.1:8765，数据在 归墟/data）
+# 方式一：启动脚本
+run.bat                    # Windows：优先 app\.venv\Scripts\python.exe，否则 python
+./run.sh                   # Linux / macOS：优先 app/.venv/bin/python，否则 python3
+
+# 方式二：直接运行
 python 归墟/app/server/main.py
 python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ```
 
-浏览器打开 http://127.0.0.1:8765/ 。首次启动会建两个示例库：`电商视觉知识库`（通用，3 条）与 `客户合同库`（敏感，1 条）。
+浏览器打开 http://127.0.0.1:8765/ 。首次启动会建两个示例库：`电商视觉知识库`（通用，3 条）与 `客户合同库`（敏感，1 条）。默认进入工作台；顶栏可切换「文本入库 / 智能分析 / 日志 / 设置」。
 
-**使用网页导入**：列表顶部「导入网页」→ 填链接 → 若总开关未开，按钮为「开启出站并抓取」（一步开启并抓取，写 `ai_switch_on` 日志）；也可先在「设置 → 出站网络请求（总开关）」开启。敏感库始终禁止抓取。
+**常用入口**
+- **文本入库**（顶栏）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
+- **导入网页**（列表顶部）：链接 → 抓取正文（HTML/PDF/Office/TXT）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。
+- **智能分析**（顶栏）：从当前库选候选（排除受保护/敏感）→ 上下文包 → 确认卡 → 确认发送 → 台账。
+- **导出图文笔记**（条目详情）：自包含单文件 HTML（图片本地化内嵌 data URI、无脚本）；受保护/敏感库条目禁用。
+- **设置 → 备份中心 / 知识包**：运行备份、校验备份版本、列出历史；导出 `.kbpack`、选择文件导入（skip / rename / overwrite，可仅预览）。
 
-测试（在 `归墟/app` 下，使用临时数据目录，不污染 `data/`）：
+## 测试
+
+在 `归墟/app` 下运行（均使用临时数据目录，不污染 `data/`）：
 
 ```bash
-./.venv/Scripts/python.exe tests/smoke_test.py          # 57 项
-./.venv/Scripts/python.exe tests/test_web_capture.py    # 72 项
-./.venv/Scripts/python.exe tests/real_web_check.py [URL] [数据目录]   # 真实联网（可选）
+./.venv/Scripts/python.exe tests/smoke_test.py          # 76 项：v0.1/v0.2 内核与接口冒烟
+./.venv/Scripts/python.exe tests/test_protect.py        # 86 项：M2 密级 / 受保护 / 导出拦截 / 合规
+./.venv/Scripts/python.exe tests/test_web_capture.py    # 73 项：M1 网页抓取（夹具站点 + 安全/失败路径）
+./.venv/Scripts/python.exe tests/test_capture_ext.py    # 67 项：M3 多类型采集 / 图片本地化 / 批量 / 元素
+./.venv/Scripts/python.exe tests/test_ai.py             # 60 项：M4 AI 网关 / 确认卡 / 台账 / mock
+./.venv/Scripts/python.exe tests/test_presentation.py   # 78 项：M5 总结页 / 标签 / 关系谱 / 相似 / 工作台
+./.venv/Scripts/python.exe tests/test_m6.py             # 130 项：M6 文本入库 / 图文笔记 / 备份 / kbpack / 脚本
 ```
 
-## v0.2.0 本轮新增（M1）
+## 接口（v0.7.0，前缀 `/api/v1`）
 
-| 项 | 说明 |
-|---|---|
-| 后端骨架 | 由 `ThreadingHTTPServer` 手写路由迁到 **FastAPI + uvicorn**；v0.1 接口路径/形状/错误体保持兼容（原 57 项冒烟零改动通过）；`/docs`、`/openapi.json` 关闭 |
-| 设置接口 | `GET/PATCH /api/v1/settings`：出站总开关 `outbound_enabled`（默认 `false`；落盘 `设置/设置.json`；变更写 `ai_switch_on/off`；类型错 400；跨站 Origin 403） |
-| 网页抓取 M1 | `POST /api/v1/capture/web`：URL 规范化 → 出站闸门（总开关 + 库策略，任一不通过则**零请求**并写 `egress_blocked`）→ robots.txt → 抓取（手动重定向 ≤5 次、每跳 SSRF 校验、5 MB 流式限长、15 s 超时、GBK 等编码回退）→ trafilatura 抽正文转 Markdown → 入库（`type: web`、`source` 块、`扩展/原始页面.html`、`扩展/抓取信息.json`）→ 写 `web_fetch_start/done`、`import_commit` 与条目事件 `capture` |
-| 安全约束 | 仅 `http/https`；禁 userinfo；拒绝内网/本机/链路本地/保留地址（含 `169.254.169.254`、IPv4 映射 IPv6）；同域串行且间隔 ≥1 s；不递归；只收 HTML（PDF/图片等 415）；不登录、不绕付费墙 |
-| 界面 | 列表顶部「导入网页」按钮与弹窗（类别/主题/标签、出站提示）；详情页来源行（链接/站点/作者/发布/抓取时间）与「网页剪藏 · 已存档原始页面」chip；设置弹窗新增出站总开关；日志弹窗新增动作中文名 |
-| 依赖 | `app/requirements.txt` 锁定 4 个直接依赖（共 35 个包）；`.venv/` 不入 git |
+- 基础：`GET /health`、`GET|POST /libraries`、`POST /libraries/current`、`POST /libraries/{id}/egress`
+- 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`
+- 保护与治理：`GET /logs`、`GET /logs/verify`、`GET|PATCH /settings`
+- 采集：`POST /capture/web`、`POST /capture/web/batch`、**`POST /capture/note`**（M6，剪贴板/AI 问答入库）
+- 合规：`POST /compliance/check`、`POST /compliance/refactor`（M2）
+- AI：`GET /ai/status`、`GET /ai/candidates`、`POST /ai/context`、`POST /ai/confirm`、`POST /ai/send`、`GET /ai/ledger`（M4）
+- 展示：`GET /workbench`、`GET /tags`、`GET /graph`、`GET /items/{id}/summary`、`POST /items/{id}/summary`、`DELETE /items/{id}/summary`、`GET /items/{id}/similar`（M5）
+- 交付：**`GET /items/{id}/note?format=html`**（M6 图文知识笔记）
+- 备份：**`POST /backup/run`**、**`POST /backup/verify`**、**`GET /backup/list`**（M6）
+- 知识包：**`POST /kbpack/export`**、**`POST /kbpack/import`**（M6）
+- 错误体统一为 `{"error": {"code": "...", "message": "..."}}`。
 
-## v0.1.0 已实现（按决策基线）
+## 数据与安全要点
 
-| 域 | 已实现 | 对应决策 |
-|---|---|---|
-| 库 | 多库 + 顶栏切换器；建库；库策略 `库信息.json` + `库清单.json` 双源（`policy_hash` / `generation`）；不一致或损坏**一律按敏感库** | 46/161、42–47、150 |
-| 库级出站 | 敏感库：出站判定一律拒绝（含已挂白名单的条目）；切回通用须输入库名；策略变更 `generation+1`、`change_id`、写日志 | 150–158 |
-| 条目 | 四层目录 `知识库/<库>/<NN_类别>/<主题>/<YYYYMMDD>_<短名>__<id>`；`正文.md`(YAML 头)+`清单.json`+`版本/`+`操作日志.jsonl`+`附件/`+`扩展/`；新建/编辑/乐观锁版本冲突 | 10/42–45/47 |
-| 白名单 | 条目级；随 `正文.md` frontmatter 持久；绑定 `content_hash`；不升版本、不写快照；镜像 + 事件链校验；外改/只改清单判 `pending`；改内容转 `stale`。**注意：当前仍是 v0.1「出站白名单」旧口径，M2 将反转为「受软件保护」** | 145–149、159 |
-| 出站判定 | 本地判定接口：库策略 → 白名单生效 → 用途匹配；每次拒绝/通过都写软件日志 | 150–153、162 |
-| 检索 | SQLite FTS5 trigram（≥3 字）+ LIKE 回退（<3 字）；命中摘要 | 15 |
-| 日志 | 软件日志与条目日志均为哈希链（`prev_hash`/`event_hash`/`seq`）；`/api/v1/logs/verify` 校验 | 12、16 |
-| 界面 | 高级灰白浅色；主按钮近黑 `#1B1B19`；四档缩放；库徽标（通用/敏感）；白名单五态徽标；设置弹窗；日志弹窗 | 48–53 |
+- **密级与保护**：`public / internal / private / confidential` 四档；私密/机密确认后自动归入敏感库（禁止导出与出网）；机密自动加入受保护白名单。受保护（白名单）条目禁止导出、不出现在 AI 候选中；移出须选新密级。
+- **出站约束**：仅监听 `127.0.0.1`；Host 白名单；写接口拒绝跨站 `Origin`；静态资源 CSP + `nosniff`；抓取出站受总开关 + 库策略 + SSRF / robots / 限长 / 超时约束；AI 出站只走 `services/ai_gateway.py`，关闭总开关或敏感库时零请求。
+- **日志**：软件日志、条目 `操作日志.jsonl`、AI 台账、备份台账均为哈希链（`seq / prev_hash / event_hash`），可校验。
 
-## 尚未实现（按《开发计划与 v0.2 迭代清单》推进）
+## 备份中心与 `.kbpack`
 
-1. **M2（下一步）**：白名单=受软件保护 + 条目保密级别（四档）+ 导出拦截 + 16 项合规（规则引擎 / 重构器 / 预览确认）。
-2. **M3**：采集面扩展——页面类型识别、PDF/Office、图片本地化、混合体拆分、批量队列、占位池、同 URL 去重。
-3. **M4**：AI 智能分析（`egress.gateway` 唯一出站口、确认卡、上下文包、台账）。
-4. **M5**：总结页 / 标签 / 关系谱 / 相似推荐 / 工作台 / v5 皮肤（Vue 迁移评估点）。
-5. **M6**：剪贴板/邮箱/AI 渠道、备份中心、`.kbpack` 迁移、打包发布。
-6. 既有规范联动改版（数据格式 v1.1、存储 v3.0、合规 v2.2、命名 v3.1、外部采集 v1.1）随对应里程碑同步落文档。
+**本地备份**（`POST /backup/run`，写入 `<数据目录>/备份/<YYYY-MM-DD>_vNNNN/`）：
+- `项目文件/`：知识库、设置、日志、`库清单.json` 等（排除 `备份/`、`临时/`、`索引/`）；
+- `备份清单.json`（schema `guixu.backup/1.0`）：逐文件 `path / bytes / mtime / sha256`、`fingerprint`、`manifest_sha256`、`parent_version`、`excluded`；
+- `校验清单.sha256`（`<sha256>  <相对路径>`，首行为清单自身哈希）；
+- `已校验.ok`（通过三级校验后写入：L1 单文件回读、L2 清单与指纹、L3 校验清单）。
+- 辅助文件：`最新.json` 指针、`备份记录.jsonl` 台账。校验（`POST /backup/verify`）会回读复算；发现篡改 / 缺失 / 未登记文件时写 `校验失败.txt` 并移除 `已校验.ok`。
 
-## 接口（v0.2.0）
-
-- v0.1 全部保留：`GET /api/v1/health`、`GET|POST /api/v1/libraries`、`POST /api/v1/libraries/current`、`POST /api/v1/libraries/{id}/egress`、`GET|POST /api/v1/items`、`GET|PATCH /api/v1/items/{id}`、`POST|DELETE /api/v1/items/{id}/whitelist`、`GET /api/v1/search`、`POST /api/v1/egress/check`、`GET /api/v1/logs`、`GET /api/v1/logs/verify`。
-- 新增：`GET|PATCH /api/v1/settings`、`POST /api/v1/capture/web`。
-- 错误体统一为 `{"error": {"code": "...", "message": "..."}}`；抓取错误码见开发计划 §5.2。
-
-安全：仅监听 `127.0.0.1`；Host 头白名单；写接口拒绝跨站 `Origin`；静态资源 CSP + `nosniff`；路径穿越防护；抓取侧 SSRF / robots / 限长 / 超时约束。
+**知识包 `.kbpack`**（zip，schema `guixu.kbpack/1.0`）：
+- 内含 `manifest.json`（库表、条目索引 `entry_sha256`、`items_root` 哈希链、排除清单）、`README.txt`、`data/items/<id>.json`（标题/正文/分类/主题/标签/来源/附属文件 base64/元素/密级与保护标记）。
+- 导出默认跳过受保护 / 敏感库 / 私密·机密条目（记入 `excluded`）；显式 `include_sensitive=true` + `confirm_sensitive=true` 才打包；含敏感条目的包导入时也需 `confirm_sensitive=true`。
+- 导入校验每个条目文件 sha256 与 `items_root`，不一致一律 400 `kbpack_corrupt` 且不写入半成品；缺失知识库自动创建；冲突策略 `skip`（默认）/ `rename`（追加「（导入 N）」）/ `overwrite`；支持 `dry_run=true` 预览。导入后自动重建索引，并恢复密级、受保护白名单、元素与 `扩展/`·`附件/` 文件。
 
 ## 约定
 

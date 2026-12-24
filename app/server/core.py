@@ -25,7 +25,7 @@ SEC_LEVELS = ("public", "internal", "private", "confidential")
 SEC_LEVEL_LABEL = {"public": "公开", "internal": "内部", "private": "私密", "confidential": "机密"}
 SENSITIVE_VAULT_NAME = "敏感资料库"               # 私密 / 机密条目自动归入的敏感库（缺失时自动创建）
 GENESIS = "genesis"
-SOURCE_KINDS = ("file", "url", "note", "web")
+SOURCE_KINDS = ("file", "url", "note", "web", "clipboard", "ai")
 DEFAULT_SETTINGS = {"outbound_enabled": False}
 AI_PROVIDERS = ("deepseek", "openai_compatible", "mock")
 AI_DEFAULTS = {
@@ -996,7 +996,7 @@ class Core:
             raise ApiError("bad_source", "source 必须是对象", 400)
         kind = str(source.get("kind") or "").strip()
         if kind not in SOURCE_KINDS:
-            raise ApiError("bad_source", "source.kind 只能是 file / url / note / web", 400)
+            raise ApiError("bad_source", "source.kind 只能是 file / url / note / web / clipboard / ai", 400)
         out = {"kind": kind}
         label = str(source.get("label") or "").strip()[:120]
         url = str(source.get("url") or "").strip()
