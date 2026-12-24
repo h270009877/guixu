@@ -19,6 +19,7 @@ def _opts(b):
         "on_duplicate": b.get("on_duplicate") or "skip",
         "localize_images": True if b.get("localize_images") is None else bool(b.get("localize_images")),
         "split_sections": bool(b.get("split_sections")),
+        "module_ids": b.get("module_ids") if "module_ids" in b else None,
     }
 
 

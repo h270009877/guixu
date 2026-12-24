@@ -425,3 +425,40 @@ body {
 .sniff-scope .sc-txt { display: flex; flex-direction: column; min-width: 0; }
 .sniff-scope .sc-detail { font-size: 11px; color: var(--muted); word-break: break-word; }
 @media (max-width: 720px) { .sniff-cols { grid-template-columns: 1fr; } }
+
+/* v0.8：页面模块清单（检测到新页面结构 → 逐项勾选 → 录入规则库） */
+.modal .imp-foot-note { margin-right: auto; align-self: center; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.sniff-modbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 4px; }
+.sniff-modstat { flex: 1 1 auto; font-size: 12px; color: var(--ink-2); }
+.sniff-modstat b { font-weight: 600; color: var(--ink); }
+.sniff-mods { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; padding: 6px 8px; }
+.sniff-mgroup { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
+.sniff-mghead { display: flex; align-items: baseline; gap: 8px; padding: 5px 9px; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 12px; }
+.sniff-mglabel { font-weight: 600; color: var(--ink); }
+.sniff-mghead .muted { font-size: 11px; }
+.sniff-mrows { display: flex; flex-direction: column; }
+.sniff-mod { display: grid; grid-template-columns: auto auto 1fr auto; align-items: start; gap: 6px 8px; padding: 6px 9px; border-bottom: 1px dashed var(--line-2); cursor: pointer; font-size: 12px; line-height: 1.5; }
+.sniff-mod:last-child { border-bottom: 0; }
+.sniff-mod input { margin: 3px 0 0; accent-color: var(--ink); flex: 0 0 auto; }
+.sniff-mod .sniff-k { margin-top: 1px; min-width: 40px; }
+.sniff-modbody { display: flex; flex-direction: column; min-width: 0; }
+.sniff-modtitle { color: var(--ink); word-break: break-word; }
+.sniff-modsum { font-size: 11px; color: var(--muted); word-break: break-word; }
+.sniff-mod .sniff-sel { align-self: start; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: Consolas, monospace; font-size: 10.5px; color: var(--ink-2); background: var(--soft); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+.sniff-mod.on { background: var(--panel); }
+.sniff-mod.off { opacity: .62; background: var(--soft); }
+.sniff-mod:hover { background: var(--soft); }
+.sniff-mod.off:hover { background: var(--soft); }
+.sniff-att { display: inline-block; margin-left: 6px; font-size: 10.5px; color: var(--ink-2); background: var(--ochre-bg); border: 1px solid #E7DCC4; border-radius: 6px; padding: 0 5px; vertical-align: 1px; }
+.sniff-extra { margin-top: 4px; }
+.sniff-rname { margin-top: 8px; }
+.sniff-rname .lb { display: block; font-size: 12px; font-weight: 500; color: var(--ink-2); margin-bottom: 3px; }
+.sniff-rname input { width: 100%; font-size: 12px; }
+.sniff-tech { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.sniff-tech > summary { font-size: 12px; color: var(--ink-2); cursor: pointer; padding: 2px 0; }
+.sniff-tech[open] > summary { margin-bottom: 4px; }
+@media (max-width: 720px) {
+  .sniff-mod { grid-template-columns: auto auto 1fr; }
+  .sniff-mod .sniff-sel { grid-column: 2 / -1; max-width: 100%; justify-self: start; }
+  .modal .imp-foot-note { flex-basis: 100%; order: -1; }
+}

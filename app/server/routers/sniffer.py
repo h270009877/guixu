@@ -5,7 +5,7 @@ from fastapi import APIRouter, Body, Depends, Query
 from config import RuntimeConfig
 from core import Core
 from deps import get_cfg, get_core, parse_limit
-from services.sniffer import get_sniff, list_sniffs, sniff_url
+from services.sniffer import get_sniff, list_sniffs, save_sniff_rule, sniff_url
 
 router = APIRouter(prefix="/api/v1/sniff", tags=["sniff"])
 
@@ -14,10 +14,20 @@ router = APIRouter(prefix="/api/v1/sniff", tags=["sniff"])
 def sniff_endpoint(payload: dict | None = Body(default=None),
                    core: Core = Depends(get_core), cfg: RuntimeConfig = Depends(get_cfg)):
     """嗅探一个网址的页面结构（只读探测，不写入知识库）。
-    成功返回 200 + 完整嗅探结果（含 sniff_id、页面类型、布局、区块、导航、资料分布、preview.svg）；
+    成功返回 200 + 完整嗅探结果（含 sniff_id、页面类型、布局、区块、导航、资料分布、preview.svg，
+    以及 v0.9 的 modules 模块清单与 rule 规则匹配信息）；
     失败返回明确错误码与中文提示（见 services/sniffer.py 顶部异常表）。"""
     b = payload or {}
     return sniff_url(core, cfg, url=b.get("url"), library_id=b.get("library_id") or None)
+
+
+@router.post("/rules")
+def sniff_rule_save_endpoint(payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """把一次嗅探的模块「采用 / 排除」录入规则库（同名站点 + 同结构覆盖）。
+    body: {sniff_id, name?, adopted?: [m01...], excluded?: [m02...]}；name 留空则自动命名「网站名-提取模块」。"""
+    b = payload or {}
+    return save_sniff_rule(core, sniff_id=b.get("sniff_id"), name=b.get("name"),
+                           adopted=b.get("adopted"), excluded=b.get("excluded"))
 
 
 @router.get("/history")

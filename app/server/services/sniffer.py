@@ -31,6 +31,8 @@ from xml.sax.saxutils import escape as _xml_escape
 
 from config import APP_VERSION
 from core import ApiError, now_iso
+from services import page_modules
+from services import sniff_rules
 from services import web_capture as wc
 
 try:
@@ -1226,6 +1228,17 @@ def analyze_html(html, final_url):
                   "html_bytes": len(html.encode("utf-8", "ignore")), "elapsed_ms": parse_ms},
     }
     result["preview"] = build_preview(result)
+    # ---- 13) 模块化结构清单（v0.9）：可逐项勾选的资料模块 + 默认采用/排除 + 自动命名 ----
+    try:
+        pm = page_modules.collect(html, final_url)
+        result["modules"] = pm.public()
+    except ApiError:
+        raise
+    except Exception:
+        result["modules"] = {"schema": page_modules.MODULES_SCHEMA, "structure_key": "", "site": _site_key(base_host),
+                             "site_name": "", "site_label": base_host, "total": 0, "kept": 0, "excluded": 0,
+                             "max_modules": page_modules.MAX_MODULES, "items": [], "groups": [],
+                             "suggested_name": f"{(base_host or '网页')}-页面内容提取"}
     return result
 
 
@@ -1439,6 +1452,7 @@ def sniff_url(core, cfg, url, library_id=None):
                            "目标页面被站点风控 / 人机验证拦截（疑似阿里云 WAF 等挑战页），静态嗅探只拿到验证脚本，未得到页面内容；"
                            "建议用浏览器打开后复制正文，通过「文本入库」保存，或稍后重试", 422)
         result = analyze_html(page.html, page.final_url)
+        result["rule"] = _apply_rule(core, result.get("modules") or {}, page.final_url, page.final_url)
         _mt = result["materials"]
         _has_main = any(b["region"] == "main" for b in result["blocks"])
         if _mt["text"]["chars"] < 20 and _mt["images"]["total"] == 0 and not _has_main:
@@ -1487,17 +1501,112 @@ def sniff_url(core, cfg, url, library_id=None):
     }
     _write_json(os.path.join(_sniff_root(core), sniff_id + ".json"), payload)
 
+    mods = payload.get("modules") or {}
+    rule_info = payload.get("rule") or {}
     with core.lock:
         pt = payload["page_type"]
         core.log("sniff_done",
                  f"嗅探完成：{host}（{pt.get('label')} · {len(payload['blocks'])} 个区块 · "
+                 f"模块 {mods.get('kept', 0)}/{mods.get('total', 0)} 采用 · "
                  f"{payload['materials']['images']['in_main']} 图 / {payload['materials']['text']['chars']} 字，{elapsed} ms）",
                  {"sniff_id": sniff_id, "url": norm, "final_url": page.final_url, "url_host": host, "ok": True,
                   "page_type": pt.get("key"), "confidence": pt.get("confidence"),
                   "blocks": len(payload["blocks"]), "chars": payload["materials"]["text"]["chars"],
                   "images_in_main": payload["materials"]["images"]["in_main"],
-                  "elapsed_ms": elapsed, "preview": "svg", "duplicate": bool(dups)})
+                  "elapsed_ms": elapsed, "preview": "svg", "duplicate": bool(dups),
+                  "modules": mods.get("total", 0), "modules_kept": mods.get("kept", 0),
+                  "rule_matched": bool(rule_info.get("matched")), "rule_id": rule_info.get("rule_id")})
     return payload
+
+
+def _apply_rule(core, mod_pub, norm_url="", final_url=""):
+    """把规则库匹配结果套到模块清单上（只读匹配；写日志由调用方负责）。
+    返回 rule 信息 dict；matched=True 时按规则的采用集覆盖 keep 并重算 kept/excluded。"""
+    items = mod_pub.get("items") or []
+    sk = mod_pub.get("structure_key") or ""
+    site = mod_pub.get("site") or _site_key(_host(norm_url or final_url))
+    info = {"matched": False, "site": site, "structure_key": sk, "rules_count": 0,
+            "rule_id": None, "name": None, "suggested_name": mod_pub.get("suggested_name") or ""}
+    if not items:
+        return info
+    try:
+        rules = sniff_rules.load_rules(core).get("rules") or []
+        info["rules_count"] = len(rules)
+        rule = sniff_rules.find_rule(core, site, sk)
+    except Exception:
+        rule = None
+    if not rule:
+        return info
+    adopted = set(str(x) for x in (rule.get("adopted") or []))
+    known = {it.get("id") for it in items}
+    adopted = adopted & known
+    if adopted:
+        for it in items:
+            it["keep"] = it.get("id") in adopted
+        kept = sum(1 for it in items if it.get("keep"))
+        mod_pub["kept"] = kept
+        mod_pub["excluded"] = len(items) - kept
+        info.update({"matched": True, "rule_id": rule.get("rule_id"), "name": rule.get("name"),
+                     "adopted": sorted(adopted), "updated_at": rule.get("updated_at") or ""})
+    return info
+
+
+def save_sniff_rule(core, sniff_id, name=None, adopted=None, excluded=None):
+    """把一次嗅探的模块采用/排除保存为站点规则（同一站点 + 同结构覆盖原规则）。
+    adopted 省略时取嗅探结果里的默认 keep 集；excluded 省略时取补集。"""
+    rec = get_sniff(core, sniff_id)
+    mods = rec.get("modules") or {}
+    items = mods.get("items") or []
+    if not items:
+        raise ApiError("bad_request", "该嗅探记录没有模块清单（可能是旧版本记录），请重新嗅探后再录入规则", 400)
+    ids = [it["id"] for it in items]
+    id_set = set(ids)
+
+    def _norm_ids(v, label):
+        if v is None:
+            return None
+        if not isinstance(v, (list, tuple)):
+            raise ApiError("bad_request", f"{label}必须是模块编号数组", 400)
+        out = []
+        for x in v:
+            s = str(x).strip()
+            if not s:
+                continue
+            if s not in id_set:
+                raise ApiError("bad_request", f"{label}包含未知的模块编号：{s}", 400)
+            if s not in out:
+                out.append(s)
+        return out
+
+    adopted_ = _norm_ids(adopted, "采用列表")
+    excluded_ = _norm_ids(excluded, "排除列表")
+    if adopted_ is None and excluded_ is None:
+        adopted_ = [it["id"] for it in items if it.get("keep", it.get("default_keep"))]
+    elif adopted_ is None:
+        adopted_ = [i for i in ids if i not in set(excluded_)]
+    if excluded_ is None:
+        excluded_ = [i for i in ids if i not in set(adopted_)]
+    # 采用与排除互斥（采用优先）
+    ex_set = set(excluded_) - set(adopted_)
+    excluded_ = [i for i in ids if i in ex_set]
+    adopted_ = [i for i in ids if i in set(adopted_)]
+    if not adopted_ and not excluded_:
+        raise ApiError("bad_request", "至少要采用或排除一个模块后再录入规则", 400)
+
+    # 自动命名：「网站名」-「提取模块」（以最终采用的模块推断）
+    preview_items = [dict(it, keep=(it["id"] in set(adopted_))) for it in items]
+    auto_name = page_modules.suggest_rule_name(preview_items, mods.get("site_label") or mods.get("site") or "")
+    rule_name = " ".join(str(name or "").split())[:sniff_rules.MAX_NAME_LEN] or auto_name
+    pt = rec.get("page_type") or {}
+    rule, replaced, total = sniff_rules.upsert_rule(
+        core, name=rule_name, site=mods.get("site") or _site_key(rec.get("url_host") or ""),
+        site_name=mods.get("site_name") or "", host=rec.get("url_host") or "",
+        structure_key=mods.get("structure_key") or "", page_type={"key": pt.get("key"), "label": pt.get("label")},
+        adopted=adopted_, excluded=excluded_, module_count=len(ids),
+        example_url=rec.get("final_url") or rec.get("url") or "",
+    )
+    return {"ok": True, "rule": rule, "replaced": replaced, "rules_count": total,
+            "adopted": adopted_, "excluded": excluded_, "name": rule.get("name")}
 
 
 def get_sniff(core, sniff_id):

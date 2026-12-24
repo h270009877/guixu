@@ -35,6 +35,7 @@ from xml.etree import ElementTree as ET
 import httpx
 
 from core import ApiError, now_iso
+from services import page_modules
 
 try:
     import trafilatura
@@ -55,6 +56,8 @@ HTML_CONTENT_TYPES = ("text/html", "application/xhtml+xml")
 DOC_CONTENT_TYPES = {
     "application/pdf": "pdf",
     "text/plain": "txt",
+    "text/markdown": "txt",
+    "text/x-markdown": "txt",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
@@ -914,13 +917,103 @@ def split_sections_markdown(markdown):
     return out
 
 
+# ---------------- v0.9：按嗅探模块勾选抽取 ----------------
+
+def _fetch_attachment(att, allow_private=False):
+    """抓取一个被勾选的文档附件（PDF / Markdown / Office / TXT）并抽取文字；失败只返回原因不阻断入库。"""
+    url = (att.get("url") or "").strip()
+    rep = {"name": att.get("name") or "", "url": url[:300], "ext": att.get("ext") or "",
+           "ok": False, "chars": 0}
+    if not url:
+        rep["reason"] = "empty_url"
+        return "", rep
+    try:
+        if not robots_allowed(url, allow_private=allow_private):
+            rep["reason"] = "robots_disallowed"
+            return "", rep
+        ap = fetch_url(url, allow_private=allow_private)
+        if ap.kind == "html":
+            rep["reason"] = "not_document"
+            return "", rep
+        art = extract_document(ap)
+        txt = (art.markdown or "").strip()
+        rep.update(ok=True, chars=_non_ws_len(txt), page_kind=ap.kind)
+        return txt, rep
+    except ApiError as e:
+        rep["reason"] = e.code
+        return "", rep
+    except Exception:
+        rep["reason"] = "fetch_failed"
+        return "", rep
+
+
+def _extract_by_modules(page, module_ids, allow_private=False):
+    """按勾选的模块编号抽取 Markdown（只取勾中模块；不匹配当前页面结构时抛 409 modules_mismatch）。"""
+    if not isinstance(module_ids, (list, tuple)):
+        raise ApiError("bad_request", "module_ids 必须是模块编号数组", 400)
+    cleaned = []
+    for x in module_ids:
+        if not isinstance(x, str):
+            raise ApiError("bad_request", "module_ids 必须是模块编号数组", 400)
+        s = x.strip()
+        if s and s not in cleaned:
+            cleaned.append(s)
+    if not cleaned:
+        raise ApiError("bad_request", "请至少勾选一个页面模块后再抓取", 400)
+    if len(cleaned) > page_modules.MAX_MODULES + 4:
+        raise ApiError("bad_request", "勾选的模块数量超过上限", 400)
+    pm = page_modules.collect(page.html, page.final_url)
+    selected, unknown = pm.select(cleaned)
+    if unknown:
+        raise ApiError("modules_mismatch",
+                       f"所选模块与当前页面结构不一致（未知编号：{'、'.join(unknown[:3])}）；页面可能已更新，请重新嗅探后再抓取", 409)
+    md = pm.markdown([m["id"] for m in selected])
+    att_reports = []
+    for m in selected:
+        att = m.get("attachment")
+        if not att or att.get("ext") == "zip":
+            continue
+        if len(att_reports) >= 5:
+            break
+        txt, rep = _fetch_attachment(att, allow_private=allow_private)
+        att_reports.append(rep)
+        if txt:
+            md += f"\n\n## 附件：{att['name']}\n\n{txt}"
+    if _non_ws_len(md) < MIN_DOC_CHARS:
+        raise ApiError("extract_failed",
+                       "所选模块未抽取到足够内容（可能全部为空或仅含图片）；请调整勾选后重试", 422)
+    md = _clean_md(md)
+    meta = pm.meta
+    host = urlsplit(page.final_url).hostname or ""
+    article = Article(
+        title=(meta.get("title") or _fallback_title(page.html) or host or "未命名网页")[:MAX_TITLE_LEN],
+        site=(meta.get("site_name") or meta.get("site") or host)[:120],
+        author=(meta.get("author") or "")[:60], date=(meta.get("published_at") or "")[:32],
+        description=(meta.get("description") or "")[:200], markdown=md, char_count=len(md),
+        extractor="guixu_modules v1",
+        meta={"doc_kind": "html", "modules_selected": [m["id"] for m in selected],
+              "modules_total": len(pm.modules), "structure_key": pm.structure_key,
+              "attachments": att_reports},
+    )
+    report = {
+        "source": "selection", "structure_key": pm.structure_key, "total": len(pm.modules),
+        "selected": [{"id": m["id"], "title": m["title"], "kind": m["kind"], "group": m["group"],
+                      "attachment": bool(m.get("attachment"))} for m in selected],
+        "attachments": att_reports,
+    }
+    return article, report
+
+
 # ---------------- 入库编排 ----------------
 
 def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, tags=None,
-                on_duplicate="skip", localize_images=True, split_sections=False, sniff_id=None):
+                on_duplicate="skip", localize_images=True, split_sections=False, sniff_id=None,
+                module_ids=None):
     """抓取一个地址并入库。返回 {ok, status, item, capture, images, elements}；
     同 URL 已入库且 on_duplicate=skip 时返回 {ok, status:"skipped", existing, duplicates}（不联网）。
-    sniff_id：可选的嗅探编号（采集前置的页面结构嗅探结果），仅记录到 抓取信息.json 与条目事件，便于追溯。"""
+    sniff_id：可选的嗅探编号（采集前置的页面结构嗅探结果），仅记录到 抓取信息.json 与条目事件，便于追溯。
+    module_ids：v0.9 可选的模块编号数组（嗅探结果 modules 的 id）；给出时只抽取这些模块的 Markdown 入库，
+                与当前页面结构不一致（页面更新 / 编号未知）返回 409 modules_mismatch。"""
     allow_private = bool(getattr(cfg, "allow_private_fetch", False))
     if on_duplicate not in ("skip", "new"):
         raise ApiError("bad_request", "on_duplicate 只能是 skip（跳过重复）或 new（仍然新建）", 400)
@@ -965,17 +1058,23 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
                         "existing": ex, "duplicates": hits}
 
     sniff_ref = sniff_id.strip()[:64] if isinstance(sniff_id, str) and sniff_id.strip() else None
+    if module_ids is not None and not isinstance(module_ids, (list, tuple)):
+        raise ApiError("bad_request", "module_ids 必须是（已勾选模块编号的）数组", 400)
     with core.lock:
         target_lib = library_id or core.current_library()
         core.log("web_fetch_start", f"开始抓取网页：{host}",
                  {"url_host": host, "url": norm, "library_id": target_lib, "sniff_id": sniff_ref})
 
     t0 = time.monotonic()
+    module_report = None
     try:
         if not robots_allowed(norm, allow_private=allow_private):
             raise ApiError("robots_disallowed", "目标站点的 robots.txt 不允许抓取该页面；可改用浏览器打开后复制正文", 403)
         page = fetch_url(norm, allow_private=allow_private)
-        article = extract_document(page, include_images=bool(localize_images) and page.kind == "html")
+        if page.kind == "html" and module_ids is not None:
+            article, module_report = _extract_by_modules(page, module_ids, allow_private=allow_private)
+        else:
+            article = extract_document(page, include_images=bool(localize_images) and page.kind == "html")
     except ApiError as e:
         elapsed = int((time.monotonic() - t0) * 1000)
         with core.lock:
@@ -1038,6 +1137,7 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
         "user_agent": UA,
         "snapshot_file": rel_snapshot,
         "sniff_id": sniff_ref,
+        "modules": module_report,
     }
     source = {"kind": "url", "label": page.final_url[:120], "url": page.final_url,
               "site": article.site, "captured_at": captured_at}
@@ -1058,7 +1158,9 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
                           "html_sha256": page.html_sha256, "extractor": article.extractor,
                           "captured_at": captured_at, "page_kind": page.kind,
                           "images_localized": (images_report or {}).get("localized", 0),
-                          "elements": len(elements or []), "sniff_id": sniff_ref},
+                          "elements": len(elements or []), "sniff_id": sniff_ref,
+                          "modules_selected": len((module_report or {}).get("selected") or []) if module_report else 0,
+                          "structure_key": (module_report or {}).get("structure_key")},
             elements=elements,
         )
         if images_report and images_report.get("total"):
@@ -1073,13 +1175,16 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
                   "bytes": page.raw_bytes, "elapsed_ms": page.elapsed_ms, "chars": article.char_count,
                   "extractor": article.extractor,
                   "images_localized": (images_report or {}).get("localized", 0),
-                  "elements": len(elements or []), "sniff_id": sniff_ref})
+                  "elements": len(elements or []), "sniff_id": sniff_ref,
+                  "modules_selected": len((module_report or {}).get("selected") or []) if module_report else 0,
+                  "structure_key": (module_report or {}).get("structure_key")})
         core.log("import_commit", f"网页抓取入库：「{article.title}」 ← {host}",
                  {"item_id": item["id"], "library_id": lib_id, "url_host": host,
                   "source_url": page.final_url, "via": "web_capture", "page_kind": page.kind})
     return {"ok": True, "status": "created", "item": item,
             "capture": {**capture_meta, "snapshot_file": rel_snapshot, "meta_file": rel_meta},
-            "images": images_report, "elements": item.get("elements") or []}
+            "images": images_report, "elements": item.get("elements") or [],
+            "modules": module_report}
 
 
 def parse_url_list(urls, max_urls=MAX_BATCH_URLS):
@@ -1103,8 +1208,9 @@ def parse_url_list(urls, max_urls=MAX_BATCH_URLS):
 
 
 def capture_web_batch(core, cfg, *, urls, library_id=None, category=None, topic=None, tags=None,
-                      on_duplicate="skip", localize_images=True, split_sections=False):
-    """批量抓取队列（进程内顺序执行，同域由 _polite_wait 保证 ≥1s 间隔）。单条失败不影响其余条目。"""
+                      on_duplicate="skip", localize_images=True, split_sections=False, module_ids=None):
+    """批量抓取队列（进程内顺序执行，同域由 _polite_wait 保证 ≥1s 间隔）。单条失败不影响其余条目。
+    批量队列不套用单页模块勾选（module_ids 忽略：模块编号只对单次嗅探对应的那个页面有效）。"""
     items = parse_url_list(urls)
     results = []
     n_created = n_skipped = n_failed = 0
