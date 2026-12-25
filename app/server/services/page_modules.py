@@ -45,7 +45,7 @@ KIND_LABEL = {
     "gallery": "图集", "video": "视频", "audio": "音频", "embed": "嵌入内容", "table": "表格",
     "code": "代码块", "quote": "引用", "form": "表单", "nav": "导航 / 链接区", "comments": "评论区",
     "aside": "侧栏", "footer": "页脚", "file": "附件", "pdf": "PDF 附件", "md": "Markdown 块",
-    "header": "页头",
+    "header": "页头", "ad": "广告 / 推广", "other": "页面区域",
 }
 # 有资料的模块类型：默认采用
 _CONTENT_KINDS = {"heading", "text", "list", "cards", "image", "gallery", "video", "audio", "embed",
@@ -68,8 +68,25 @@ _COMMENT_RE = re.compile(
     r"(?:^|[\s_\-])(?:comments?|comment[\s_\-]?(?:list|box|area|section|content|wrap|wrapper)|"
     r"replies|reply|discuss(?:ion)?|pinglun|评论)(?:[\s_\-]|$)", re.I)
 _AD_RE = re.compile(
-    r"(?:^|[\s_\-])(?:advert|advertisement|ads?|advlong|adv[-_]?box|banner[-_]?ad|sponsor|promo)"
+    r"(?:^|[\s_\-])(?:advert|advertisement|ads?|adsbygoogle|advlong|adv[-_]?box|banner[-_]?ad|sponsor|promo)"
     r"(?:[\s_\-]|$)", re.I)
+# 正文容器之外的页面区域（全页模块结构补全）：按 id/class 词猜标题与类型，命中不到则看内容形态
+_REGION_HINTS = (
+    (re.compile(r"(?:^|\s)(?:breadcrumb|breadcrumbs|crumb|location)(?:\s|$)", re.I), "面包屑导航", "nav"),
+    (re.compile(r"(?:^|\s)(?:pagination|pager|page[\s_]?nav)(?:\s|$)", re.I), "分页导航", "nav"),
+    (re.compile(r"(?:^|\s)(?:related|recommend|recommendation|other[\s_]?content|guess|hot|rank|ranking|"
+                r"more[\s_]?(?:article|news|item))(?:\s|$)", re.I), "相关推荐区", "nav"),
+    (re.compile(r"(?:^|\s)(?:tags?|tag[\s_]?list|keywords?)(?:\s|$)", re.I), "标签 / 关键词区", "nav"),
+    (re.compile(r"(?:^|\s)(?:share|share[\s_]?bar|social|follow)(?:\s|$)", re.I), "分享 / 关注区", "nav"),
+    (re.compile(r"(?:^|\s)(?:banner|hero|kv|slogan|jumbotron|slider|carousel|swiper)(?:\s|$)", re.I), "横幅 / 首屏区", "gallery"),
+    (re.compile(r"(?:^|\s)(?:sidebar|side[\s_]?bar|aside|right[\s_]?rail|left[\s_]?rail|widget)(?:\s|$)", re.I), "侧栏", "aside"),
+    (re.compile(r"(?:^|\s)(?:footer|copyright|foot)(?:\s|$)", re.I), "页脚版权区", "footer"),
+    (re.compile(r"(?:^|\s)(?:header|masthead|topbar|top[\s_]?bar|navbar|nav[\s_]?bar|menu|main[\s_]?menu|"
+                r"site[\s_]?nav|top[\s_]?nav)(?:\s|$)", re.I), "顶部菜单栏", "header"),
+    (re.compile(r"(?:^|\s)(?:search|form|login|signup|subscribe|newsletter)(?:\s|$)", re.I), "搜索 / 表单", "form"),
+    (re.compile(r"(?:^|\s)(?:product|goods|sku|price|buy|cart|detail[\s_]?info|spec|param)(?:\s|$)", re.I), "商品 / 参数信息区", "text"),
+    (re.compile(r"(?:^|\s)(?:author|byline|profile|user[\s_]?info|writer|creator)(?:\s|$)", re.I), "作者 / 账号信息区", "text"),
+)
 _NOISE_LINK_RE = re.compile(
     r"(?:^|[\s_\-])(?:share|share[-_]?bar|pagination|pager|page[-_]?nav|breadcrumb|crumb|"
     r"tags?|tag[-_]?list|related|recommend|recommendation|other[\s_\-]?content|hot|rank|ranking|"
@@ -435,7 +452,7 @@ class Collected:
             items.append(it)
         kept = sum(1 for x in items if x["keep"])
         group_meta = [("header", "页头"), ("main", "资料主体"), ("extra", "互动与推荐"),
-                      ("aside", "侧栏"), ("footer", "页脚")]
+                      ("aside", "侧栏"), ("footer", "页脚"), ("other", "页面其他区域")]
         groups = []
         idx = 0
         for gkey, glabel in group_meta:
@@ -1023,6 +1040,109 @@ def collect(html, final_url):
             summary=f"链接 {links} 个 · 约 {_nonws(_txt(footer_el))} 字（默认排除）",
             count=max(1, links), chars=_nonws(_txt(footer_el)), images=len(footer_el.xpath(".//img")),
             default_keep=False, reason="页脚 / 版权（默认排除）")
+
+    # ---- 全页模块结构（v0.9.0）：正文容器之外的其他页面区域 + 广告 / 推广位 ----
+    # 目的：结构分析结果把页面全部区域都列出来（含默认排除项），逐项供用户采用 / 排除；
+    #      默认一律排除，不改变既有「只按正文类模块采集」的默认结果；命中规则时由规则覆盖采用集。
+    ad_roots = []
+    for el in body.iter():
+        if not isinstance(el.tag, str) or _tag(el) in ("html", "body", "a", "p", "span"):
+            continue
+        if not _is_ad(el):
+            continue
+        if any(_inside(el, r) for r in excluded_roots):
+            continue
+        ad_roots.append(el)
+    ad_roots = _outermost(ad_roots)
+
+    outside_roots = []
+    if content_root is not body:
+        cands = []
+        for el in body.iter():
+            if not isinstance(el.tag, str):
+                continue
+            tag = _tag(el)
+            if tag in _SKIP_TAGS or tag in ("html", "body", "br", "hr") or tag in _INLINE_TAGS:
+                continue
+            if el is content_root or _inside(el, content_root) or _inside(content_root, el):
+                continue
+            if any(_inside(el, r) for r in excluded_roots):
+                continue
+            if _is_ad(el) or any(_inside(el, a) for a in ad_roots):
+                continue                                   # 广告位单独列模块，不混入其他区域
+            if any(_inside(r, el) for r in excluded_roots):
+                continue                                   # 含页头 / 页脚 / 侧栏等子树的容器先拆开
+            if any(_inside(a, el) for a in ad_roots):
+                continue                                   # 含广告子树的容器先拆开
+            chars = _nonws(_txt(el))
+            imgs = len(el.xpath(".//img"))
+            media = len(el.xpath(".//video | .//audio | .//iframe | .//embed | .//object"))
+            if chars < 1 and imgs == 0 and media == 0:
+                continue
+            cands.append(el)
+        for el in _outermost(cands):
+            chars = _nonws(_txt(el))
+            imgs = len(el.xpath(".//img"))
+            links = len(el.xpath(".//a[@href]"))
+            media = len(el.xpath(".//video | .//audio | .//iframe | .//embed | .//object"))
+            matched_hint = any(rx.search(_cls_words(el)) for rx, _t, _k in _REGION_HINTS)
+            if not matched_hint and not (chars >= 12 or imgs >= 2 or media >= 1 or (links >= 3 and chars >= 3)):
+                continue                                   # 过滤只有图标 / 零星链接的小挂件
+            outside_roots.append(el)
+
+    def _region_guess(el, chars, imgs, links, media):
+        words = _cls_words(el)
+        for rx, title, kind in _REGION_HINTS:
+            if rx.search(words):
+                return title, kind
+        if media and not imgs and chars < 40:
+            return "媒体 / 嵌入区", "video"
+        if imgs >= 2 and chars < 60:
+            return "图片区", "gallery"
+        if links >= 5 and chars < links * 16:
+            return "链接区", "nav"
+        for h in el.xpath(".//h1 | .//h2 | .//h3"):
+            t = _clip(_clean(_txt(h)), 18)
+            if t:
+                return t, "text"
+        return "页面内容区", "text"
+
+    def _region_summary(el, chars, imgs, links, media):
+        prev = _clip(_txt(el), 34)
+        bits = []
+        if chars:
+            bits.append(f"约 {chars} 字")
+        if links:
+            bits.append(f"链接 {links} 个")
+        if imgs:
+            bits.append(f"图片 {imgs} 张")
+        if media:
+            bits.append(f"媒体 {media} 个")
+        return ((prev + "｜") if prev else "") + " · ".join(bits) + "（默认排除）"
+
+    for el in outside_roots:
+        if len(modules) >= MAX_MODULES:
+            break
+        chars = _nonws(_txt(el))
+        imgs = len(el.xpath(".//img"))
+        links = len(el.xpath(".//a[@href]"))
+        media = len(el.xpath(".//video | .//audio | .//iframe | .//embed | .//object"))
+        title, kind = _region_guess(el, chars, imgs, links, media)
+        add("other", kind, title, [el],
+            summary=_region_summary(el, chars, imgs, links, media), count=max(1, links or imgs or 1),
+            chars=chars, images=imgs, default_keep=False, selector=_css_sel(el),
+            reason="正文容器之外的页面区域（默认排除，可按需采用）")
+    for el in ad_roots:
+        if len(modules) >= MAX_MODULES:
+            break
+        chars = _nonws(_txt(el))
+        imgs = len(el.xpath(".//img"))
+        links = len(el.xpath(".//a[@href]"))
+        media = len(el.xpath(".//video | .//audio | .//iframe | .//embed | .//object"))
+        add("extra", "ad", "广告 / 推广位", [el],
+            summary=_region_summary(el, chars, imgs, links, media), count=max(1, links),
+            chars=chars, images=imgs, default_keep=False, selector=_css_sel(el),
+            reason="广告 / 推广位（默认排除，可按需采用）")
 
     # 兜底：完全没有模块时至少给出一个「整页文字」模块（先补齐再算编号与结构指纹）
     if not modules:

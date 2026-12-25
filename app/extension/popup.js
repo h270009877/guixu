@@ -202,8 +202,11 @@ async function runPrecheck() {
       S.view = 'gate'; setBadge('!', '#8E5046'); render(); return;
     }
     if (d.rule && d.rule.matched) {
-      S.mode = 'hit'; S.view = 'hit';
+      /* 命中规则也直接进「全部模块」清单：列出页面全部区域，采用 / 排除状态按规则预选好，仍可逐项调整 */
+      S.mode = 'hit'; S.view = 'modules';
       S.selected = new Set(currentItems().filter(x => x.keep).map(x => x.id));
+      S.ruleName = ((d.rule && d.rule.name) || (d.modules || {}).suggested_name || '');
+      S.saveRule = false;
       setBadge('✓', '#7E6438'); render(); return;
     }
     S.mode = 'miss'; S.view = 'modules';
@@ -295,6 +298,10 @@ function enterModules(mode) {
     S.selected = new Set(items.filter(x => x.default_keep).map(x => x.id));
     S.ruleName = ((S.pre && S.pre.modules && S.pre.modules.suggested_name) || '');
     S.saveRule = true;
+  } else if (mode === 'hit') {
+    S.selected = new Set(items.filter(x => x.keep).map(x => x.id));
+    S.ruleName = ((S.pre && S.pre.rule && S.pre.rule.name) || (S.pre && S.pre.modules && S.pre.modules.suggested_name) || '');
+    S.saveRule = false;
   } else {
     S.selected = new Set(items.filter(x => x.keep).map(x => x.id));
     if (mode === 'edit') {
@@ -321,7 +328,7 @@ function submitModules() {
     if (msg) msg.textContent = '请至少勾选一个页面模块再抓取（可点「恢复默认」快速还原默认勾选）';
     return;
   }
-  const saveRule = S.mode === 'miss' ? !!S.saveRule : (S.mode === 'edit');
+  const saveRule = S.mode === 'miss' ? !!S.saveRule : (S.mode === 'edit' ? true : (S.mode === 'hit' ? !!S.saveRule : false));
   const payload = {
     url: S.tab.url, html: S.html, library_id: S.libId || undefined,
     module_ids: ids, save_rule: saveRule, on_duplicate: 'skip',
@@ -543,7 +550,11 @@ function modulesHtml() {
   const items = currentItems();
   const n = items.length;
   const keptN = items.filter(x => S.selected.has(x.id)).length;
+  const ruleName = (S.pre && S.pre.rule && S.pre.rule.name) || '';
+  const pageStruct = (S.pre && S.pre.page && S.pre.page.structure_key) || '';
+  const ruleUsed = (S.pre && S.pre.rule && S.pre.rule.used_count) || 0;
   const meta = {
+    hit: { head: '已命中站点规则', pill: '按规则预选', sub: `已命中「${ruleName}」（结构指纹 ${pageStruct || '—'} · 用过 ${ruleUsed} 次）：页面全部 ${n} 个模块都列在下方，采用 / 排除状态已按规则选好，可逐项调整；不勾选「同时更新规则」时，本次调整只影响这一次采集。` },
     miss: { head: '检测到新页面结构', pill: '未命中规则', sub: '没找到该页面的采集规则（新站点或新模板）· 请确认要入库的模块' },
     adjust: { head: '调整本次勾选', pill: '不改规则', sub: '只对这一次采集生效，不会修改站点规则；点「取消」返回规则卡' },
     edit: { head: '修改站点规则', pill: '覆盖原规则', sub: `保存时会更新原规则「${((S.pre.rule || {}).name || '')}」（同站点 + 同结构指纹只保留一条）` },
@@ -553,27 +564,31 @@ function modulesHtml() {
     const att = it.attachment;
     const tag = att ? `<span class="m-tag">内嵌 ${esc(att.label || '附件')}</span>` : '';
     const sum = (it.summary || it.reason || '') + (it.default_keep ? '' : ' · 默认排除');
-    return `<div class="v5st-reg ${on ? 'is-use' : 'is-drop'}" data-mid="${esc(it.id)}">
-      <button type="button" class="v5reg-tog ${on ? 'is-use' : ''}" data-mid="${esc(it.id)}" title="切换采用 / 排除">${on ? '采用' : '排除'}</button>
+    return `<div class="v5st-reg ${on ? 'is-use' : 'is-drop'}" data-mid="${esc(it.id)}" data-keep="${on ? '1' : '0'}" title="点击卡片或左侧按钮：在「采用」与「排除」之间切换">
+      <button type="button" class="v5reg-tog ${on ? 'is-use' : ''}" data-mid="${esc(it.id)}" aria-pressed="${on ? 'true' : 'false'}" title="${on ? '当前：采用（点击改为排除）' : '当前：排除（点击改为采用）'}">${on ? '采用' : '排除'}</button>
       <div class="v5st-reg-tx"><b>${esc(it.title)}${tag}</b><span title="${esc(it.summary || it.reason || '')}">${esc(sum)}</span></div>
       <code title="页面内定位选择器 · ${esc(it.kind_label || it.kind || '')}">${esc(it.selector || '')}</code>
     </div>`;
   }).join('');
-  const nameField = S.mode === 'adjust' ? '' : `<div class="field"><div class="lab"><span>规则名称</span><span>自动命名，可修改</span></div>
+  const nameField = (S.mode === 'adjust' || S.mode === 'hit') ? '' : `<div class="field"><div class="lab"><span>规则名称</span><span>自动命名，可修改</span></div>
       <input class="inp" id="ruleNameIn" maxlength="80" value="${esc(S.ruleName || '')}" placeholder="如 站点名-图文正文提取" autocomplete="off"></div>`;
   const saveRow = S.mode === 'miss'
     ? `<label class="savechk"><input type="checkbox" id="saveRule" ${S.saveRule ? 'checked' : ''}><span><b>同时保存为站点规则</b><span class="sc-d">下次遇到相同结构的页面，点图标即可一键采集</span></span></label>`
     : (S.mode === 'edit'
       ? `<label class="savechk"><input type="checkbox" checked disabled><span><b>保存为站点规则（覆盖原规则）</b><span class="sc-d">同站点 + 同结构指纹只保留一条，本次勾选会写回规则库</span></span></label>`
-      : '');
+      : (S.mode === 'hit'
+        ? `<label class="savechk"><input type="checkbox" id="saveRule" ${S.saveRule ? 'checked' : ''}><span><b>同时更新站点规则「${esc(ruleName)}」（覆盖原规则）</b><span class="sc-d">不勾选则只按本次勾选采集，规则库保持不变；勾选后本次采用 / 排除会写回规则</span></span></label>`
+        : ''));
   const primaryText = S.mode === 'miss'
     ? (S.saveRule ? '✓ 保存规则并抓取入库' : '仅本次抓取（不存规则）')
-    : (S.mode === 'edit' ? '✓ 更新规则并采集' : '按本次勾选采集');
-  const footNote = S.mode === 'miss' ? `<div class="hint" style="margin-top:8px">取消勾选「同时保存为站点规则」→ 按钮变为「仅本次抓取（不存规则）」</div>` : '';
+    : (S.mode === 'edit' ? '✓ 更新规则并采集'
+      : (S.mode === 'hit' ? (S.saveRule ? '✓ 更新规则并采集' : '按本次勾选采集') : '按本次勾选采集'));
+  const footNote = S.mode === 'miss' ? `<div class="hint" style="margin-top:8px">取消勾选「同时保存为站点规则」→ 按钮变为「仅本次抓取（不存规则）」</div>`
+    : (S.mode === 'hit' ? `<div class="hint" style="margin-top:8px">不勾选「同时更新站点规则」→ 只按本次勾选采集，不改规则库</div>` : '');
   return `<div class="mod-head"><h4>${esc(meta.head)}</h4><span class="pill ${S.mode === 'miss' ? '' : 'warn'}">${esc(meta.pill)}</span></div>
     <p class="sub2">${esc(meta.sub)}</p>
-    <div class="v5st-callout"><span>已对这个页面做<b>结构分析</b>：识别出 <b>${n}</b> 个区域，其中 <b id="mUseN">${keptN}</b> 个含有效内容、<b id="mDropN">${n - keptN}</b> 个为无关区域（导航 / 栏目 / 广告 / 互动回复等）。逐项点「采用 / 排除」调整，录入规则后同结构页面会自动套用。</span></div>
-    <div class="v5st-head"><b>结构分析结果 · 可逐项调整采用 / 排除</b>
+    <div class="v5st-callout"><span>已对这个页面做<b>结构分析</b>：页面全部 <b>${n}</b> 个区域都列在下方（含导航 / 栏目 / 广告 / 互动回复等），其中 <b id="mUseN">${keptN}</b> 个当前采用、<b id="mDropN">${n - keptN}</b> 个当前排除。点卡片或「采用 / 排除」按钮即可切换，录入规则后同结构页面会自动套用。</span></div>
+    <div class="v5st-head"><b>结构分析结果 · 点击卡片或按钮切换采用 / 排除</b>
       <div class="v5st-counts"><span class="is-use">采用 <b id="mKeepN">${keptN}</b></span><span class="is-drop">排除 <b id="mExclN">${n - keptN}</b></span></div>
     </div>
     <div class="v5st-acts"><button class="link" type="button" data-act="all">全选</button><button class="link" type="button" data-act="reset">恢复默认</button></div>
@@ -597,13 +612,20 @@ function syncModulesDom() {
     const on = S.selected.has(row.getAttribute('data-mid'));
     row.classList.toggle('is-use', on);
     row.classList.toggle('is-drop', !on);
+    row.setAttribute('data-keep', on ? '1' : '0');
     const btn = row.querySelector('.v5reg-tog');
-    if (btn) { btn.classList.toggle('is-use', on); btn.textContent = on ? '采用' : '排除'; }
+    if (btn) {
+      btn.classList.toggle('is-use', on);
+      btn.textContent = on ? '采用' : '排除';
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.title = on ? '当前：采用（点击改为排除）' : '当前：排除（点击改为采用）';
+    }
   });
   const go = $('#modGo');
   if (go) {
     if (S.mode === 'miss') go.textContent = S.saveRule ? '✓ 保存规则并抓取入库' : '仅本次抓取（不存规则）';
     else if (S.mode === 'edit') go.textContent = '✓ 更新规则并采集';
+    else if (S.mode === 'hit') go.textContent = S.saveRule ? '✓ 更新规则并采集' : '按本次勾选采集';
     else go.textContent = '按本次勾选采集';
   }
 }
@@ -614,9 +636,13 @@ function applySelection(set) {
 function bindModules() {
   const list = $('#modList');
   if (list) list.onclick = (ev) => {
-    const btn = ev.target && ev.target.closest ? ev.target.closest('.v5reg-tog') : null;
-    if (!btn || !list.contains(btn)) return;
-    const mid = btn.getAttribute('data-mid');
+    const t = ev.target;
+    const btn = t && t.closest ? t.closest('.v5reg-tog') : null;
+    const row = (!btn && t && t.closest) ? t.closest('.v5st-reg') : null;
+    const hit = btn || row;
+    if (!hit || !list.contains(hit)) return;
+    if (!btn && t.closest && t.closest('code')) return; /* 点选择器代码不切换，方便复制 */
+    const mid = hit.getAttribute('data-mid');
     if (!mid) return;
     if (S.selected.has(mid)) S.selected.delete(mid); else S.selected.add(mid);
     const msg = $('#modMsg'); if (msg) msg.textContent = '';
@@ -631,7 +657,7 @@ function bindModules() {
     if (a === 'all') b.onclick = () => applySelection(currentItems().map(x => x.id));
     else if (a === 'reset') b.onclick = () => applySelection(defaultSet());
     else if (a === 'cancel') b.onclick = () => {
-      if (S.mode === 'miss') closeWin();
+      if (S.mode === 'miss' || S.mode === 'hit') closeWin();
       else { S.view = 'hit'; render(); }
     };
   });
@@ -897,8 +923,9 @@ function rulesBack() {
     S.view = back;
   } else if (S.pre) {
     const gates = S.pre.gates || {};
-    if (gates.library_sensitive || !gates.outbound_enabled) S.view = 'gate';
-    else S.view = (S.pre.rule && S.pre.rule.matched) ? 'hit' : 'modules';
+    if (gates.library_sensitive || !gates.outbound_enabled) { S.view = 'gate'; render(); return; }
+    enterModules((S.pre.rule && S.pre.rule.matched) ? 'hit' : 'miss');
+    return;
   } else if (S.tab && DOC_EXTS.has(urlExt(S.tab.url))) S.view = 'doc';
   else S.view = 'hit';
   render();
@@ -933,6 +960,11 @@ async function ruleAction(ract, rid) {
         currentItems().forEach(it => { it.keep = !!it.default_keep; });
         S.pre.modules.kept = currentItems().filter(x => x.keep).length;
         S.pre.modules.excluded = currentItems().length - S.pre.modules.kept;
+        if (S.mode === 'hit') {
+          S.mode = 'miss'; S.saveRule = true;
+          S.ruleName = ((S.pre.modules || {}).suggested_name) || '';
+          S.selected = new Set(currentItems().filter(x => x.default_keep).map(x => x.id));
+        }
       }
     }
     await loadRules();

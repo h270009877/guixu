@@ -1086,7 +1086,7 @@ function openImportModal() {
     const regsHtml = items.map(modRow).join('');
     const modHtml = `<div class="sniff-sec">检测到新页面结构 <span class="muted">${mods.structure_key ? '结构指纹 ' + esc(mods.structure_key) + ' · ' : ''}可逐项调整采用 / 排除</span></div>
       ${ruleLine}
-      <div class="v5st-callout"><svg class="ic"><use href="#i-shield"></use></svg><span>已对这个页面做<b>结构分析</b>：识别出 <b>${items.length}</b> 个区域，其中 <b id="stCountUse">${keptN}</b> 个含有效内容、<b id="stCountDrop">${items.length - keptN}</b> 个为无关区域（导航 / 栏目 / 广告 / 互动回复等）。录入规则后，再次探测到相同结构会自动排除无关区域、只保留有用内容。</span></div>
+      <div class="v5st-callout"><svg class="ic"><use href="#i-shield"></use></svg><span>已对这个页面做<b>结构分析</b>：页面全部 <b>${items.length}</b> 个区域都列在下方（含导航 / 栏目 / 广告 / 互动回复等），其中 <b id="stCountUse">${keptN}</b> 个当前采用、<b id="stCountDrop">${items.length - keptN}</b> 个当前排除。点卡片或「采用 / 排除」按钮即可切换；录入规则后，同结构页面会自动套用。</span></div>
       <div class="v5st-head"><b>结构分析结果 · 点击卡片或按钮切换采用 / 排除</b>
         <div class="v5st-counts"><span class="is-use">采用 <b id="stCountUse2">${keptN}</b></span><span class="is-drop">排除 <b id="stCountDrop2">${items.length - keptN}</b></span></div>
       </div>

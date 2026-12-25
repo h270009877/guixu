@@ -72,6 +72,21 @@ PLAIN_HTML = """<!doctype html>
 <html><head><meta charset="utf-8"><title>结构完全不同的简页</title></head>
 <body><main><p>这是一个结构完全不同的页面，只有一个段落块，没有标题、图片、列表或其它区块，用来验证结构指纹不同时规则不会误命中。</p></main></body></html>"""
 
+# 全页模块结构测试页：正文容器（<main><article>）之外还有首屏横幅 / 相关推荐 / 广告位，
+# 用来验证「页面全部区域都列出来（采用 + 排除）、命中规则时按规则预选状态」
+FULLPAGE_HTML = """<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>全页模块结构测试页</title>
+<meta property="og:site_name" content="全页测试站"><meta property="og:type" content="article"></head><body>
+<header><a href="/">首页</a><nav><a href="/products">产品中心</a><a href="/docs">文档</a></nav></header>
+<div id="app">
+  <section class="hero-banner"><h1>首屏横幅</h1><p>首屏宣传文案文字，属于正文之外的首屏区域，用来验证横幅模块被单独列出。</p><img src="/img/a.png" alt="横幅图"></section>
+  <main><article><h1>全页模块结构测试正文</h1><p>正文第一段：用于验证正文容器内模块仍然默认采用，不受新增区域影响。</p><p>正文第二段：继续补充文字，让正文模块被正常识别并默认可采。</p></article></main>
+  <section class="related-articles"><h3>相关推荐</h3><ul><li><a href="/r1">推荐一</a></li><li><a href="/r2">推荐二</a></li><li><a href="/r3">推荐三</a></li></ul></section>
+  <div class="advert-box"><p>UNIQUE_AD 广告推广位内容，不应进入正文默认采集。</p></div>
+</div>
+<footer><a href="/about">关于</a> UNIQUE_FULL_FOOTER 版权所有</footer>
+</body></html>"""
+
 EXTRA_MD = "# 嵌入的 Markdown 附件\n\nUNIQUE_ATTACH_MD 这是通过 iframe 嵌入的 Markdown 文档内容，勾选对应模块后应被抓取并拼接到正文末尾。\n"
 
 
@@ -103,6 +118,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _docpage("乙版"))
         if p == "/plain":
             return self._send(200, PLAIN_HTML)
+        if p == "/fullpage":
+            return self._send(200, FULLPAGE_HTML)
         if p == "/extra.md":
             return self._send(200, EXTRA_MD, "text/markdown; charset=utf-8")
         if p == "/manual.pdf":
@@ -146,6 +163,11 @@ def main():
               all(k in pjs_txt for k in ("v5st-reg", "v5reg-tog", "结构分析结果", "v5st-callout"))
               and "mod-cb" not in pjs_txt
               and all(k in pcss_txt for k in (".v5st-reg", ".v5reg-tog", ".v5st-callout")), "")
+        check("插件弹窗：命中规则也直接展示全部模块并按规则预选，可整卡点击切换 / 可更新规则",
+              all(k in pjs_txt for k in ("S.mode = 'hit'; S.view = 'modules'", "hit: { head: '已命中站点规则'",
+                                         "点击卡片或按钮切换采用 / 排除", 'aria-pressed="${on ?', "t.closest('.v5st-reg')",
+                                         "同时更新站点规则", "data-keep"))
+              and ".v5st-reg:hover" in pcss_txt and ".v5st-reg code" in pcss_txt, "")
 
         r = c.patch("/api/v1/settings", json={"outbound_enabled": True})
         check("开启出站总开关", r.status_code == 200 and r.json()["settings"]["outbound_enabled"] is True, r.text[:120])
@@ -334,10 +356,60 @@ def main():
         r = c.post("/api/v1/sniff/rules", json={"sniff_id": sid1, "adopted": [], "excluded": []})
         check("采用与排除都为空 → 400", r.status_code == 400 and "至少" in r.json()["error"]["message"], r.text[:200])
 
+        # ---------- 7) 全页模块结构：正文之外的区域也全部列出；命中规则按规则预选状态 ----------
+        r = c.post("/api/v1/sniff", json={"url": base + "/fullpage", "library_id": std_id})
+        df = r.json() if r.status_code == 200 else {}
+        mf = df.get("modules") or {}
+        itemsf = mf.get("items") or []
+        rf = df.get("rule") or {}
+        check("全页页嗅探 200 且未误命中旧规则", r.status_code == 200 and rf.get("matched") is False
+              and mf.get("structure_key") != mods.get("structure_key"), (r.status_code, rf))
+        groupsf = {g["key"] for g in (mf.get("groups") or [])}
+        titlesf = [it["title"] for it in itemsf]
+        check("正文之外的页面区域也全部列出（横幅 / 相关推荐 / 广告 / 页头 / 页脚）",
+              {"header", "main", "extra", "other", "footer"}.issubset(groupsf)
+              and "横幅 / 首屏区" in titlesf and "相关推荐区" in titlesf and "广告 / 推广位" in titlesf
+              and "页脚版权区" in titlesf and "顶部菜单栏" in titlesf, [(it["id"], it["group"], it["kind"], it["title"]) for it in itemsf])
+        otherf = [it for it in itemsf if it["group"] in ("other", "extra")]
+        check("正文外区域 / 广告位默认排除，正文类模块仍默认采用（默认采集行为不变）",
+              bool(otherf) and all(not it["keep"] and not it["default_keep"] for it in otherf)
+              and all(it["keep"] and it["default_keep"] for it in itemsf if it["group"] == "main")
+              and mf.get("kept") == len([it for it in itemsf if it["group"] == "main"]), [(it["id"], it["group"], it["keep"]) for it in itemsf])
+        herof = next(it for it in itemsf if it["title"] == "横幅 / 首屏区")
+        relf = next(it for it in itemsf if it["title"] == "相关推荐区")
+        adf = next(it for it in itemsf if it["kind"] == "ad")
+        adoptedf = [it["id"] for it in itemsf if it["group"] == "main"] + [herof["id"], relf["id"]]
+        r = c.post("/api/v1/sniff/rules", json={"sniff_id": df.get("sniff_id"), "adopted": adoptedf, "name": "全页测试站-全页规则"})
+        svf = r.json() if r.status_code == 200 else {}
+        check("全页模块规则保存 200（可采用正文外区域，广告位保持排除）",
+              r.status_code == 200 and (svf.get("rule") or {}).get("adopted") == adoptedf
+              and adf["id"] in ((svf.get("rule") or {}).get("excluded") or []), r.text[:240])
+        r = c.post("/api/v1/sniff", json={"url": base + "/fullpage", "library_id": std_id})
+        df2 = r.json() if r.status_code == 200 else {}
+        mf2 = df2.get("modules") or {}
+        itemsf2 = mf2.get("items") or []
+        rf2 = df2.get("rule") or {}
+        check("再次嗅探命中规则：全部模块仍完整列出（含被排除的页头 / 页脚 / 广告）",
+              rf2.get("matched") is True and [it["id"] for it in itemsf2] == [it["id"] for it in itemsf]
+              and all(k in [it["title"] for it in itemsf2] for k in ("顶部菜单栏", "页脚版权区", "广告 / 推广位", "横幅 / 首屏区", "相关推荐区")),
+              [(it["id"], it["title"], it["keep"]) for it in itemsf2])
+        check("命中规则后所有模块按规则预选状态（采用集 = 规则 adopted，其余全部排除）",
+              [it["id"] for it in itemsf2 if it["keep"]] == adoptedf
+              and mf2.get("kept") == len(adoptedf) and mf2.get("excluded") == len(itemsf2) - len(adoptedf)
+              and all(not it["keep"] for it in itemsf2 if it["id"] == adf["id"] or it["group"] in ("header", "footer")),
+              [(it["id"], it["title"], it["keep"]) for it in itemsf2])
+        r = c.post("/api/v1/capture/web", json={"url": base + "/fullpage", "library_id": std_id, "on_duplicate": "new",
+                                                "module_ids": adoptedf, "category": "全页抽取"})
+        capf = r.json() if r.status_code == 201 else {}
+        bodyf = (c.get("/api/v1/items/" + str((capf.get("item") or {}).get("id"))).json().get("item", {}) or {}).get("body", "") if capf.get("item") else ""
+        check("按规则勾选含正文外区域抓取：横幅 / 相关推荐入库，广告位 / 页头 / 页脚不入库",
+              r.status_code == 201 and "全页模块结构测试正文" in bodyf and "首屏宣传文案" in bodyf and "推荐一" in bodyf
+              and "UNIQUE_AD" not in bodyf and "UNIQUE_FULL_FOOTER" not in bodyf, bodyf[:400])
+
         # 规则不改动 嗅探/ 落盘文件
         sniff_files = sorted(os.listdir(os.path.join(core.root, "嗅探")))
         check("嗅探目录只含嗅探记录（规则不落此目录）",
-              all(x.startswith("sn_") and x.endswith(".json") for x in sniff_files) and len(sniff_files) == 3, sniff_files)
+              all(x.startswith("sn_") and x.endswith(".json") for x in sniff_files) and len(sniff_files) == 5, sniff_files)
 
         # 日志哈希链完好
         health = c.get("/api/v1/health").json()
