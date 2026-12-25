@@ -849,9 +849,10 @@ function renderTabBody() {
     }
     inner += '<article class="md" id="mdArticle">' + mdToHtml(it.body || '', it.id, it.office_blocks || []) + '</article>';
     // 正文底部的附件下载条：窄屏（≤1460，右侧栏隐藏）时可见；宽屏由右侧「附件」模块展示
+    // v0.11.1：与右侧「附件」一致——点文件名用本机默认程序打开，右侧独立下载按钮
     if (flist.length) {
-      const files = flist.map(f => `<a class="doc-file" href="${esc(attHref(it, f))}" download title="下载 ${esc(f.name)}"><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="df-name">${esc(f.name)}</span><i>${esc(fmtSize(f.size))}</i></a>`).join('');
-      inner += `<div class="doc-files"><span class="df-lb">附件文件</span>${files}</div>`;
+      const files = flist.map(f => `<span class="doc-file"><a class="df-open" href="#" data-tflocal="${esc(f.rel || '')}" title="用本机默认程序打开 ${esc(f.name)}（${esc(fmtSize(f.size))}）"><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="df-name">${esc(f.name)}</span><i>${esc(fmtSize(f.size))}</i></a>${attDlBtn('df-dl', it, f)}</span>`).join('');
+      inner += `<div class="doc-files" id="docFilesBar"><span class="df-lb">附件文件</span>${files}</div>`;
     }
     if (it.elements && it.elements.length) {
       inner += `<section class="md-pool"><div class="mp-head"><div><h3>混合内容元素（${it.elements.length}）</h3><p>正文按章节拆为独立元素（各自带 内容.md / 版本/ / 操作日志.jsonl），可被全文检索独立命中</p></div></div><div class="el-list">` +
@@ -861,6 +862,7 @@ function renderTabBody() {
     inner += '</div><aside class="md-toc" id="mdToc" aria-label="正文大纲与附件" hidden></aside></div>';
     box.innerHTML = inner;
     const ob = $('#btnOpenOffice'); if (ob) ob.onclick = () => { if (window.OfficeUI) window.OfficeUI.open(it.id); };
+    bindLocalOpen($('#docFilesBar'), it);
     bindBodyOfficeActs(it);
     paintOutline();
     return;
@@ -966,11 +968,33 @@ function applySideTocTabs() {
   }
   syncTocToggleTitle();
 }
+/* v0.11.1：附件行 = 左侧「序号 + 图标 + 文件名」点击用本机默认关联程序打开 + 右侧独立下载按钮 */
+function attDlBtn(cls, it, f, label) {
+  return `<a class="${cls}" href="${esc(attHref(it, f))}" download title="下载 ${esc(f.name)}" aria-label="下载 ${esc(label || f.name)}"><svg class="ic"><use href="#i-download"></use></svg></a>`;
+}
+/* 调用本机默认程序打开附件（后端 POST /items/{id}/file/open → os.startfile / open / xdg-open） */
+function openLocalAttachment(it, rel) {
+  if (!it || !rel) return Promise.resolve(false);
+  return api('/items/' + encodeURIComponent(it.id) + '/file/open', { method: 'POST', body: JSON.stringify({ rel }) })
+    .then(d => { toast('已用本机默认程序打开：' + (d.name || String(rel).split('/').pop() || '附件')); return true; })
+    .catch(e => { toast('打不开：' + ((e && e.message) || '未知错误') + '（可点右侧下载按钮另存后手动打开）'); return false; });
+}
+/* 事件委托：点 [data-tflocal]（附件文件名区域）→ 用本机默认程序打开；纯修饰键点击不拦截 */
+function bindLocalOpen(root, getItem) {
+  if (!root) return;
+  root.onclick = e => {
+    const a = e.target.closest('[data-tflocal]');
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    const it = typeof getItem === 'function' ? getItem() : getItem;
+    openLocalAttachment(it, a.dataset.tflocal);
+  };
+}
 function sideFilesHtml(it) {
   const files = (it && it.attachments) || [];
   if (!files.length) return '<div class="toc-files is-empty"><div class="tf-lb">附件：</div><div class="tf-none">无</div></div>';
   return '<div class="toc-files"><div class="tf-lb">附件：</div><ol class="tf-list">' + files.map((f, i) =>
-    `<li><a class="tf-item" href="${esc(attHref(it, f))}" download title="下载 ${esc(f.name)}（${esc(fmtSize(f.size))}）"><span class="tf-no">${i + 1}、</span><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="tf-name">${esc(f.name)}</span><i class="tf-size">${esc(fmtSize(f.size))}</i></a></li>`
+    `<li class="tf-row"><a class="tf-item tf-open" href="#" data-tflocal="${esc(f.rel || '')}" title="用本机默认程序打开 ${esc(f.name)}（${esc(fmtSize(f.size))}）"><span class="tf-no">${i + 1}、</span><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="tf-name">${esc(f.name)}</span></a><i class="tf-size">${esc(fmtSize(f.size))}</i>${attDlBtn('tf-dl', it, f)}</li>`
   ).join('') + '</ol></div>';
 }
 function paintOutline() {
@@ -997,6 +1021,7 @@ function paintOutline() {
   toc.innerHTML = tocTabsHtml() + outlineHtml + sideFilesHtml(it);
   /* 先在「未折叠、未切标签」的完整状态下测两个模块的自然高度，再由 sizeSideToc 决定是否启用顶部切换标签 */
   toc._nat = measureSideToc();
+  bindLocalOpen(toc, () => state.item || it);
   setDetailWide(true);
   sizeSideToc();
   bindTocScroll();

@@ -217,9 +217,9 @@ def main():
         ogs = open(os.path.join(WEB, "office-grid.js"), encoding="utf-8").read()
         oca = open(os.path.join(WEB, "office-canvas.js"), encoding="utf-8").read()
         ocss = open(os.path.join(WEB, "office.css"), encoding="utf-8").read()
-        check("首页：v0.11.0 + 办公样式与三份编辑器脚本（core / grid / canvas）按顺序引入",
-              all(k in idx for k in ('href="/office.css?v=0.11.0"', 'src="/office-core.js?v=0.11.0"',
-                                     'src="/office-grid.js?v=0.11.0"', 'src="/office-canvas.js?v=0.11.0"',
+        check("首页：v0.11.1 + 办公样式与三份编辑器脚本（core / grid / canvas）按顺序引入",
+              all(k in idx for k in ('href="/office.css?v=0.11.1"', 'src="/office-core.js?v=0.11.1"',
+                                     'src="/office-grid.js?v=0.11.1"', 'src="/office-canvas.js?v=0.11.1"',
                                      'id="i-pen"', 'id="i-undo"', 'id="i-redo"'))
               and idx.index("/office-core.js") < idx.index("/office-grid.js") < idx.index("/office-canvas.js"), "")
         check("新建弹窗五类：文档 / 表格 / 画图 / 数据表 / PPT（kind = doc/sheet/draw/table/ppt）",

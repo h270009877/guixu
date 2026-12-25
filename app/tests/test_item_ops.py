@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.11.0 · 条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建办公文件（旧四类接口保留）+ 正文大纲 回归测试。
+"""归墟 v0.11.1 · 条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建办公文件（旧四类接口保留）+ 正文大纲 回归测试。
 
 不连接运行中的服务与互联网：使用临时数据目录 + 测试客户端（TestClient）逐项验证
   锁定：manifest.locked 落盘（不改 正文.md 与其 content_hash）、重复锁定幂等、条目事件追加 lock/unlock、
@@ -61,11 +61,11 @@ def main():
     css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
 
     # ---------- 0) 前端静态断言 ----------
-    check("首页：静态资源版本 v=0.11.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
-          all(k in idx for k in ('href="/app.css?v=0.11.0"', 'src="/app.js?v=0.11.0"', 'id="btnNewFile"',
+    check("首页：静态资源版本 v=0.11.1 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
+          all(k in idx for k in ('href="/app.css?v=0.11.1"', 'src="/app.js?v=0.11.1"', 'id="btnNewFile"',
                                  'id="i-lock"', 'id="i-unlock"',
-                                 'href="/office.css?v=0.11.0"', 'src="/office-core.js?v=0.11.0"',
-                                 'src="/office-grid.js?v=0.11.0"', 'src="/office-canvas.js?v=0.11.0"',
+                                 'href="/office.css?v=0.11.1"', 'src="/office-core.js?v=0.11.1"',
+                                 'src="/office-grid.js?v=0.11.1"', 'src="/office-canvas.js?v=0.11.1"',
                                  'id="i-undo"', 'id="i-redo"', 'id="i-pen"')), "")
     check("前端：右键菜单（语雀式分组：图标 + 文字 + 分隔线）+ 动作分发；悬停快捷图标已删除",
           all(k in js for k in ("openItemMenu", "closeItemMenu", "runItemAction", "exportItemById",
@@ -102,6 +102,11 @@ def main():
           all(k in js for k in ("tocTabsHtml", "toc-tab", "data-toctab", "tocCaret", "toc-tabs",
                                 "measureSideToc", "applySideTocTabs", "setSideTocTab", "is-tabbed",
                                 "nat.outline > H * 0.5 || nat.files > H * 0.5", "tocTab")), "")
+    check("前端：附件行「点文件名用本机默认程序打开 + 右侧独立下载按钮」（v0.11.1）",
+          all(k in js for k in ("openLocalAttachment", "bindLocalOpen", "data-tflocal", "attDlBtn", "tf-row", "tf-open",
+                                "tf-dl", "df-dl", "df-open", "/file/open", "已用本机默认程序打开", "#i-download")), "")
+    check("样式：右侧栏附件行下载按钮（.tf-row / .tf-dl）+ 底部附件条（.df-open / .df-dl）",
+          all(k in css for k in (".tf-row{", ".tf-dl{", ".doc-file .df-open{", ".doc-file .df-dl{", ".tf-row .tf-item:hover{")), "")
     check("前端：页签栏已移出居中内容容器（#detailTabs 与 detail-body 平级，全宽白底）",
           all(k in js for k in ('<div class="detail-inner detail-head" id="detailHead">',
                                 '<div class="detail-tabs" id="detailTabs" role="tablist">',
@@ -464,6 +469,61 @@ def main():
         check("附件下载：PPT -> 200 application/vnd.ms-powerpoint",
               r.status_code == 200 and r.headers.get("content-type", "").startswith("application/vnd.ms-powerpoint"),
               (r.status_code, r.headers.get("content-type")))
+
+        # ---------- 4.5) v0.11.1：附件「点文件名用本机默认程序打开」接口 + 行右侧下载按钮 ----------
+        from routers import items as items_router
+        calls = []
+        orig_launch = items_router._launch_default_app
+        items_router._launch_default_app = lambda p: calls.append(p)
+        try:
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": f"附件/{doc_name}"})
+            j = r.json() if r.status_code == 200 else {}
+            check("点文件名打开：POST /items/{id}/file/open -> 200 {ok,name,rel}，并用本机默认程序打开 附件/ 里的真实文件",
+                  r.status_code == 200 and j.get("ok") is True and j.get("name") == doc_name
+                  and os.path.normcase(os.path.realpath(calls[-1] if calls else "")) == os.path.normcase(os.path.realpath(os.path.join(att_dir, doc_name))),
+                  (r.status_code, r.text[:160], calls))
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "附件/我爱中国.PPT"})
+            check("点文件名打开：白名单内旧格式（.PPT）同样 200（按系统默认程序如 WPS 演示打开）",
+                  r.status_code == 200 and (r.json() or {}).get("name") == "我爱中国.PPT" and len(calls) == 2, (r.status_code, r.text[:160]))
+            n_before = len(calls)
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={})
+            check("点文件名打开：缺 rel -> 400 bad_request", r.status_code == 400 and ecode(r) == "bad_request", (r.status_code, r.text[:160]))
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "   "})
+            check("点文件名打开：rel 为空白 -> 400 bad_request", r.status_code == 400 and ecode(r) == "bad_request", (r.status_code, r.text[:160]))
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "正文.md"})
+            check("点文件名打开：拒绝非 附件/ 目录（正文.md -> 404）", r.status_code == 404, r.status_code)
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "附件/../清单.json"})
+            check("点文件名打开：拒绝目录穿越（附件/../清单.json -> 404）", r.status_code == 404, r.status_code)
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "附件/evil.html"})
+            check("点文件名打开：拒绝白名单外后缀（evil.html -> 404，不会拿浏览器 / 脚本去打开）", r.status_code == 404, r.status_code)
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "附件/不存在.docx"})
+            check("点文件名打开：不存在的附件 -> 404", r.status_code == 404, r.status_code)
+            r = c.post("/api/v1/items/kb_20990101_9999/file/open", json={"rel": "附件/a.docx"})
+            check("点文件名打开：不存在的条目 -> 404", r.status_code == 404, r.status_code)
+            check("点文件名打开：以上被拒请求均未调用本机程序（调用次数不变）", len(calls) == n_before, len(calls))
+
+            def _boom(_p):
+                raise OSError("没有为该类型注册关联程序")
+            items_router._launch_default_app = _boom
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": f"附件/{doc_name}"})
+            msg = ""
+            try:
+                msg = ((r.json() or {}).get("error") or {}).get("message") or ""
+            except Exception:
+                pass
+            check("点文件名打开：本机拉起失败 -> 500 open_failed，错误信息写明文件名与原因",
+                  r.status_code == 500 and ecode(r) == "open_failed" and doc_name in msg and "关联程序" in msg, (r.status_code, r.text[:200]))
+        finally:
+            items_router._launch_default_app = orig_launch
+
+        # 无桌面环境 / 界面实测用：GUXU_OPEN_NOOP=1 时只校验不真正拉起程序
+        os.environ["GUXU_OPEN_NOOP"] = "1"
+        try:
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": f"附件/{doc_name}"})
+            check("点文件名打开：GUXU_OPEN_NOOP=1 时校验通过即返回 200（不真正拉起程序，供界面实测 / 无桌面环境用）",
+                  r.status_code == 200 and (r.json() or {}).get("ok") is True, (r.status_code, r.text[:160]))
+        finally:
+            os.environ.pop("GUXU_OPEN_NOOP", None)
 
         # 导出 / 移除后仍正常：导出图文笔记不因附件字段出错
         r = c.get(f"/api/v1/items/{id_doc}/note", params={"format": "html"})

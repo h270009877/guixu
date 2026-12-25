@@ -65,7 +65,7 @@ def main():
         idx_html = c.get("/").text
         js_txt = c.get("/app.js").text
         css_txt = c.get("/app.css").text
-        check("首页版本 v0.11.0 且含文本入库按钮", "v0.11.0" in idx_html and 'id="btnNote"' in idx_html, idx_html[:200])
+        check("首页版本 v0.11.1 且含文本入库按钮", "v0.11.1" in idx_html and 'id="btnNote"' in idx_html, idx_html[:200])
         check("app.js 含 M6 关键函数", all(k in js_txt for k in
               ("openNoteModal", "exportNoteHtml", "loadBackupList", "exportKbpack", "importKbpack", "note_capture_start")), "")
         check("app.css 含 v0.7 样式", ".bk-row" in css_txt and ".bk-out" in css_txt, "")

@@ -1,7 +1,8 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 当前：**v0.11.0（知识文档正文内办公块）** —— 新建办公类文件改为「**长在知识文档正文里**」：知识文档仍是普通条目（圈不变），在其【正文】页签顶部的「正文内办公块」插入条里选 **文档（.docx）/ 表格（.xlsx）/ 画图（单页 .pptx 画布）/ 数据表（.xlsx）/ PPT（.pptx）**，块以卡片形式嵌在正文中，可单独「打开编辑 / 下载 / 删除」；保存只更新该块与所属知识文档的版本、正文预览，**不新建条目、不替换知识文档**。标准 OOXML 原件放在这篇知识文档自己的 `附件/块-标题-xxxx.<后缀>` 里，WPS Office 与 Microsoft Office 可直接打开、编辑、再保存；详见下文「知识文档正文内办公块（v0.11.0）」。列表左上「新建文件」改为「新建知识文档」；v0.10.0 的独立办公文件接口保留兼容，历史独立办公条目原样保留。记录见决策记录「v0.11.0 知识文档正文内办公块」。
+> 界面优化（2026-12-25，v0.11.1）：正文右侧「附件」每行右侧新增**独立下载按钮**（小方按钮，`#i-download` 图标，直链原件）；**点文件名改为用本机默认关联程序打开**（后端 `POST /api/v1/items/{id}/file/open` → Windows `os.startfile` / macOS `open` / Linux `xdg-open`，以独立窗口打开，WPS / Office / 播放器 / 解压软件都按系统默认程序），成功 / 失败都有 toast 提示；窄屏正文底部「附件文件」条同样如此。记录见决策记录「v0.11.1 附件行下载按钮与本机打开」。
+> 上一版（v0.11.0）：**知识文档正文内办公块** —— 新建办公类文件改为「**长在知识文档正文里**」：知识文档仍是普通条目（圈不变），在其【正文】页签顶部的「正文内办公块」插入条里选 **文档（.docx）/ 表格（.xlsx）/ 画图（单页 .pptx 画布）/ 数据表（.xlsx）/ PPT（.pptx）**，块以卡片形式嵌在正文中，可单独「打开编辑 / 下载 / 删除」；保存只更新该块与所属知识文档的版本、正文预览，**不新建条目、不替换知识文档**。标准 OOXML 原件放在这篇知识文档自己的 `附件/块-标题-xxxx.<后缀>` 里，WPS Office 与 Microsoft Office 可直接打开、编辑、再保存；详见下文「知识文档正文内办公块（v0.11.0）」。列表左上「新建文件」改为「新建知识文档」；v0.10.0 的独立办公文件接口保留兼容，历史独立办公条目原样保留。记录见决策记录「v0.11.0 知识文档正文内办公块」。
 > 上一版：**v0.10.0（新建办公文件五类）** —— 「新建文件」直接创建 文档（.docx）/ 表格（.xlsx）/ 画图 / 数据表（.xlsx）/ PPT（.pptx）五类独立条目，内置编辑器（参考语雀体验）写回条目 `附件/` 里的标准 OOXML 原件（详见下文「旧版：独立办公文件条目（v0.10.0，保留兼容）」）。记录见决策记录「v0.10.0 新建办公文件五类」。
 > 基础版本：**v0.9.0（M1–M6 + 页面结构嗅探器 + 页面模块清单 / 站点规则库 + 浏览器采集插件 / 规则管理）** —— FastAPI 本地服务 + 原生 JS 界面 + Chrome/Edge 轻量采集插件；覆盖「浏览器采集 / 结构嗅探 → 模块勾选 → 采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
 > 实测（2026-12-25）：已用真实数据跑通全链路——文本入库、合规校验/重构/新建、总结页闭环、DeepSeek 真实分析（台账 1 条）、图文笔记与知识包导出、嗅探规则 + 按模块抓取、PDF/TXT 文档抓取、白名单保护、备份/校验（最新 `2026-12-25_v0003`，86 文件）；电商视觉知识库 10 条 · 4 条已确认总结。记录见决策记录「v0.9.0 全链路真实数据实测」。
@@ -27,6 +28,7 @@
 | M6.7 | v0.9.0 | 历史提交 | 浏览器采集插件（MV3，`app/extension/`，Chrome/Edge 开发者模式加载）：只读当前页已渲染 HTML → 本机预检 / 按模块采集 / 文档直采；配对码 + 设备令牌（`设置/插件令牌.json` 只存 sha256）· 规则库管理（列表 / 改名 / 启停 / 删除 + 设置页面板，`/plugin/rules` 与 `/sniff/rules` 增补）· 结构指纹 v2（仅资料主体默认采用模块骨架，旧规则保留不命中）· 修复 R2（网页端导入弹窗不再隐式开启出站总开关，改为显式按钮）· 版本升 v0.9.0 |
 | M6.8 | v0.10.0 | 本提交 | **新建办公文件五类**（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：语雀式内置编辑器（文档富文本 + 表格、表格公式求值 + 单元格样式、数据表字段/视图/筛选搜索、画布图形 9 工具 + 自由画笔 + 图片、多页 PPT + 版式 + 缩略图 + 备注 + 放映）；OOXML 原件存条目 `附件/`，WPS / Microsoft Office 兼容；`POST /items/new-file` 五类 + `GET|PUT /items/{id}/office`；开源基础：python-docx（MIT）/ openpyxl（MIT）/ python-pptx（MIT）/ Pillow（MIT-CMU），全部允许免费商用 |
 | M6.9 | v0.11.0 | 本提交 | **知识文档正文内办公块**（概念更正：办公文件长在知识文档正文里，不是独立文档，也不替换知识文档）：`POST|GET|PUT|DELETE /items/{item_id}/office-blocks`（`kind=doc|sheet|draw|table|ppt`）；正文标记行 `<!--office-block:blk_xxxxxxxx-->` + 卡片 `.of-block`（打开编辑 / 下载 / 删除）；块原件存知识文档自己的 `附件/块-标题-xxxx.<后缀>`，清单 `清单.json` 增 `office_blocks` 摘要数组；保存只更新块与所属知识文档版本 / 正文预览，不新增条目；锁定知识文档 → 块只读；复制知识文档 → 块与原件随副本独立复制；新增 `test_office_blocks.py` 80 项 + 浏览器实测 43 项；列表「新建文件」改为新建知识文档，旧独立接口保留兼容 |
+| M6.10 | v0.11.1 | 本提交 | 附件行交互：正文右侧「附件」每行右侧新增**下载按钮**（`a.tf-dl[download]` + `#i-download` 图标），**点文件名改为用本机默认程序打开**（`POST /items/{id}/file/open` → `os.startfile` / `open` / `xdg-open`，白名单与防穿越同下载接口，失败 500 `open_failed`，`GUXU_OPEN_NOOP=1` 供测试不真正拉起）；窄屏底部「附件文件」条同步；`test_item_ops.py` 86 → 100 项；界面实测 18 项 + 真实拉起记事本验证 |
 
 ## 目录
 
@@ -87,6 +89,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 - **右侧附件模块与语雀式右键菜单（v0.9.2）**：正文页签右侧栏改为「大纲 + 附件」纵向布局（宽屏 sticky 吸顶，附件模块 `margin-top:auto` 贴在栏底、距面板底部 18px；无附件时显示「附件：无」）；附件清单来自 `attachments`（`附件/` 顶层白名单文件），每项带序号「1、」、类型图标、文件名、大小与 `/file/` 下载链接；附件白名单扩至 `.pdf .mp3 .mp4 .wav .m4a .ogg .mov .webm .ppt .pptx .doc .xls .rar .7z` 等（`services/item_ops._FILE_SUFFIXES` 与 `routers/items.py._FILE_MIME` 保持同步）。窄屏（≤1460）右侧栏隐藏，正文底部回退显示「附件文件」下载条。列表悬停快捷图标已移除；右键菜单按语雀样式重排为 4 组（打开 / 重命名 / 复制为新条目 ｜ 导出 Markdown / 导出图文笔记（HTML）｜ 锁定条目 ｜ 删除（移入回收站）），当前行加 `menu-open` 高亮。详情页签栏从居中内容容器中移出，成为面板级全宽白底吸顶条（`#detailTabs` 与 `#detailHead` / `#detailBody` 平级，`syncTabsPad` 按当前内容宽度对齐页签文字左缘）。
 - **右侧栏「大纲 / 附件」切换标签（v0.9.3）**：`paintOutline` 先在完整状态（未折叠、未切标签）测量两模块的自然内容高度（`measureSideToc`：大纲 = 标题行 + 列表 scrollHeight；附件 = 标题行 + 列表 scrollHeight + 内边距）；`applySideTocTabs` 判断 `大纲自然高度 > 右侧栏高度 × 50%` 或 `附件自然高度 > 右侧栏高度 × 50%` 时给 `#mdToc` 加 `is-tabbed`：顶部显示 `.toc-tabs`（`大纲` / `附件` 两个 tab，选中项加粗 + 金色下划线；最右 `.toc-caret` 下拉箭头点击在两项间切换），只显示当前选中的模块并占满剩余高度（各自内部滚动）；否则保持上下排布（大纲 `flex:1` + 附件 `margin-top:auto` 贴底、附件 `max-height:55%`）。`state.tocTab` 记住用户选中的标签（再次打开条目沿用）；窗口 resize 时 `sizeSideToc` 重算高度并重新判定；无大纲条目（`no-outline`）不出现标签；标签模式下隐藏原标题行 / 折叠按钮，无附件时附件标签页显示「暂无附件」。
 - **知识文档正文内办公块（v0.11.0）**：打开一篇知识文档（普通条目）→「正文」页签顶部出现「＋ 正文内办公块」插入条（文档 / 表格 / 画图 / 数据表 / PPT 五个按钮）→ 选一类、填块标题 →「插入并开始编辑」→ 正文末尾多出一张办公块卡片（预览 + 打开编辑 / 下载 / 删除），并自动弹出全屏编辑器（顶栏标明「正文办公块 · 属于知识文档「<知识文档标题>」」）→ 编辑后 Ctrl+S 保存：只更新该块与所属知识文档的版本 / 正文预览，**列表条目数不变、知识文档标题类型不变**。知识文档被锁定时插入条与删除按钮禁用，卡片变为「只读打开」。列表左上「新建文件」改为「新建知识文档」。详见下文「知识文档正文内办公块（v0.11.0）」。
+- **附件行：右侧下载按钮 + 点文件名用本机默认程序打开（v0.11.1）**：正文右侧「附件」每一行 = 左侧「序号 + 类型图标 + 文件名」（点它 → `POST /items/{id}/file/open` → 用系统默认关联程序打开，如 .docx 用 WPS 文字 / Word、.xlsx 用表格、.pptx 用演示、.mp3 用播放器、.zip 用解压软件；成功提示「已用本机默认程序打开：文件名」，失败提示原因并建议改用下载按钮）+ 中间大小 + 右侧下载按钮（`<a download>`，下载原件）；窄屏（≤1460，右侧栏隐藏）时正文底部「附件文件」条同样每条一个打开链接 + 一个下载按钮。详见下文「附件行交互（v0.11.1）」。
 - **新建办公文件五类（v0.10.0，保留兼容）**：v0.10.0 的「新建文件 → 五类卡片 → 直接建独立办公条目」入口已让位给 v0.11.0；历史独立办公条目原样保留在列表里，仍可用 `GET|PUT /items/{id}/office` 打开 / 保存；`POST /items/new-file` 接口保留兼容。
 - **文本入库**（导入资料弹窗顶部「文本入库」链接）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
 - **导入资料**（左侧栏黑色按钮）：链接 →（可选）**先「嗅探页面结构」→ 弹出「检测到新页面结构」→ 原型 v5「结构分析结果 · 可逐项调整采用 / 排除」卡片**：逐区域显示「采用 / 排除」胶囊按钮（点一下切换，整张卡片也可点）、区域名（正文内容区 / 正文配图 / 作者与发布时间 / 顶部菜单栏 / 底部互动回复区 / 页脚版权区…）、摘要与页面定位选择器，配采用 / 排除计数与全选 / 恢复默认（内嵌 PDF / Markdown 内容块默认采用；**页面全部区域都列出**：正文容器之外的首屏横幅 / 相关推荐 / 侧栏 / 广告位等也各成一个模块，默认排除；命中站点规则时仍列出全部模块并按规则选好状态）结构预览图与区块明细收在「技术详情」折叠里）→ 按勾选抓取（`module_ids`，只入库勾中的模块）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。嗅探后可改规则名并选择：**取消**（不抓取）、**仅本次跳过**（按当前勾选抓取、不存规则）、**✓ 录入规则库并抓取**（先存/更新站点规则再抓取；同结构页面下次嗅探自动套用）。
@@ -114,13 +117,13 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_plugin.py         # 140 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2
 ./.venv/Scripts/python.exe tests/test_audit_fixes.py    # 29 项：2026-12-25 审计回归（确认令牌并发只放行一次 / 规则库损坏容错 / 原子写与临时文件清理 / 句柄关闭 / 规则单次读盘）
 ./.venv/Scripts/python.exe tests/test_offline_media.py  # 29 项：正文图片 / 视频 / 音频本地化 + 附件读取接口（200/MIME/Range 206/穿越与 XSS 拒绝）+ 导出内嵌 + 前端渲染
-./.venv/Scripts/python.exe tests/test_item_ops.py       # 86 项：条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建弹窗五类 + 附件下载安全与白名单 + 正文右侧栏大纲与附件模块 + 页签栏全宽 + 50% 阈值标签 + 办公编辑器挂载点
+./.venv/Scripts/python.exe tests/test_item_ops.py       # 100 项：条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建弹窗（v0.11.0 正文办公块）+ 附件下载安全与白名单 + 附件「点文件名用本机默认程序打开」接口（200 / 400 / 404 / 500 open_failed / GUXU_OPEN_NOOP）+ 正文右侧栏大纲与附件模块 + 附件行下载按钮 + 页签栏全宽 + 50% 阈值标签 + 办公编辑器挂载点
 ./.venv/Scripts/python.exe tests/test_office.py        # 116 项：v0.10.0 新建办公文件五类（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：创建 / 打开 / 保存往返 / 外部软件改写后读回 / 冲突与锁定 / 回滚 / 旧条目兜底 / 许可证与静态断言
 ./.venv/Scripts/python.exe tests/test_office_blocks.py # 80 项：v0.11.0 知识文档正文内办公块（文档 / 表格 / 画图 / 数据表 / PPT）：新建块不改条目数 / 原件落本文附件 / 五类保存往返与外部库重读 / 外部改写读回 / 冲突 409 / 损坏 422 / 缺失 404 / 超限 413 / 锁定只读 / 回滚 / 删除块 / 复制知识文档副本独立 / 旧独立接口兼容
 node tests/test_md_render.js                             # 21 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越）
 ```
 
-共 15 套 1236 项断言（`smoke_test.py` 76 + 上述 14 套）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+共 15 套 1250 项断言（`smoke_test.py` 76 + 上述 14 套）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
 
 ## 知识文档正文内办公块（v0.11.0）
 
@@ -144,6 +147,16 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 **自动化验证**
 - `tests/test_office_blocks.py`（80 项）：静态断言；建知识文档（`type=note`、`office=None`、`office_blocks=[]`）；五类建块 201（块摘要 / 条目类型与标题不变 / 列表不增条目 / 正文原有段落保留）；原件落本文附件且合法 OOXML；标记行 / 清单 / 事件 / 日志；参数错误与 404；五类打开与默认模型；五类保存往返（文档改标题→块标题与文件名同步、旧文件清理；表格两表公式粗体；数据表隐藏表「归墟字段」新字段与新记录；画图单页矩形文字；PPT 两页备注）并用 python-docx / openpyxl / python-pptx 重读；外部库改写后读回；保存互不影响；冲突 409 / 参数 400 / 缺失 404 / 损坏 422 / 超限 413；锁定只读与 409；回滚（保存与新建块两种）；删除块；复制知识文档副本独立；旧独立接口兼容；删除知识文档进回收站。
 - 界面实测（无头 Chrome + 真实服务，临时数据副本，`s5_blocks.mjs` 43 项全部通过）：新建知识文档弹窗 → 正文插入条五按钮 → 五类逐一「插入弹窗 → 块模式编辑器真实操作（输段落 / 双击单元格录入 / 拖画矩形 / 加记录 / 加幻灯片）→ 未保存 → 保存版本 2 → 关闭回正文卡片（预览已更新）」→ 列表条目数不变 / 无独立办公条目 / 原件名为「块-…」→ 接口重开核对五类模型 → 卡片下载 200 / ZIP 头 → 从卡片重开内容仍在 → 删除二次确认与删除结果 → 锁定后插入条禁用 / 只读打开 / 保存隐藏 → 解锁恢复。截图见团队验证记录。
+
+## 附件行交互：右侧下载按钮 + 点文件名用本机默认程序打开（v0.11.1）
+
+- **右侧「附件」每行**（`sideFilesHtml` → `li.tf-row`）：左边 `a.tf-item.tf-open[data-tflocal]`（序号 + 类型图标 + 文件名，点它用本机默认程序打开）、中间大小 `i.tf-size`、右边 `a.tf-dl[download]`（`#i-download` 小方按钮，title「下载 文件名」）。
+- **点文件名打开**：`openLocalAttachment(it, rel)` → `POST /api/v1/items/{id}/file/open {rel}` → 后端 `_safe_attachment` 校验（只允许 `附件/` 顶层 + 下载白名单后缀，防穿越）→ `_launch_default_app(full)`：Windows `os.startfile`、macOS `open`、Linux `xdg-open`（以系统默认关联程序在独立窗口打开，不经过浏览器，所以 Office / PDF / 音视频 / 压缩包都按本机默认程序）；返回 `{ok, name, rel}`，前端 toast「已用本机默认程序打开：文件名」；失败（如该格式没有关联程序）500 `open_failed`，toast 提示原因并建议改用下载按钮。缺 `rel` 400 `bad_request`；非白名单 / 穿越 / 不存在 404；被拒请求不会调用本机程序。
+- **点下载按钮**：普通 `<a download href="/api/v1/items/{id}/file/…">` 链接，浏览器直接下载原件，不调用打开接口。
+- **窄屏兜底**：≤1460px 时右侧栏隐藏，正文底部 `#docFilesBar`「附件文件」条每条同样 = 打开链接 `.df-open[data-tflocal]` + 下载按钮 `.df-dl`。
+- **测试 / 无桌面环境开关**：环境变量 `GUXU_OPEN_NOOP=1` 时后端只做路径与白名单校验、不真正拉起程序（界面实测用；正式使用不要设置）。
+- **验证**：`test_item_ops.py` 新增 14 项（打开 200 且用真实路径调用打开器 / 白名单内旧格式 / 缺 rel 与空白 400 / 非 `附件/`、穿越、白名单外、不存在、条目不存在 404 / 被拒不调用 / 打开器异常 500 `open_failed` / `GUXU_OPEN_NOOP` 200）与前端 / 样式静态断言；界面实测 18 项全过：4 个附件（.txt / .docx / .PPTX / .md）的条目在右侧「附件」渲染出 4 行（打开链接无 download + 右侧 24×24 下载按钮含 `#i-download` 图标、位于行右侧 ≥60% 处、行高 26px 不变），点第 1、2 个文件名分别发 `POST …/file/open` 并出 toast，点下载按钮浏览器识别为下载请求（`downloadWillBegin`，建议文件名与原附件一致，地址可取回完整原件 200 + attachment），窄屏底部条同样可点开 + 提示，后端 `open_failed` 时 toast 显示原因与替代建议；无 JS 异常。另用不带 `GUXU_OPEN_NOOP` 的临时服务实测真实拉起：调用接口后 Windows 记事本进程被拉起且命令行指向该附件（验证后已关闭该窗口）。
+- **说明**：无头「三简版」Chrome 会取消所有下载落盘（连 `data:` 链接探针也 canceled），故「下载按钮点下去文件真的落到下载目录」这一步在本机无头环境无法验证；已用「浏览器识别为下载请求 + 原地址 200 且字节数与原件一致 + 标准 `<a download>`」佐证，建议在常用浏览器里点一次确认。
 
 ## 旧版：独立办公文件条目（v0.10.0，保留兼容）
 
@@ -244,10 +257,10 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 | POST | `/capture-document` | 当前页为文档时按 `capture_web` 直采 |
 | GET / PATCH / DELETE | `/rules`、`/rules/{rule_id}` | 规则列表（`site` / `q`）/ 改名、启用停用 / 删除 |
 
-## 接口（v0.11.0，前缀 `/api/v1`）
+## 接口（v0.11.1，前缀 `/api/v1`）
 
 - 基础：`GET /health`、`GET|POST /libraries`、`POST /libraries/current`、`POST /libraries/{id}/egress`
-- 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`；**正文内办公块（v0.11.0）**：**`POST /items/{item_id}/office-blocks`**（`{kind: doc|sheet|draw|table|ppt, title}` → 在该知识文档正文追加块标记 + 生成 OOXML 原件放入本文 `附件/`，返回 `{ok, item, block, block_id}`，201）、**`GET /items/{item_id}/office-blocks/{block_id}`**（解析原件返回 `model + file_sig + readonly + version`）、**`PUT …`**（`model + expected_version(块版本) + file_sig` → 重建原件并更新块摘要与知识文档版本；409 `office_changed` / `version_conflict` / `item_locked`、404 `office_block_missing` / `office_file_missing`、422 `office_parse_failed`、413 `office_too_large`）、**`DELETE …`**（移除块标记、清单去项、删原件，知识文档保留）；**`POST /items/new-file`**（v0.10.0 旧接口，保留兼容：`kind=doc|sheet|draw|table|ppt` 或 `docx|xlsx|csv|chart` 直接建独立办公条目）、**`GET|PUT /items/{id}/office`**（v0.10.0 旧独立办公条目打开 / 保存，保留兼容）、**`POST /items/{id}/lock`**（`locked=true|false`）、**`POST /items/{id}/duplicate`**、**`DELETE /items/{id}`**（移入回收站，锁定条目 409 `item_locked`）、**`GET /items/{id}/file/{rel_path}`**（`附件/` 白名单文件下载）
+- 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`；**正文内办公块（v0.11.0）**：**`POST /items/{item_id}/office-blocks`**（`{kind: doc|sheet|draw|table|ppt, title}` → 在该知识文档正文追加块标记 + 生成 OOXML 原件放入本文 `附件/`，返回 `{ok, item, block, block_id}`，201）、**`GET /items/{item_id}/office-blocks/{block_id}`**（解析原件返回 `model + file_sig + readonly + version`）、**`PUT …`**（`model + expected_version(块版本) + file_sig` → 重建原件并更新块摘要与知识文档版本；409 `office_changed` / `version_conflict` / `item_locked`、404 `office_block_missing` / `office_file_missing`、422 `office_parse_failed`、413 `office_too_large`）、**`DELETE …`**（移除块标记、清单去项、删原件，知识文档保留）；**`POST /items/new-file`**（v0.10.0 旧接口，保留兼容：`kind=doc|sheet|draw|table|ppt` 或 `docx|xlsx|csv|chart` 直接建独立办公条目）、**`GET|PUT /items/{id}/office`**（v0.10.0 旧独立办公条目打开 / 保存，保留兼容）、**`POST /items/{id}/lock`**（`locked=true|false`）、**`POST /items/{id}/duplicate`**、**`DELETE /items/{id}`**（移入回收站，锁定条目 409 `item_locked`）、**`GET /items/{id}/file/{rel_path}`**（`附件/` 白名单文件下载）、**`POST /items/{id}/file/open`**（v0.11.1：`{rel}` → 用本机默认关联程序打开 `附件/` 白名单文件，返回 `{ok, name, rel}`；缺 rel 400 `bad_request`、不存在 / 非法 404、拉起失败 500 `open_failed`；仅本机使用，写接口拒绝跨站 Origin）
 - 保护与治理：`GET /logs`、`GET /logs/verify`、`GET|PATCH /settings`
 - 采集：`POST /capture/web`（支持 `sniff_id`、`module_ids`）、`POST /capture/web/batch`、**`POST /capture/note`**（M6，剪贴板/AI 问答入库）
 - 结构嗅探（v0.8）：**`POST /sniff`**（返回 `modules` / `rule`）、**`GET /sniff/history`**、**`GET /sniff/{sniff_id}`**、**`POST /sniff/rules`**（M6.6，录入 / 更新站点规则：`sniff_id` + `name` + `adopted` / `excluded`，自动命名「[网站名]-[提取模块]」，同站点同结构覆盖更新）、**`GET /sniff/rules?site=&q=`**、**`PATCH /sniff/rules/{rule_id}`**（`name` / `enabled`）、**`DELETE /sniff/rules/{rule_id}`**（v0.9.0 规则管理）

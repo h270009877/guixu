@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 import os
+import subprocess
+import sys
 
 from fastapi import APIRouter, Body, Depends, Query
 from fastapi.responses import FileResponse
@@ -279,3 +281,34 @@ def get_item_file(item_id: str, rel_path: str, core: Core = Depends(get_core)):
     full, ctype, name = _safe_attachment(core, item_id, rel_path)
     headers = {"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"}
     return FileResponse(full, media_type=ctype, filename=name, headers=headers)
+
+
+def _launch_default_app(full_path):
+    """用本机默认关联程序打开文件（v0.11.1）：Windows 走 os.startfile，macOS 走 open，Linux 走 xdg-open。
+
+    独立成函数便于自动化测试替换；设置环境变量 GUXU_OPEN_NOOP=1 时只校验不真正拉起程序（无桌面环境 / 界面实测用）。"""
+    if os.environ.get("GUXU_OPEN_NOOP") == "1":
+        return
+    if sys.platform.startswith("win"):
+        os.startfile(full_path)  # type: ignore[attr-defined]  # noqa: S606 - 仅打开本库 附件/ 白名单文件
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", full_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.Popen(["xdg-open", full_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+@router.post("/{item_id}/file/open")
+def open_item_file(item_id: str, payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """用本机默认关联程序打开 附件/ 下的文件（v0.11.1：正文右侧「附件」点文件名时调用）。
+
+    只允许 附件/ 顶层白名单后缀（与下载白名单一致，拒绝目录穿越）；服务只监听 127.0.0.1 且写接口拒绝跨站 Origin。
+    通过独立窗口打开，不经过浏览器，所以 WPS / Office / 压缩包 / 播放器等都按系统默认程序打开。"""
+    rel = (payload or {}).get("rel") if isinstance(payload, dict) else None
+    if not isinstance(rel, str) or not rel.strip():
+        raise ApiError("bad_request", "缺少附件路径 rel", 400)
+    full, _ctype, name = _safe_attachment(core, item_id, rel)
+    try:
+        _launch_default_app(full)
+    except Exception as e:  # noqa: BLE001 - 没有关联程序 / 桌面不可用等，统一转成可读错误
+        raise ApiError("open_failed", f"无法调用本机默认程序打开「{name}」：{e}", 500)
+    return {"ok": True, "name": name, "rel": rel}

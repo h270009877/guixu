@@ -104,10 +104,10 @@ def main():
         ocs = rd_text(os.path.join(WEB, "office-core.js"))
         ocss = rd_text(os.path.join(WEB, "office.css"))
         router_src = rd_text(os.path.join(SERVER, "routers", "items.py"))
-        check("首页：v0.11.0 + 四份脚本 / 样式带版本参数",
-              all(k in idx for k in ('v0.11.0', 'href="/app.css?v=0.11.0"', 'src="/app.js?v=0.11.0"',
-                                     'href="/office.css?v=0.11.0"', 'src="/office-core.js?v=0.11.0"',
-                                     'src="/office-grid.js?v=0.11.0"', 'src="/office-canvas.js?v=0.11.0"')), "")
+        check("首页：v0.11.1 + 四份脚本 / 样式带版本参数",
+              all(k in idx for k in ('v0.11.1', 'href="/app.css?v=0.11.1"', 'src="/app.js?v=0.11.1"',
+                                     'href="/office.css?v=0.11.1"', 'src="/office-core.js?v=0.11.1"',
+                                     'src="/office-grid.js?v=0.11.1"', 'src="/office-canvas.js?v=0.11.1"')), "")
         check("app.js：新建知识文档弹窗 + 正文插入办公块（不再直接提交 /items/new-file）+ 卡片渲染与事件绑定",
               all(k in js for k in ("openNewDocModal", "openNewFileModal(kind, forItemId)", "插入并开始编辑", "创建并打开",
                                     "/office-blocks'", "officeBlockCard", "OF_BLOCK_RE", "bindBodyOfficeActs",
