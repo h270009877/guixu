@@ -305,6 +305,69 @@ def plugin_capture(core, cfg, *, url, html, module_ids=None, library_id=None, ca
     return res
 
 
+# ---------------- 只保存站点规则（不抓取、不建条目） ----------------
+
+def plugin_save_rule(core, *, url, html, module_ids, rule_name=None, device=None):
+    """把本次勾选的模块存为站点规则（同 site + 同结构指纹覆盖原规则），不抓取、不入库。
+
+    校验与采集一致：module_ids 必填且必须是当前页面结构里的模块编号；返回结构与
+    采集回执里的 rule 段一致（含 rule / replaced / rules_count），方便插件复用回执样式。"""
+    norm = wc.normalize_url(url)
+    raw = _norm_html(html)
+    host = _host(norm)
+    page = _rendered_page(norm, html, raw)
+    pm = page_modules.collect(page.html, page.final_url)
+    items = pm.public().get("items") or []
+    ids = [it["id"] for it in items]
+    id_set = set(ids)
+    if not isinstance(module_ids, (list, tuple)):
+        raise ApiError("bad_request", "module_ids 必须是模块编号数组", 400)
+    cleaned = []
+    for x in module_ids:
+        if not isinstance(x, str):
+            raise ApiError("bad_request", "module_ids 必须是模块编号数组", 400)
+        s = x.strip()
+        if s and s not in cleaned:
+            cleaned.append(s)
+    if not cleaned:
+        raise ApiError("bad_request", "请至少勾选一个页面模块再保存规则", 400)
+    if len(cleaned) > page_modules.MAX_MODULES + 4:
+        raise ApiError("bad_request", "勾选的模块数量超过上限", 400)
+    unknown = [x for x in cleaned if x not in id_set]
+    if unknown:
+        raise ApiError("modules_mismatch",
+                       f"所选模块与当前页面结构不一致（未知编号：{'、'.join(unknown[:3])}）；页面可能已更新，请重新检查后再保存", 409)
+    if rule_name is not None and not isinstance(rule_name, str):
+        raise ApiError("bad_request", "规则名称必须是字符串", 400)
+    sel_set = set(cleaned)
+    preview_items = [dict(it, keep=(it["id"] in sel_set)) for it in items]
+    auto_name = page_modules.suggest_rule_name(preview_items, pm.meta.get("site_label") or pm.site_key)
+    final_name = " ".join(str(rule_name or "").split())[:sniff_rules.MAX_NAME_LEN] or auto_name
+    excluded_ = [i for i in ids if i not in sel_set]
+    r, replaced, total = sniff_rules.upsert_rule(
+        core, name=final_name, site=pm.site_key, site_name=pm.meta.get("site_name") or "",
+        host=host or pm.site_key, structure_key=pm.structure_key,
+        page_type={"key": "other", "label": "网页"},
+        adopted=cleaned, excluded=excluded_, module_count=len(ids),
+        example_url=pm.final_url or norm, key_version=page_modules.STRUCTURE_KEY_VERSION)
+    rule = {"rule_id": r.get("rule_id"), "name": r.get("name"), "site": r.get("site"),
+            "structure_key": r.get("structure_key"), "adopted_count": len(cleaned),
+            "excluded_count": len(excluded_), "module_count": len(ids),
+            "key_version": r.get("key_version"), "enabled": True}
+    with core.lock:
+        core.log("plugin_save_rule",
+                 f"浏览器插件只保存站点规则：{host}（采用 {len(cleaned)} 个 / 排除 {len(excluded_)} 个"
+                 f"{' · 覆盖原规则' if replaced else ''}，未抓取入库）",
+                 {"device_id": (device or {}).get("device_id") or "", "device_name": (device or {}).get("name") or "",
+                  "via": "browser_plugin", "url": norm, "url_host": host, "structure_key": pm.structure_key,
+                  "rule_id": rule["rule_id"], "rule_replaced": bool(replaced),
+                  "modules_selected": len(cleaned), "modules_total": len(ids)})
+    return {"ok": True, "status": "rule_saved", "replaced": bool(replaced), "rule": rule,
+            "saved_rule": rule, "rules_count": total if total else len(sniff_rules.list_rules(core)),
+            "selected_count": len(cleaned), "excluded_count": len(excluded_), "module_count": len(ids),
+            "via": "browser_plugin"}
+
+
 # ---------------- 当前页是文档（PDF / Office / TXT）时直接按文档采集 ----------------
 
 def plugin_capture_document(core, cfg, *, url, library_id=None, category=None, topic=None, tags=None,

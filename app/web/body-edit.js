@@ -270,6 +270,7 @@
         </div>
       </div>
       <input type="file" id="beFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+      <input type="file" id="beFigFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
     </div>`;
 
   /* ======================================================================
@@ -336,7 +337,13 @@
     if (!cur) return;
     if (cur.hTimer) { clearTimeout(cur.hTimer); cur.hTimer = 0; }
     let html;
-    try { html = cur.article.innerHTML; } catch (e) { return; }
+    try {
+      /* 快照里不保存「图片选中」高亮类（.is-sel 只是交互态，不是正文内容） */
+      const selfig = cur.selFig;
+      if (selfig) selfig.classList.remove('is-sel');
+      html = cur.article.innerHTML;
+      if (selfig && cur.selFig === selfig) selfig.classList.add('is-sel');
+    } catch (e) { return; }
     if (cur.hist[cur.hi] === html) return;
     cur.hist.splice(cur.hi + 1);
     cur.hist.push(html);
@@ -481,6 +488,129 @@
     rd.readAsDataURL(file);
   }
 
+  /* ======================================================================
+     五之一、图片对象（v0.13.5：像 Word 一样「点哪改哪」——点图片 = 选中这张图，
+     浮条提供 替换图片 / 说明文字 / 删除；选中后按 Delete 也能删，不会整篇变成一个大黑框）
+     ====================================================================== */
+  let figBar = null;
+
+  function hideFigBar() { if (figBar) figBar.hidden = true; }
+  function clearFigSel() {
+    if (cur && cur.selFig) { try { cur.selFig.classList.remove('is-sel'); } catch (e) { /* ignore */ } }
+    if (cur) cur.selFig = null;
+    hideFigBar();
+  }
+  function ensureFigBar() {
+    if (figBar && figBar.isConnected) return figBar;
+    figBar = document.createElement('div');
+    figBar.id = 'beFigBar';
+    figBar.className = 'fig-bar';
+    figBar.setAttribute('role', 'toolbar');
+    figBar.setAttribute('aria-label', '图片操作');
+    figBar.hidden = true;
+    figBar.innerHTML =
+      '<button type="button" data-fig="replace" title="用本机图片替换这张图（≤ 2 MB，随正文保存）">替换图片</button>' +
+      '<button type="button" data-fig="alt" title="修改图片说明（写入 Markdown 图片的说明文字）">说明文字</button>' +
+      '<button type="button" data-fig="del" class="danger" title="删除这张图片（也可选中后按 Delete）">删除</button>';
+    document.body.appendChild(figBar);
+    /* 点浮条不抢走正文选区，图片保持选中 */
+    figBar.addEventListener('mousedown', e => e.preventDefault());
+    figBar.addEventListener('click', onFigBarClick);
+    return figBar;
+  }
+  function onFigBarClick(e) {
+    const b = e.target && e.target.closest ? e.target.closest('[data-fig]') : null;
+    if (!b || !cur || cur.readonly) return;
+    if (!cur.selFig || !cur.article.contains(cur.selFig)) { clearFigSel(); return; }
+    const act = b.getAttribute('data-fig');
+    if (act === 'replace') {
+      const fi = cur.bar.querySelector('#beFigFile');
+      if (fi) { fi.value = ''; fi.click(); }
+      return;
+    }
+    if (act === 'alt') { editFigAlt(); return; }
+    if (act === 'del') { deleteFig(); return; }
+  }
+  function moveCaretAfter(node) {
+    if (!cur) return;
+    try {
+      const r = document.createRange();
+      r.setStartAfter(node); r.collapse(true);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      cur.lastRange = r.cloneRange();
+    } catch (e) { /* ignore */ }
+  }
+  function positionFigBar() {
+    if (!cur || !cur.selFig || !figBar) return;
+    const fig = cur.selFig;
+    if (!cur.article.contains(fig)) { clearFigSel(); return; }
+    /* 以图片本身（img）为基准，而不是整行 figure：选中框与浮条都贴着这张图 */
+    const r = (fig.querySelector('img') || fig).getBoundingClientRect();
+    const pane = document.querySelector('#detailPane') || document.querySelector('.detail-pane');
+    const paneTop = pane ? pane.getBoundingClientRect().top : 0;
+    /* 图片滚出可视区：先收起浮条，滚回来再出现（选中状态保留） */
+    if (r.bottom < paneTop + 56 || r.top > window.innerHeight) { figBar.hidden = true; return; }
+    figBar.hidden = false;
+    const bw = figBar.offsetWidth || 250, bh = figBar.offsetHeight || 40;
+    const minTop = paneTop + 56; /* 吸顶栏（顶栏 + 页签 + 蓝工具栏）下方才放，避免盖住工具栏 */
+    let top = r.top - bh - 10;
+    if (top < minTop) top = Math.min(window.innerHeight - bh - 8, r.bottom + 10);
+    let left = Math.max(8, Math.min(window.innerWidth - bw - 8, r.right - bw));
+    figBar.style.left = Math.round(left) + 'px';
+    figBar.style.top = Math.round(top) + 'px';
+  }
+  function selectFig(fig) {
+    if (!cur || cur.readonly || !fig || !cur.article.contains(fig)) return;
+    if (cur.selFig !== fig) {
+      if (cur.selFig) cur.selFig.classList.remove('is-sel');
+      cur.selFig = fig;
+      fig.classList.add('is-sel');
+    }
+    /* 让键盘事件落在正文上（选中图片后 Delete / Backspace 删图、Esc 取消选中） */
+    try { cur.article.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    /* 光标折叠到图片后面：直接打字 = 在图片后接着写 */
+    moveCaretAfter(fig);
+    ensureFigBar();
+    positionFigBar();
+  }
+  function editFigAlt() {
+    const fig = cur && cur.selFig ? cur.selFig : null;
+    const img = fig ? fig.querySelector('img') : null;
+    if (!img) return;
+    const oldAlt = img.getAttribute('alt') || '';
+    modal(`<h2>图片说明</h2>
+      <div class="warn-box">说明文字会写进 Markdown 图片的方括号（读屏 / 图片加载失败时显示），不会盖在图片上。</div>
+      <div class="field"><input class="input" id="figAltIn" maxlength="200" value="${esc(oldAlt)}" placeholder="例如：品牌主视觉" autocomplete="off"></div>
+      <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="figAltOk" type="button">保存说明</button></div>`);
+    const inp = document.getElementById('figAltIn');
+    const ok = document.getElementById('figAltOk');
+    if (inp) { inp.focus(); inp.select(); }
+    const apply = () => {
+      if (!cur || !cur.selFig || !cur.article.contains(cur.selFig)) return;
+      const im = cur.selFig.querySelector('img'); if (!im) return;
+      const v = String((inp && inp.value) || '').replace(/\s+/g, ' ').trim();
+      closeModal();
+      if (v === (im.getAttribute('alt') || '')) return;
+      commitHistoryNow();
+      im.setAttribute('alt', v);
+      /* 外链图原样保留的 Markdown 作废：保存时按当前说明 / 图片地址重写 */
+      cur.selFig.removeAttribute('data-md-raw');
+      markDirty(); commitSoon();
+      toast('已更新图片说明，保存后写入正文');
+    };
+    if (ok) ok.onclick = apply;
+    if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+  }
+  function deleteFig() {
+    if (!cur || cur.readonly || !cur.selFig) return;
+    const fig = cur.selFig;
+    if (!cur.article.contains(fig)) { clearFigSel(); return; }
+    commitHistoryNow();
+    clearFigSel();
+    fig.remove(); /* 选区已折叠在图片后面：删除后光标留在原位置 */
+    markDirty(); commitSoon(); syncTbState();
+  }
+
   function syncTbState() {
     if (!cur || cur.readonly || !cur.bar) return;
     const blk = cur.lastRange ? topBlockOf(cur.lastRange.startContainer) : null;
@@ -503,6 +633,8 @@
 
   function onSelChange() {
     if (!cur) return;
+    /* 选中的图片已被删掉（Delete / 撤销等）：收起浮条与高亮 */
+    if (cur.selFig && !cur.article.contains(cur.selFig)) clearFigSel();
     const r = getRange();
     if (!r) return;
     cur.lastRange = r.cloneRange();
@@ -584,7 +716,9 @@
     if (cur.hi <= 0) { toast('没有可撤销的操作'); return; }
     const p = snapshotSel();
     cur.hi--;
+    clearFigSel();
     cur.article.innerHTML = cur.hist[cur.hi];
+    Array.from(cur.article.querySelectorAll('.md-figure.is-sel')).forEach(f => f.classList.remove('is-sel'));
     focusArticle(); restoreSel(p);
     markDirty(); syncTbState();
   }
@@ -594,7 +728,9 @@
     if (cur.hi >= cur.hist.length - 1) { toast('没有可重做的操作'); return; }
     const p = snapshotSel();
     cur.hi++;
+    clearFigSel();
     cur.article.innerHTML = cur.hist[cur.hi];
+    Array.from(cur.article.querySelectorAll('.md-figure.is-sel')).forEach(f => f.classList.remove('is-sel'));
     focusArticle(); restoreSel(p);
     markDirty(); syncTbState();
   }
@@ -630,6 +766,8 @@
       readonly: ro, dirty: false, saving: false, hist: [], hi: 0, hTimer: 0, lastRange: null,
     };
     cur = inst;
+    /* v0.13.5：之前漏挂 .md-edit 类，导致 .md.md-edit:focus{outline:none} 不生效 —— 点正文就出现整圈黑色 focus 框，像整篇被选中成一个整体 */
+    articleEl.classList.add('md-edit');
     buildPops();
 
     const tbMain = barEl.querySelector('#beTbMain');
@@ -667,13 +805,20 @@
         }
         return;
       }
+      /* 选中图片时 Esc 取消选中（弹窗输入框里按 Esc 不算：交给弹窗自己关闭；焦点落在弹窗外也能取消） */
+      if (k === 'escape' && cur.selFig) {
+        const ae0 = document.activeElement;
+        if (!ae0 || !/^(input|textarea|select)$/i.test(ae0.tagName)) { clearFigSel(); return; }
+      }
       const active = document.activeElement;
       const inEditor = cur.article.contains(active) || cur.article === active;
       if (!inEditor) return;
       if (mod && k === 'z') { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) redo(); else undo(); return; }
       if (mod && k === 'y') { e.preventDefault(); e.stopPropagation(); redo(); return; }
-      if (k === 'escape') { closePops(); return; }
+      if (k === 'escape') { if (cur.selFig) { clearFigSel(); return; } closePops(); return; }
       if (!canEdit()) return;
+      /* 选中图片对象时：Delete / Backspace 直接删掉这张图（光标已折叠到图片后面，不拦的话只会删到相邻文字） */
+      if (cur.selFig && (k === 'delete' || k === 'backspace')) { e.preventDefault(); e.stopPropagation(); deleteFig(); return; }
       if (k === 'enter' && !e.shiftKey) {
         const r = getRange();
         const blk = r ? topBlockOf(r.startContainer) : null;
@@ -692,9 +837,41 @@
     };
     document.addEventListener('keydown', inst.onKeyDown, true);
     document.addEventListener('mousedown', inst.onDocDown, true);
+    /* 点在正文左右留白 / 底部空白（.md-main 的内边距）也能落光标：放到纵向最近那一段的末尾 —— 像 Word 一样点哪都能写 */
+    const mainEl = articleEl.closest('.md-main');
+    inst.onMainDown = (e) => {
+      if (!cur || cur !== inst || cur.readonly || !mainEl || e.target !== mainEl) return;
+      if (e.button !== 0) return;
+      clearFigSel();
+      const blocks = Array.from(articleEl.children);
+      let best = null, bestD = Infinity;
+      blocks.forEach(b => {
+        const r = b.getBoundingClientRect();
+        const d = e.clientY < r.top ? r.top - e.clientY : (e.clientY > r.bottom ? e.clientY - r.bottom : 0);
+        if (d < bestD) { bestD = d; best = b; }
+      });
+      e.preventDefault();
+      try { articleEl.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+      try {
+        const r = document.createRange();
+        if (best) { r.selectNodeContents(best); r.collapse(false); } else { r.selectNodeContents(articleEl); r.collapse(false); }
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+        cur.lastRange = r.cloneRange(); syncTbState();
+      } catch (err) { /* ignore */ }
+    };
+    if (mainEl) mainEl.addEventListener('mousedown', inst.onMainDown);
+    /* 图片选中浮条跟随图片：详情面板滚动 / 窗口缩放时重新定位（滚出视口自动收起） */
+    inst.onReposition = () => { if (cur === inst) positionFigBar(); };
+    const paneScr = document.getElementById('detailPane');
+    if (paneScr) paneScr.addEventListener('scroll', inst.onReposition, { passive: true });
+    window.addEventListener('resize', inst.onReposition);
 
     /* ---- 编辑区事件 ---- */
-    inst.onInput = () => { if (!cur || cur !== inst) return; markDirty(); commitSoon(); };
+    inst.onInput = () => {
+      if (!cur || cur !== inst) return;
+      if (cur.selFig) clearFigSel(); /* 一旦在文字里开始敲键盘，就退出「图片选中」状态 */
+      markDirty(); commitSoon();
+    };
     articleEl.addEventListener('input', inst.onInput);
     articleEl.addEventListener('paste', e => {
       if (!cur || cur !== inst) return;
@@ -707,7 +884,16 @@
     articleEl.addEventListener('drop', e => { if (cur === inst && !cur.readonly) e.preventDefault(); });
     articleEl.addEventListener('click', e => {
       if (!cur || cur !== inst || cur.readonly) return;
+      const fig = e.target && e.target.closest ? e.target.closest('figure.md-figure') : null;
       const a = e.target && e.target.closest ? e.target.closest('a') : null;
+      if (fig) {
+        /* 图片 = 可选中对象：普通点击选中这张图（出现 替换图片 / 说明文字 / 删除 浮条）；Ctrl / Cmd + 点击外链图才打开原网页 */
+        if (a && (e.ctrlKey || e.metaKey)) { const href = a.getAttribute('href') || ''; if (href && href !== '#') window.open(href, '_blank', 'noopener'); e.preventDefault(); return; }
+        e.preventDefault();
+        selectFig(fig);
+        return;
+      }
+      if (cur.selFig) clearFigSel();
       if (!a) return;
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) { const href = a.getAttribute('href') || ''; if (href && href !== '#') window.open(href, '_blank', 'noopener'); }
@@ -775,6 +961,27 @@
       insertImageFile(f);
       fileIn.value = '';
     });
+    /* 替换选中的图片（≤ 2 MB，转 data URL 存进正文；外链图的 data-md-raw 作废） */
+    const figFileIn = barEl.querySelector('#beFigFile');
+    if (figFileIn) figFileIn.addEventListener('change', () => {
+      const f = figFileIn.files && figFileIn.files[0];
+      figFileIn.value = '';
+      if (!f || !cur || cur !== inst || cur.readonly) return;
+      if (f.size > 2 * 1024 * 1024) { toast('图片不能超过 2 MB（图片会随正文一起保存）'); return; }
+      const rd = new FileReader();
+      rd.onload = () => {
+        if (!cur || cur !== inst || !cur.selFig || !cur.article.contains(cur.selFig)) return;
+        const data = String(rd.result || '');
+        if (!/^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,/i.test(data)) { toast('只支持 png / jpg / gif / webp 图片'); return; }
+        const im = cur.selFig.querySelector('img'); if (!im) return;
+        commitHistoryNow();
+        im.setAttribute('src', data);
+        cur.selFig.removeAttribute('data-md-raw');
+        markDirty(); commitSoon(); positionFigBar();
+        toast('已替换图片，保存后写入正文');
+      };
+      rd.readAsDataURL(f);
+    });
 
     inst.hist = [articleEl.innerHTML];
     inst.hi = 0;
@@ -787,12 +994,26 @@
   function destroy(opts) {
     const inst = cur;
     if (!inst) return;
+    try { if (inst.selFig) inst.selFig.classList.remove('is-sel'); } catch (e) { /* ignore */ }
+    hideFigBar();
     cur = null;
     if (inst.hTimer) { clearTimeout(inst.hTimer); inst.hTimer = 0; }
     try { document.removeEventListener('keydown', inst.onKeyDown, true); } catch (e) { /* ignore */ }
     try { document.removeEventListener('mousedown', inst.onDocDown, true); } catch (e) { /* ignore */ }
     try { document.removeEventListener('selectionchange', inst.onSelChange); } catch (e) { /* ignore */ }
-    try { if (inst.article) inst.article.removeAttribute('contenteditable'); } catch (e) { /* ignore */ }
+    try {
+      const paneScr = document.getElementById('detailPane');
+      if (paneScr && inst.onReposition) paneScr.removeEventListener('scroll', inst.onReposition);
+      if (inst.onReposition) window.removeEventListener('resize', inst.onReposition);
+      const mainEl = inst.article && inst.article.closest ? inst.article.closest('.md-main') : null;
+      if (mainEl && inst.onMainDown) mainEl.removeEventListener('mousedown', inst.onMainDown);
+    } catch (e) { /* ignore */ }
+    try {
+      if (inst.article) {
+        inst.article.removeAttribute('contenteditable');
+        inst.article.classList.remove('md-edit', 'is-ro');
+      }
+    } catch (e) { /* ignore */ }
     const st = appState();
     if (inst.dirty && (!opts || opts.stash !== false)) {
       try {

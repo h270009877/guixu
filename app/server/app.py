@@ -89,6 +89,7 @@ def _is_extension_origin(request):
 _PLUGIN_EXT_PATHS = {
     "/api/v1/plugin/pair", "/api/v1/plugin/status", "/api/v1/plugin/precheck",
     "/api/v1/plugin/capture", "/api/v1/plugin/capture-document",
+    "/api/v1/plugin/rules",
 }
 
 

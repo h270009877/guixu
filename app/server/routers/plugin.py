@@ -6,7 +6,7 @@
   · 插件（chrome-extension:// Origin + X-Guixu-Token）调用：
       POST /plugin/pair（用 6 位配对码换令牌，无需令牌）
       GET  /plugin/status、POST /plugin/precheck、POST /plugin/capture、POST /plugin/capture-document
-      GET  /plugin/rules、PATCH /plugin/rules/{rule_id}、DELETE /plugin/rules/{rule_id}
+      GET  /plugin/rules、POST /plugin/rules（只保存规则不入库）、PATCH /plugin/rules/{rule_id}、DELETE /plugin/rules/{rule_id}
 """
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 
@@ -119,6 +119,15 @@ def plugin_rules(device: dict = Depends(require_plugin), core: Core = Depends(ge
                  site: str | None = Query(default=None), q: str | None = Query(default=None)):
     rows = sniff_rules.list_rules_public(core, site=site, q=q)
     return {"ok": True, "count": len(rows), "rules": rows}
+
+
+@router.post("/rules")
+def plugin_rule_save(payload: dict | None = Body(default=None), device: dict = Depends(require_plugin),
+                     core: Core = Depends(get_core)):
+    """只保存站点规则（v0.13.5：插件弹窗「保存规则」按钮）：当前页 HTML + 勾选模块 → 规则库，不抓取、不入库。"""
+    b = payload or {}
+    return plugin_capture.plugin_save_rule(core, url=b.get("url"), html=b.get("html"),
+                                           module_ids=b.get("module_ids"), rule_name=b.get("rule_name"), device=device)
 
 
 @router.patch("/rules/{rule_id}")

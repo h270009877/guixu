@@ -178,7 +178,7 @@ def main():
         idx_html = c.get("/").text
         app_js = open(os.path.join(APP, "web", "app.js"), encoding="utf-8").read()
         app_css = open(os.path.join(APP, "web", "app.css"), encoding="utf-8").read()
-        check("首页版本 v0.13.4", "v0.13.4" in idx_html and "v0.8.0" not in idx_html, idx_html[:160])
+        check("首页版本 v0.13.5", "v0.13.5" in idx_html and "v0.8.0" not in idx_html, idx_html[:160])
         check("app.js 含插件配对 / 设备撤销 / 规则管理入口",
               all(k in app_js for k in ('id="pairGen"', 'id="pairOut"', 'id="devList"', 'id="ruleMgr"',
                                         "/plugin/pair-code", "/plugin/devices", "/plugin/devices/",
@@ -818,6 +818,65 @@ def main():
             "url": base + "/doc/manual.txt", "library_id": std_id, "on_duplicate": "new",
         }, headers=h(token1))
         check("文档直采 on_duplicate=new → 仍新建一条（201）", r.status_code == 201 and (r.json().get("item") or {}).get("id") != dit.get("id"), r.text[:200])
+
+        # ---------- 11.5) v0.13.5：只保存规则（POST /plugin/rules），不抓取不入库 ----------
+        check("popup v0.13.5：未命中规则时底部拆成「保存规则」+「抓取入库」两个按钮，取消勾选后变为「仅本次抓取（不存规则）」",
+              all(k in pop_js for k in ('id="modSaveRule"', '>保存规则<', '抓取入库', '仅本次抓取（不存规则）',
+                                        'function saveRuleOnly', 'function ruleSavedHtml', "gxApi('/rules'",
+                                        'case \'rulesaved\''))
+              and '保存规则并抓取入库' not in pop_js, "")
+        n_items_before = len(c.get(f"/api/v1/items?library_id={std_id}").json().get("items") or [])
+        sr_url = base + "/save-rule"
+        r = c.post("/api/v1/plugin/rules", json={
+            "url": sr_url, "html": html1, "module_ids": chosen, "rule_name": "只保存规则·测试",
+        }, headers=h(token1))
+        sr = r.json() if r.status_code == 200 else {}
+        check("POST /plugin/rules 200：只保存规则（rule_saved / 规则名 / 采用数 / 结构指纹 / rules_count 1 / replaced False）",
+              r.status_code == 200 and sr.get("status") == "rule_saved" and sr.get("ok") is True
+              and (sr.get("rule") or {}).get("name") == "只保存规则·测试"
+              and (sr.get("rule") or {}).get("adopted_count") == len(chosen)
+              and (sr.get("rule") or {}).get("structure_key") == pm1.structure_key
+              and sr.get("rules_count") == 1 and sr.get("replaced") is False, r.text[:260])
+        n_items_after = len(c.get(f"/api/v1/items?library_id={std_id}").json().get("items") or [])
+        check("POST /plugin/rules 不新建条目（条目数不变）且不访问目标网页",
+              n_items_after == n_items_before and len(req_hits("/save-rule", 0)) == 0,
+              (n_items_before, n_items_after, REQUESTS[-3:]))
+        lps = latest_log(c, "plugin_save_rule")
+        check("只保存规则写日志 plugin_save_rule（设备 / 规则 id / 未抓取入库 / 不带 item_id）",
+              bool(lps) and (lps.get("detail") or {}).get("rule_id") == (sr.get("rule") or {}).get("rule_id")
+              and (lps.get("detail") or {}).get("device_id") == dev1["device_id"]
+              and "未抓取入库" in (lps.get("summary") or "")
+              and "item_id" not in (lps.get("detail") or {}), lps)
+        pre_sr = c.post("/api/v1/plugin/precheck", json={"url": sr_url, "html": html1, "library_id": std_id}, headers=h(token1)).json()
+        check("保存规则后同结构页面预检即命中（不用先抓一次才有规则）",
+              (pre_sr.get("rule") or {}).get("matched") is True
+              and (pre_sr.get("rule") or {}).get("name") == "只保存规则·测试", pre_sr.get("rule"))
+        r = c.post("/api/v1/plugin/rules", json={
+            "url": sr_url, "html": html1, "module_ids": heading_ids[:1], "rule_name": "只保存规则·改名",
+        }, headers=h(token1))
+        sr2 = r.json() if r.status_code == 200 else {}
+        check("POST /plugin/rules 同结构再保存 → 覆盖原规则（replaced True / 规则数仍 1 / 采用数更新）",
+              r.status_code == 200 and sr2.get("replaced") is True and sr2.get("rules_count") == 1
+              and (sr2.get("rule") or {}).get("rule_id") == (sr.get("rule") or {}).get("rule_id")
+              and (sr2.get("rule") or {}).get("adopted_count") == 1
+              and (sr2.get("rule") or {}).get("excluded_count") == len(items) - 1, r.text[:240])
+        r = c.post("/api/v1/plugin/rules", json={"url": sr_url, "html": html1, "module_ids": chosen}, headers=h(token1))
+        check("POST /plugin/rules 省略规则名 → 自动命名（站点名-…）",
+              r.status_code == 200 and (r.json().get("rule") or {}).get("name", "").startswith("归墟插件测试站-"), r.text[:220])
+        r = c.post("/api/v1/plugin/rules", json={"url": sr_url, "html": html1, "module_ids": []}, headers=h(token1))
+        check("POST /plugin/rules 空 modules → 400 bad_request",
+              r.status_code == 400 and r.json()["error"]["code"] == "bad_request", r.text[:160])
+        r = c.post("/api/v1/plugin/rules", json={"url": sr_url, "html": html1, "module_ids": ["m99"]}, headers=h(token1))
+        check("POST /plugin/rules 未知模块 → 409 modules_mismatch",
+              r.status_code == 409 and r.json()["error"]["code"] == "modules_mismatch", r.text[:160])
+        r = c.post("/api/v1/plugin/rules", json={"url": sr_url, "html": html1, "module_ids": chosen}, headers=h())
+        check("POST /plugin/rules 无令牌 → 401", r.status_code == 401, r.text[:160])
+        r = c.post("/api/v1/plugin/rules", json={"url": sr_url, "html": html1, "module_ids": chosen}, headers=h(origin="https://evil.example"))
+        check("POST /plugin/rules 非扩展 Origin → 403 bad_origin",
+              r.status_code == 403 and r.json()["error"]["code"] == "bad_origin", r.text[:160])
+        r = c.post("/api/v1/plugin/rules", json={"url": sr_url, "html": "", "module_ids": chosen}, headers=h(token1))
+        check("POST /plugin/rules 空 HTML → 422 extract_failed",
+              r.status_code == 422 and r.json()["error"]["code"] == "extract_failed", r.text[:160])
 
         # ---------- 12) 收尾：健康检查 ----------
         health = c.get("/api/v1/health").json()

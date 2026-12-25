@@ -1,7 +1,8 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 界面修正（2026-12-25，v0.13.4）：**独立办公文件条目的「正文」就是编辑器本身 —— 打开文档就能像 Word 一样点哪改哪** —— 用户批注（红框圈住「文档 · Word (.docx)」卡片，蓝框圈住只读预览，蓝字：修改时要通点红框的「打开编辑器」才能编辑，这是错的；要的是直接在画面中编辑，像 Word 一样，点哪里直接修改，不要通过「打开编辑器」才能操作）。实现：`app.js` 的 `renderTabBody` 对 `it.office.editable` 的独立办公文件条目不再渲染 `#ofHero`「打开编辑器」卡片与只读 Markdown 预览（`ofHero` / `btnOpenOffice` 已删除），`#tabBody` 加 `.of-only` 只留 `#bodyStage` 编辑器舞台并自动进入嵌入编辑器（打开条目 / 从其它页签切回「正文」都会自动打开；`_officeFail` 标记失败避免死循环，失败时舞台给出提示可切页签或重开条目重试）。嵌入态右侧动作组对独立办公文件只显示「标题 · 状态 · 下载 · 保存」，**隐藏「关闭」按钮**（`office-core.js` `refreshTail` 对 `st.embed && !st.blockId` 设 `bk.hidden`，`O.close` 对该状态直接返回，Esc 也不再关闭）；从该页签离开（切页签 / 换条目）仍走 `closeEmbed` 三选一（文案「保存并离开 / 放弃修改 / 继续编辑」）。知识文档正文里的办公块卡片（「打开编辑」）与图文编辑模式不变。`index.html` 与 8 套测试版本号升 0.13.4；`test_body_workbench.py` 36 → 37 项。记录见决策记录「v0.13.4 独立办公文件正文即编辑器」。
+> 界面修正（2026-12-25，v0.13.5）：**正文「点哪改哪」两处修正 + 扩展弹窗底部按钮拆分（两张批注）** —— ① 用户批注截图（网页采集条目「原创餐饮品牌设计｜滇味美学直接拿捏」正文，蓝字：「错了，中间点击后是一个整体，无法直接编辑；我要的是：点击后像 WORD 一样想改哪里改哪里」）：根因是 v0.13.0 起 `BodyEdit.mount` 漏给 `#mdArticle` 挂 `.md-edit` 类，`.md.md-edit:focus{outline:none}` 不生效，点正文就出现 Chrome 默认 `:focus-visible` 整圈 2px 黑框（像整篇被选中成一个整体）；图片 `figure.md-figure` 是 `contenteditable=false` 死区，点图片既不移光标也不能换图。修复：`mount` 加 `md-edit` 类、`destroy` 移除 `md-edit` / `is-ro`（整篇黑框消失，光标色 / 选区色 / 表格最小列宽生效）；编辑态图片成为可选中的「图片对象」—— 点图片即选中（只框图片 `img`，绿色 2px 外框），浮条「替换图片 / 说明文字 / 删除」，选中后 Delete / Backspace 删图、Esc 取消、撤销/重做快照不保存高亮类；点正文左右留白 / 底部空白也能落光标（放到纵向最近一段末尾）。② 扩展弹窗「归墟 · 网页采集」未命中规则视图（红框圈住原二合一长按钮，蓝框两个按钮，红字「将长按钮拆分成两个功能两个按钮」，蓝字「取消勾选『同时保存为站点规则』→ 按钮变为『仅本次抓取（不存规则）』」）：底部改为「取消 | 保存规则 | 抓取入库」，取消勾选后右按钮变「仅本次抓取（不存规则）」；后端新增 `POST /api/v1/plugin/rules`（`plugin_capture.plugin_save_rule`，只存规则不抓取不入库，日志 `plugin_save_rule`），点「保存规则」后进入「站点规则已保存」回执（可直接点「抓取入库」按当前勾选采集，不再重复写规则）。`index.html` 与 8 套测试版本号升 0.13.5；`test_body_workbench.py` 37 → 40 项、`test_plugin.py` 140 → 152 项。记录见决策记录「v0.13.5 正文点哪改哪 + 插件保存规则拆分」。
+> 上一版（v0.13.4）：**独立办公文件条目的「正文」就是编辑器本身 —— 打开文档就能像 Word 一样点哪改哪** —— 用户批注（红框圈住「文档 · Word (.docx)」卡片，蓝框圈住只读预览，蓝字：修改时要通点红框的「打开编辑器」才能编辑，这是错的；要的是直接在画面中编辑，像 Word 一样，点哪里直接修改，不要通过「打开编辑器」才能操作）。实现：`app.js` 的 `renderTabBody` 对 `it.office.editable` 的独立办公文件条目不再渲染 `#ofHero`「打开编辑器」卡片与只读 Markdown 预览（`ofHero` / `btnOpenOffice` 已删除），`#tabBody` 加 `.of-only` 只留 `#bodyStage` 编辑器舞台并自动进入嵌入编辑器（打开条目 / 从其它页签切回「正文」都会自动打开；`_officeFail` 标记失败避免死循环，失败时舞台给出提示可切页签或重开条目重试）。嵌入态右侧动作组对独立办公文件只显示「标题 · 状态 · 下载 · 保存」，**隐藏「关闭」按钮**（`office-core.js` `refreshTail` 对 `st.embed && !st.blockId` 设 `bk.hidden`，`O.close` 对该状态直接返回，Esc 也不再关闭）；从该页签离开（切页签 / 换条目）仍走 `closeEmbed` 三选一（文案「保存并离开 / 放弃修改 / 继续编辑」）。知识文档正文里的办公块卡片（「打开编辑」）与图文编辑模式不变。`index.html` 与 8 套测试版本号升 0.13.4；`test_body_workbench.py` 36 → 37 项。记录见决策记录「v0.13.4 独立办公文件正文即编辑器」。
 > 上一版（v0.13.3）：**删除正文蓝工具栏右侧的「插入 ▾」** —— 用户批注（红叉标在「插入 ▾」上）「删除这个插入」。`body-edit.js` 移除 `#beInsDd`（`#beIns` 按钮 + `#beInsPop` 七类办公块下拉）及其只读禁用、点击与 `buildPops` 逻辑；`app.css` 移除 `.bb-btn.ins` 样式；图文工具栏右侧只剩「已保存 · 保存 · 菜单 ▾」。正文「菜单 ▾」（6 项）、图文编辑、嵌入编辑器（蓝栏换工具条 + `.oe-tail` 返回正文）、列表栏「＋」新建独立办公文件均不受影响。`app.js` 底层 `insertOfficeBlock` / `openNewFileModal(forItemId)` 代码保留但当前无 UI 入口（正文里不再能新增办公块，已有办公块卡片照常可打开编辑 / 下载 / 删除）；「新建知识文档」弹窗提示文案同步改为指向列表栏「＋」新建独立办公文件。`index.html` 与 8 套测试版本号升 0.13.3；`test_body_workbench.py` 断言改为「#beIns / #beInsPop / data-bk / .bb-btn.ins 不再存在」。记录见决策记录「v0.13.3 删除正文蓝工具栏「插入」按钮」。
 > 上一版（v0.13.2）：**列表栏「＋」改为弹出菜单** —— 用户批注：原来点「＋」直接弹「新建知识文档」弹窗，改为与正文「插入到正文」同款的下拉菜单，**第一项就是「新建知识文档」**，其后是七类**独立办公文件**：文档（.docx）/ 表格（.xlsx）/ 图表（.xlsx）/ 画图（.pptx）/ 数据表（.xlsx）/ 思维导图（.xmind）/ PPT（.pptx）。选「新建知识文档」→ 原「新建知识文档」弹窗（创建并打开）；选任一办公文件 →「新建独立办公文件」弹窗（填标题 / 可填分类与主题）→ `POST /items/new-file` 在本库生成一条**独立办公文件条目**并直接打开嵌入编辑器。菜单固定定位跟随「＋」按钮、下方放不下自动向上展开，点空白 / Esc / 滚动自动收起。记录见决策记录「v0.13.2 列表栏 ＋ 弹出菜单」。
 > 上一版（v0.13.1）：**正文资料区按比例显示** —— 用户批注：资料区与顶部（蓝工具栏下沿）距离为 **X**、左右两边空白各为 **3X**、中间为正文宽度（居中）；右侧「**大纲与附件**」区贴详情面板右缘、顶部与资料区对齐。实现：`--doc-x: clamp(20px, 2.2vw, 40px)`，`.md-main` 内边距 `顶部 X / 左右各 3X`，正文页签的 `.detail-body` 左右 36px 与 `#tabBody` 顶部 18px 归零（其余页签不变）；嵌入的办公编辑器舞台同样按 X / 3X / 3X 留白并在进入时对齐到蓝工具栏下方 X；右侧大纲栏吸顶位置与高度跟随吸顶栏（顶栏 + 页签 + 蓝工具栏 48px + X）。记录见决策记录「v0.13.1 正文资料区显示比例」。
@@ -40,7 +41,8 @@
 | M6.13 | v0.13.1 | 历史 | **正文资料区显示比例（用户批注：顶部 X、左右各 3X、右侧大纲与附件区）**：`--doc-x:clamp(20px,2.2vw,40px)`；正文页签 `.detail-body` 左右内边距归零、`#tabBody` 顶部 18px 归零；`.md-main` 内边距 `X / 3X / 3X`；`.md-toc` 吸顶 `--bar-top + 48px + X`、高度按吸顶占位重算（`sizeSideToc`）；嵌入舞台同比例留白（`margin: X 3X 0`，高度 `100vh − 吸顶占位 − X`），`revealStage` 按舞台 margin-top 解析 X 对齐；其它页签不变；`test_body_workbench.py` 33 → 36 项，8 套测试版本号升 0.13.1 |
 | M6.14 | v0.13.2 | 历史 | **列表栏「＋」改为弹出菜单（用户批注：第一项新建知识文档，其后七类独立办公文件）**：`#btnNewFile` 外包 `#newFileDd` + `#newFilePop`（`.bb-pop.new-pop` 固定定位）；`buildNewFilePop/openNewFilePop/toggleNewFilePop/closeNewFilePop/onNewFilePick`；第一项 `data-nnew="knowledge"`，其余 7 项 `data-nnew=doc|sheet|chart|draw|table|mind|ppt`；`openNewFileModal(kind, forItemId)` 兼容两种用法 —— 传 `forItemId` 走正文办公块 `/items/{id}/office-blocks`（「插入并开始编辑」），不传走独立办公文件 `/items/new-file`（「创建并打开」，可填分类 / 主题，创建后 `openItem` 自动嵌入编辑器）；`openNewDocModal` 提示文案同步「插入 ▾」；点空白 / Esc / 滚动收起；`test_item_ops`、`test_office_blocks` 静态断言同步，8 套测试版本号升 0.13.2 |
 | M6.15 | v0.13.3 | 历史 | **删除正文蓝工具栏「插入 ▾」（用户批注「删除这个插入」）**：`body-edit.js` 移除 `#beInsDd`（`#beIns` / `#beInsPop` / `data-bk`）及其 `buildPops` / `closePops` / `openPop` / 只读禁用 / 点击分支；`app.css` 移除 `.bb-btn.ins`；`app.js` 同步「新建知识文档」弹窗提示（不再指向已删的「插入 ▾」），底层 `insertOfficeBlock` 保留无 UI 入口；`test_body_workbench.py` 断言改为「`beIns` / `beInsPop` / `data-bk=` / `插入到正文（属于本文，不新建独立条目）` 不在 body-edit.js」「`.bb-btn.ins{` 不在 app.css」；8 套测试版本号升 0.13.3 |
-| M6.16 | v0.13.4 | 本提交 | **独立办公文件正文即编辑器（用户批注：文档要像 Word 一样在画面里直接编辑，不要点「打开编辑器」）**：`renderTabBody` 对 `office.editable` 条目提前返回 —— 不渲染 `#ofHero` 卡片 / 只读预览（`ofHero` / `btnOpenOffice` 删除），`#tabBody.of-only` 仅留 `#bodyStage` 并自动 `openOfficeItem`；`_officeFail` 失败标记 + `.of-fail` 提示防死循环；`openItem` / `doSwitchDetailTab('body')` 重置标记；`onOfficeEmbedClosed(null)` 记失败；`office-core.js` `refreshTail` 对 `st.embed && !st.blockId` 隐藏 `#oeTailBack`、`O.close` 直接返回（Esc 不关闭）、`askEmbedClose` 独立办公文件嵌入态按钮文案「保存并离开」；`app.css` 末尾 `#tabBody.of-only{padding-top:0}` 等；`test_body_workbench.py` 36 → 37 项；`index.html` 与 8 套测试版本号升 0.13.4 |
+| M6.16 | v0.13.4 | 历史 | **独立办公文件正文即编辑器（用户批注：文档要像 Word 一样在画面里直接编辑，不要点「打开编辑器」）**：`renderTabBody` 对 `office.editable` 条目提前返回 —— 不渲染 `#ofHero` 卡片 / 只读预览（`ofHero` / `btnOpenOffice` 删除），`#tabBody.of-only` 仅留 `#bodyStage` 并自动 `openOfficeItem`；`_officeFail` 失败标记 + `.of-fail` 提示防死循环；`openItem` / `doSwitchDetailTab('body')` 重置标记；`onOfficeEmbedClosed(null)` 记失败；`office-core.js` `refreshTail` 对 `st.embed && !st.blockId` 隐藏 `#oeTailBack`、`O.close` 直接返回（Esc 不关闭）、`askEmbedClose` 独立办公文件嵌入态按钮文案「保存并离开」；`app.css` 末尾 `#tabBody.of-only{padding-top:0}` 等；`test_body_workbench.py` 36 → 37 项；`index.html` 与 8 套测试版本号升 0.13.4 |
+| M6.17 | v0.13.5 | 本提交 | **正文「点哪改哪」修正 + 插件弹窗「保存规则 / 抓取入库」拆分（用户两张批注）**：`BodyEdit.mount` 给 `#mdArticle` 挂 `.md-edit`（v0.13.0 漏挂 → 点正文出现整篇黑框；`.md.md-edit:focus{outline:none}` 生效），`destroy` 移除 `md-edit` / `is-ro`；图片变可选对象：`selectFig / positionFigBar / onFigBarClick / editFigAlt / deleteFig / clearFigSel`，浮条 `.fig-bar`「替换图片 / 说明文字 / 删除」、`#beFigFile` 替换图（≤2 MB data URL，作废 `data-md-raw`）、选中后 Delete / Backspace 删图、Esc 取消、`commitHistoryNow` 快照去掉 `.is-sel`、`onInput` 打字即退出选中；`onMainDown` 点正文留白落光标到最近一段末尾；`onReposition` 滚动 / 缩放跟随；`app.css` 末尾 `.fig-bar` / `.md-figure.is-sel img{outline:2px solid #2E4642}`；扩展 `popup.js` 未命中视图底部「保存规则」+「抓取入库」（取消勾选「同时保存为站点规则」→「仅本次抓取（不存规则）」），`saveRuleOnly` → `POST /api/v1/plugin/rules`（`plugin_capture.plugin_save_rule`，只存规则不入库，日志 `plugin_save_rule`），新视图 `rulesaved`（`ruleSavedHtml / bindRuleSaved`：抓取入库 / 完成）；`app.py` `_PLUGIN_EXT_PATHS` 加 `/api/v1/plugin/rules`；`test_body_workbench.py` 37 → 40 项、`test_plugin.py` 140 → 152 项；`index.html` 与 8 套测试版本号升 0.13.5 |
 
 ## 目录
 
@@ -71,10 +73,10 @@
 │  │                       + 办公编辑器（v0.10.0）：office.css · office-core.js（外壳 / 保存 / 撤销 / 冲突 / 弹窗）·
 │  │                       office-grid.js（表格 / 数据表）· office-canvas.js（画图画布 / PPT）·
 │  │                       office-chart.js（v0.12.0 图表）· office-mind.js（v0.12.0 思维导图）·
-│  │                       body-edit.js（v0.13.0 正文工作台 · 图文编辑模式：蓝工具栏 / 菜单 ▾ / 所见即所得 ↔ Markdown；v0.13.3 起已删「插入 ▾」）
+│  │                       body-edit.js（v0.13.0 正文工作台 · 图文编辑模式：蓝工具栏 / 菜单 ▾ / 所见即所得 ↔ Markdown；v0.13.3 起已删「插入 ▾」；v0.13.5 图片选中浮条 替换图片 / 说明文字 / 删除）
 │  │                       vendor/simple-mind-map/（MIT 开源思维导图库 simple-mind-map 0.14.0-fix.3：JS / CSS / LICENSE / NOTICE.md）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
-│  └─ tests/               18 套自动化测试（共 1368 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               18 套自动化测试（共 1383 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -139,11 +141,11 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_office.py        # 116 项：v0.10.0 新建办公文件五类（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：创建 / 打开 / 保存往返 / 外部软件改写后读回 / 冲突与锁定 / 回滚 / 旧条目兜底 / 许可证与静态断言
 ./.venv/Scripts/python.exe tests/test_office_blocks.py # 80 项：v0.11.0 知识文档正文内办公块（文档 / 表格 / 画图 / 数据表 / PPT；v0.12.0 静态断言同步七类）：新建块不改条目数 / 原件落本文附件 / 五类保存往返与外部库重读 / 外部改写读回 / 冲突 409 / 损坏 422 / 缺失 404 / 超限 413 / 锁定只读 / 回滚 / 删除块 / 复制知识文档副本独立 / 旧独立接口兼容
 ./.venv/Scripts/python.exe tests/test_office_mind_chart.py # 55 项：v0.12.0 正文办公块新增图表（.xlsx 原生图表）/ 思维导图（.xmind 双格式）：vendor 与许可证校验和 + 静态断言 + 创建 / 打开 / 保存往返 / 标题文件名同步 / 外部改写读回 / 损坏 422 / 极限清洗 / 锁定只读 / 副本独立 / 删除 / 旧接口兼容
-./.venv/Scripts/python.exe tests/test_body_workbench.py # 37 项：v0.13.0 / v0.13.1 / v0.13.4 正文工作台（含独立办公文件「正文即编辑器」）（静态断言：铺满 / 资料区比例 X 与左右 3X / 吸顶 / 蓝工具栏 / 图文工具栏按钮与下拉 / 嵌入 API / 工具栏搬迁兜底 / 草稿暂存与恢复 + 接口：正文保存版本与冲突 / 版本快照 / 七类块标记 / 锁定拒绝 / 操作日志）
+./.venv/Scripts/python.exe tests/test_body_workbench.py # 40 项：v0.13.0 / v0.13.1 / v0.13.4 / v0.13.5 正文工作台（含独立办公文件「正文即编辑器」、点文字直接编辑无整篇黑框、图片对象浮条）（静态断言：铺满 / 资料区比例 X 与左右 3X / 吸顶 / 蓝工具栏 / 图文工具栏按钮与下拉 / 嵌入 API / 工具栏搬迁兜底 / 草稿暂存与恢复 + 接口：正文保存版本与冲突 / 版本快照 / 七类块标记 / 锁定拒绝 / 操作日志）
 node tests/test_md_render.js                             # 21 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越）
 ```
 
-共 18 套 1368 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+共 18 套 1383 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
 
 ## 正文工作台（v0.13.0）
 
@@ -225,6 +227,35 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 **验证**
 - `test_body_workbench.py` 36 → 37 项（新增静态断言：`app.js` 含 `of && window.OfficeUI` / `box.classList.add('of-only')` / `_officeFail` / 「正在打开编辑器…」 / 「编辑器打开失败：请检查该文件是否损坏」 / `if (!embedOn && !fail && !skipMount)` / `if (!st) state._officeFail = state.item.id`，且 `id="ofHero"`、`btnOpenOffice` 不再存在；`office-core.js` 含 `const stand = !!(st.embed && !st.blockId)` / `bk.hidden = stand` / `if (st.embed && !st.blockId) return;` 与「保存并离开」文案；`app.css` 含 `#tabBody.of-only{padding-top:0}`）；8 套测试版本号升 0.13.4；全量 18 套 1368 项 + `test_md_render.js` 21 项全过。
 - 无头 Chrome 150 + CDP（1440×900，临时服务 8766 + 临时数据副本，`验收截图_v0.13.4/` 01–05）：打开条目「333」→ 自动进入嵌入文档编辑器（`#bodyStage .oe.is-embed`、`#bodyBar #docTb.in-bar`、`barClass=body-bar has-office`、`barH=48`），`#ofHero` / `#btnOpenOffice` / `#mdWrap` 均不存在，`#tabBody.of-only`，`OfficeUI.isEmbedOpen()=true (kind=doc)`，11 个 `contenteditable=true` 块（标题 / 正文 / 表格单元格）、舞台矩形 `left 130 / top 175 / 678×477`；把光标点进正文块末尾输入「直接编辑-01」→ 状态「● 未保存」→ 点「保存」→ 状态「已保存」、后端 `GET /items/kb_20261225_0012/office` 版本 3 → 4 且 model 含新文字；按 Esc → 编辑器仍打开、`#oeTailBack` 仍隐藏；切到「总结」→ 编辑器收起（`embedOpen=false`、蓝栏隐藏）→ 切回「正文」→ 自动重新进入编辑器（`inBar=true`、无 `ofHero`）；打开别的条目「22」→ 是普通图文编辑（`hasBodyTb=true`、`ofOnly=false`）→ 再打开「333」→ 自动进入编辑器且内容含已保存的「直接编辑-01」；改分类触发 `renderDetail()` → 编辑器保持（`embedOpen=true`、`editors=1`、`inBar/tail` 齐全）；控制台仅既有 `/favicon.ico` 404，无 JS 异常。
+
+## 正文「点哪改哪」修正 + 插件弹窗「保存规则 / 抓取入库」拆分（v0.13.5）
+
+**用户批注（两张截图）**
+
+1. **正文编辑**：网页采集条目「原创餐饮品牌设计｜滇味美学直接拿捏」的正文页签，点击中间后出现一圈黑色大框（像整篇被选中成一个整体），蓝字：「错了，中间点击后是一个整体，无法直接编辑。我要的是：点击后像 WORD 一样想改哪里改哪里」。
+   - 根因一：`#mdArticle` 没有挂 `.md-edit` 类（v0.13.0 写入 CSS `.md.md-edit:focus{outline:none}` 但 `BodyEdit.mount` 从未加类）→ Chrome 对 `contenteditable` 元素聚焦时套用 `:focus-visible` 默认 2px 黑框，实测 `getComputedStyle(article).outlineStyle = solid 2px`；文字本身可输入，但整圈黑框让人以为整篇被选中。
+   - 根因二：正文里的图片 `figure.md-figure` 是 `contenteditable=false` 原子块 —— 点图片既不会移动光标（光标还留在上一个段落，打字会写进旧位置），也不能替换 / 改说明 / 删除，是编辑死区。
+2. **扩展弹窗**：未命中规则视图底部原「✓ 抓取规则并抓取入库」二合一长按钮，红框批注「将长按钮拆分成两个功能两个按钮」，蓝框两个按钮「保存规则」「抓取入库」，蓝字「取消勾选『同时保存为站点规则』→ 按钮变为『仅本次抓取（不存规则）』」。
+
+**改了什么**
+
+- **`app/web/body-edit.js`**
+  - `mount` 给 `#mdArticle` 加 `md-edit` 类（`destroy` 移除 `md-edit` / `is-ro`）→ 整篇黑框消失；`caret-color:#2E4642`、选区底色、表格最小列宽、空正文占位提示随之生效。
+  - 图片对象：点 `figure.md-figure`（≤ 2 MB 的本地 / 内嵌图）即选中 —— `selectFig` 给 figure 加 `.is-sel`（CSS 只框 `img`，绿色 2px 外框 + 轻投影），光标本折到图片后面，弹出浮条 `#beFigBar`（`.fig-bar`）：**替换图片 / 说明文字 / 删除**。
+    - 替换图片：走隐藏 `#beFigFile`（≤ 2 MB，png / jpg / gif / webp），读成 data URL 换 `img.src`，并作废外链图原样保留的 `data-md-raw`；保存后写回 Markdown。
+    - 说明文字：弹窗输入 alt（写入 `![说明](地址)` 的方括号），Enter 或「保存说明」生效。
+    - 删除 / 选中态键盘：选中图片后按 **Delete / Backspace** 删掉这张图（拦截后 `deleteFig`，避免只删到相邻文字）；**Esc** 取消选中；直接打字则落在图片后面（并退出选中态）；点击正文其它位置取消选中。
+    - 浮条 `position:fixed` 跟随图片（`positionFigBar` 以 `img` 矩形为基准，上方放不下改放下方；滚动 / 缩放由 `onReposition` 重新定位，滚出视口自动收起）；点浮条不抢选区。
+    - 撤销 / 重做：`commitHistoryNow` 拍快照时临时摘掉 `.is-sel`（高亮类不写进正文历史）；恢复快照后清理残留高亮。
+  - 空白处也能写：点在正文左右留白 / 底部空白（`.md-main` 内边距，`e.target === mainEl`）时，`onMainDown` 把光标放到纵向最近那一段的末尾 —— 点哪都能接着写。
+- **`app/web/app.css`**（末尾 v0.13.5 段）：`.md.md-edit .md-figure{cursor:pointer}`、`.md.md-edit .md-figure.is-sel{outline:none}`、`.md.md-edit .md-figure.is-sel img{outline:2px solid #2E4642;outline-offset:4px;…}`、`.fig-bar`（固定浮条）与 `.fig-bar button` / `.danger`。
+- **`app/extension/popup.js`**
+  - 未命中规则（`mode=miss`）底部按钮：`取消 | 保存规则 | 抓取入库`；取消勾选「同时保存为站点规则」→ 右按钮文案变为「仅本次抓取（不存规则）」，底部说明随勾选切换。
+  - 新增 `saveRuleOnly()`：`POST /api/v1/plugin/rules`（带 `url / html / module_ids / rule_name`），成功进入新视图 `rulesaved`（`ruleSavedHtml / bindRuleSaved`）：「站点规则已保存」回执（规则名 · 站点 · 采用 / 排除 / 规则库条数 / 是否覆盖原规则）+ 「抓取入库」「完成」按钮；点「抓取入库」按当前勾选采集（`save_rule:false`，不重复写规则）。
+- **`app/server/services/plugin_capture.py` / `routers/plugin.py` / `app.py`**
+  - 新增 `plugin_save_rule(core, url, html, module_ids, rule_name, device)` 与 `POST /api/v1/plugin/rules`：校验 `module_ids`（必填、非空、都属于当前页结构）、规则名（省略则自动命名），`sniff_rules.upsert_rule` 同站点 + 同结构指纹覆盖，**不抓取、不建条目、不联网**；日志 `plugin_save_rule`（不带 item_id）。扩展 Origin 白名单 `_PLUGIN_EXT_PATHS` 加 `/api/v1/plugin/rules`。
+- **测试**：`test_body_workbench.py` 37 → 40 项（新增 3 条静态断言：`.md-edit` 由 mount 挂上、图片对象浮条 / 删图 / 撤销快照去高亮、`onMainDown` 留白落光标 + `onReposition`）；`test_plugin.py` 140 → 152 项（+12：popup 按钮拆分静态断言 + `POST /plugin/rules` 成功 / 不建条目不联网 / 日志 / 预检即命中 / 覆盖 / 自动命名 / 空 modules / 未知模块 / 无令牌 / 非扩展 Origin / 空 HTML）；8 套测试版本号升 0.13.5；全量 18 套 1383 项 + `test_md_render.js` 21 项全过。
+- **实测**（无头 Chrome 150 + CDP，1440×900；临时服务 8766 + 临时数据副本；截图 `验收截图_v0.13.5/` 01–06）：打开采集条目 → `#mdArticle` 类为 `md md-edit`、聚焦后 `outline:none`、光标色 `rgb(46,70,66)`；点「版权」段末尾输入「（已编辑）」→ 文本变「版权（已编辑）」、状态「● 未保存」；点图片 → `figure.is-sel` + 浮条「替换图片 / 说明文字 / 删除」（只框图片，无整篇黑框）→ 说明文字弹窗 → Esc 关闭弹窗（图片仍选中）；Delete → 图片 9 → 8（未保存）→ 撤销恢复 9；Backspace 同效；选中后打字落在图片后；撤销后无残留高亮类；说明文字 / 替换图片（canvas 生成 PNG）→ 保存 → `已保存`、版本 1 → 2 → 刷新后 alt 与新图仍在；控制台无 JS 异常。扩展弹窗用本地模拟页（`popup.css` + 去掉 `boot()` 的 `popup.js` 副本，392×620）：勾选时按钮 `取消 / 保存规则 / 抓取入库`，取消勾选 → 右按钮「仅本次抓取（不存规则）」；stub `gxApi` 点「保存规则」→ 视图 `rulesaved`「站点规则已保存」，按钮「抓取入库 / 完成」。
 
 ## 正文蓝工具栏删除「插入」（v0.13.3）
 

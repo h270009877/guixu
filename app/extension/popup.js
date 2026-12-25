@@ -12,7 +12,7 @@ const S = {
   pre: null, view: 'boot', loadingText: '正在加载…',
   mode: 'miss', selected: new Set(), ruleName: '', saveRule: true,
   progStep: 0, pendingPayload: null, pendingKind: 'page',
-  result: null, elapsedMs: 0, dup: null, dupElapsed: 0, lastFlowView: null,
+  result: null, elapsedMs: 0, dup: null, dupElapsed: 0, lastFlowView: null, ruleSaved: null,
   err: null,
   pairNotice: '', pairErr: '', pairCode: '',
   rulesBack: 'hit', rulesAll: false, rules: [], rulesLoading: false, rulesErr: '',
@@ -420,6 +420,7 @@ function render() {
     case 'modules': body = modulesHtml(); break;
     case 'progress': body = progressHtml(); break;
     case 'done': body = doneHtml(); break;
+    case 'rulesaved': body = ruleSavedHtml(); break;
     case 'duplicate': body = duplicateHtml(); break;
     case 'error': body = errorHtml(); break;
     case 'rules': body = rulesHtml(); break;
@@ -579,11 +580,18 @@ function modulesHtml() {
       : (S.mode === 'hit'
         ? `<label class="savechk"><input type="checkbox" id="saveRule" ${S.saveRule ? 'checked' : ''}><span><b>同时更新站点规则「${esc(ruleName)}」（覆盖原规则）</b><span class="sc-d">不勾选则只按本次勾选采集，规则库保持不变；勾选后本次采用 / 排除会写回规则</span></span></label>`
         : ''));
-  const primaryText = S.mode === 'miss'
-    ? (S.saveRule ? '✓ 保存规则并抓取入库' : '仅本次抓取（不存规则）')
+  /* v0.13.5：未命中规则时，底部原「二合一长按钮」按用户批注拆成两个功能按钮：
+     左「保存规则」= 只把当前勾选存为站点规则（不抓取、不入库）；右「抓取入库」= 按当前勾选采集入库
+     （勾选了「同时保存为站点规则」时一并保存规则；取消勾选 → 按钮变为「仅本次抓取（不存规则）」） */
+  const isMiss = S.mode === 'miss';
+  const primaryText = isMiss
+    ? (S.saveRule ? '抓取入库' : '仅本次抓取（不存规则）')
     : (S.mode === 'edit' ? '✓ 更新规则并采集'
       : (S.mode === 'hit' ? (S.saveRule ? '✓ 更新规则并采集' : '按本次勾选采集') : '按本次勾选采集'));
-  const footNote = S.mode === 'miss' ? `<div class="hint" style="margin-top:8px">取消勾选「同时保存为站点规则」→ 按钮变为「仅本次抓取（不存规则）」</div>`
+  const missFootNote = () => (S.saveRule
+    ? '「保存规则」只存规则、不抓取不入库；「抓取入库」按当前勾选采集入库，并同时保存站点规则。'
+    : '「保存规则」只存规则、不抓取不入库；「抓取入库」已变为「仅本次抓取（不存规则）」：只采集入库，不改规则库。');
+  const footNote = isMiss ? `<div class="hint" id="modFootNote" style="margin-top:8px">${missFootNote()}</div>`
     : (S.mode === 'hit' ? `<div class="hint" style="margin-top:8px">不勾选「同时更新站点规则」→ 只按本次勾选采集，不改规则库</div>` : '');
   return `<div class="mod-head"><h4>${esc(meta.head)}</h4><span class="pill ${S.mode === 'miss' ? '' : 'warn'}">${esc(meta.pill)}</span></div>
     <p class="sub2">${esc(meta.sub)}</p>
@@ -597,6 +605,7 @@ function modulesHtml() {
     <div class="msg err" id="modMsg"></div>
     <div class="pop-foot" style="margin:12px 0 0;padding:10px 0 0;background:transparent">
       <button class="btn ghost" type="button" data-act="cancel">取消</button>
+      ${isMiss ? '<button class="btn" type="button" id="modSaveRule" title="只保存站点规则，不抓取也不入库">保存规则</button>' : ''}
       <button class="btn primary" type="button" id="modGo" style="flex:1">${primaryText}</button>
     </div>
     ${footNote}`;
@@ -623,11 +632,15 @@ function syncModulesDom() {
   });
   const go = $('#modGo');
   if (go) {
-    if (S.mode === 'miss') go.textContent = S.saveRule ? '✓ 保存规则并抓取入库' : '仅本次抓取（不存规则）';
+    if (S.mode === 'miss') go.textContent = S.saveRule ? '抓取入库' : '仅本次抓取（不存规则）';
     else if (S.mode === 'edit') go.textContent = '✓ 更新规则并采集';
     else if (S.mode === 'hit') go.textContent = S.saveRule ? '✓ 更新规则并采集' : '按本次勾选采集';
     else go.textContent = '按本次勾选采集';
   }
+  const fn = $('#modFootNote');
+  if (fn && S.mode === 'miss') fn.textContent = S.saveRule
+    ? '「保存规则」只存规则、不抓取不入库；「抓取入库」按当前勾选采集入库，并同时保存站点规则。'
+    : '「保存规则」只存规则、不抓取不入库；「抓取入库」已变为「仅本次抓取（不存规则）」：只采集入库，不改规则库。';
 }
 function applySelection(set) {
   S.selected = new Set(set);
@@ -663,7 +676,63 @@ function bindModules() {
   });
   const go = $('#modGo');
   if (go) go.onclick = () => submitModules();
+  const saveRuleBtn = $('#modSaveRule');
+  if (saveRuleBtn) saveRuleBtn.onclick = () => saveRuleOnly();
   syncModulesDom();
+}
+
+/* v0.13.5：「保存规则」按钮 —— 只把当前勾选存成站点规则（POST /plugin/rules），不抓取、不建条目 */
+async function saveRuleOnly() {
+  const msg = $('#modMsg');
+  if (msg) msg.textContent = '';
+  const items = currentItems();
+  const ids = items.filter(x => S.selected.has(x.id)).map(x => x.id);
+  if (!ids.length) {
+    if (msg) msg.textContent = '请至少勾选一个页面模块再保存规则（可点「恢复默认」快速还原默认勾选）';
+    return;
+  }
+  const btn = $('#modSaveRule');
+  const old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+  try {
+    const d = await gxApi('/rules', { method: 'POST', body: {
+      url: S.tab.url, html: S.html, module_ids: ids, rule_name: (S.ruleName || '').trim() || undefined,
+    } });
+    if (S.status && typeof d.rules_count === 'number') S.status.rules_count = d.rules_count;
+    S.ruleSaved = d; S.err = null; S.view = 'rulesaved'; render();
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = old; }
+    if (msg) msg.textContent = errMsg(e);
+  }
+}
+
+function ruleSavedHtml() {
+  const d = S.ruleSaved || {};
+  const r = d.rule || d.saved_rule || {};
+  const n = (typeof d.rules_count === 'number') ? d.rules_count : ((S.status && S.status.rules_count) || 0);
+  const sel = (typeof d.selected_count === 'number') ? d.selected_count : (r.adopted_count || 0);
+  const exc = (typeof d.excluded_count === 'number') ? d.excluded_count : (r.excluded_count || 0);
+  return `<div class="done-wrap"><div class="bigok">✓</div><div class="done-t">站点规则已保存</div>
+      <div class="done-title">「${esc(r.name || '')}」<span class="muted">· ${esc(r.site || '')}</span></div>
+      <div class="done-chips"><span class="chip">采用 ${esc(sel)} 个</span><span class="chip">排除 ${esc(exc)} 个</span><span class="chip">规则库共 ${esc(n)} 条</span>${d.replaced ? '<span class="chip">已覆盖原规则</span>' : ''}</div>
+      <div class="ruleok">✓ 下次遇到相同结构的页面，点插件图标即可一键采集</div>
+      <div class="ma"><button class="btn primary" type="button" id="btnRuleCapture">抓取入库</button><button class="btn" type="button" id="btnRuleDone">完成</button></div>
+      <div class="auto-note">本次只保存了规则，还没有入库：点「抓取入库」按当前勾选采集，或点「完成」关闭</div>
+    </div>
+    <div class="foot-note" style="margin:10px -14px -14px;border-radius:0 0 8px 8px"><span>规则只存在本机规则库 · 已写入软件日志</span></div>`;
+}
+function bindRuleSaved() {
+  const cap = $('#btnRuleCapture');
+  if (cap) cap.onclick = () => {
+    const items = currentItems();
+    const ids = items.filter(x => S.selected.has(x.id)).map(x => x.id);
+    if (!ids.length) return;
+    /* 规则已在库里：这里只按当前勾选采集入库（save_rule:false，不再重复写规则） */
+    startCapture({ url: S.tab.url, html: S.html, library_id: S.libId || undefined, module_ids: ids,
+      save_rule: false, on_duplicate: 'skip' });
+  };
+  const done = $('#btnRuleDone');
+  if (done) done.onclick = () => closeWin();
 }
 
 /* ---------------- 进度 / 回执 / 重复 ---------------- */
@@ -1020,6 +1089,7 @@ function bindView() {
     case 'hit': bindHit(); break;
     case 'modules': bindModules(); break;
     case 'done': bindDone(); break;
+    case 'rulesaved': bindRuleSaved(); break;
     case 'duplicate': bindDuplicate(); break;
     case 'error': bindError(); break;
     case 'rules': bindRules(); break;

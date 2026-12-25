@@ -3072,3 +3072,15 @@ body{color:var(--ink);font-size:13.5px}
 .detail-inner.detail-body > #tabBody.of-only{padding-top:0}
 .detail-inner.detail-body > #tabBody.of-only .body-stage > .detail-loading{padding:28px 4px;color:#8C8B85}
 .detail-inner.detail-body > #tabBody.of-only .body-stage > .of-fail{color:#A24A3A}
+
+/* ── v0.13.5 补充：正文编辑区（v0.13.0 漏挂 .md-edit 类 → 点正文出现整圈黑色 focus 框，像整篇被选中成一个整体；
+   现在 .md-edit 由 BodyEdit.mount 挂上：outline:none 去掉整篇黑框，光标色 / 选区色 / 表格最小列宽生效）+ 图片对象选中态与浮条（替换图片 / 说明文字 / 删除） ── */
+.md.md-edit .md-figure{cursor:pointer}
+.md.md-edit .md-figure.is-sel{outline:none}
+.md.md-edit .md-figure.is-sel img{outline:2px solid #2E4642;outline-offset:4px;box-shadow:0 4px 18px -8px rgba(46,70,66,.35)}
+.fig-bar{position:fixed;z-index:70;display:flex;align-items:center;gap:4px;padding:5px;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 12px 30px rgba(20,20,18,.18)}
+.fig-bar[hidden]{display:none}
+.fig-bar button{display:inline-flex;align-items:center;height:28px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:#26251F;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.fig-bar button:hover{background:#F1F4F3;color:#22392F}
+.fig-bar button.danger{color:#A24A3A}
+.fig-bar button.danger:hover{background:#F8ECE8}
