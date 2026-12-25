@@ -1,7 +1,7 @@
 /* 归墟 v0.9.0 前端（原生 JS，无构建；界面 1:1 复刻 原型 v5.0：宽侧栏 + 圆角窗口 + 胶囊搜索 + 工作台 hm-* / 列表 list-row / 详情 detail-inner + 五页签）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
 'use strict';
 
-const state = { libs: [], curLib: null, items: [], allItems: [], q: '', tag: '', cat: '', secFilter: '', onlyWl: false, tags: [], selected: null, checked: [], item: null, logs: [], settings: { outbound_enabled: false }, view: 'home', wb: null, graph: null, summary: null, similar: null, detailTab: 'summary', itemEvents: null, sort: 'updated', homeAiQ: '' };
+const state = { libs: [], curLib: null, items: [], allItems: [], q: '', tag: '', cat: '', secFilter: '', onlyWl: false, tags: [], selected: null, checked: [], item: null, logs: [], settings: { outbound_enabled: false }, view: 'home', wb: null, graph: null, summary: null, similar: null, detailTab: 'summary', itemEvents: null, sort: 'updated', homeAiQ: '', tocTab: 'outline' };
 /* 类型映射（与原型 v5.0 TYPES 一致：图标 / 标签） */
 const TYPES = {
   md:   { label: 'Markdown', short: 'MD',   icon: 'i-hash' },
@@ -808,6 +808,61 @@ function sizeSideToc() {
   const toc = $('#mdToc'), pane = $('#detailPane');
   if (!toc || !pane) return;
   toc.style.height = Math.max(240, pane.clientHeight - 104 - 18) + 'px';
+  applySideTocTabs();
+}
+/* 右侧栏顶部切换标签（大纲 / 附件）：任一模块内容自然高度超过模块总高度 50% 时启用，否则上下排布 */
+function tocTabsHtml() {
+  const tab = state.tocTab === 'files' ? 'files' : 'outline';
+  return '<div class="toc-tabs" role="tablist" aria-label="大纲与附件切换">' +
+    `<button class="toc-tab${tab === 'outline' ? ' on' : ''}" type="button" role="tab" data-toctab="outline" aria-selected="${tab === 'outline'}">大纲</button>` +
+    `<button class="toc-tab${tab === 'files' ? ' on' : ''}" type="button" role="tab" data-toctab="files" aria-selected="${tab === 'files'}">附件</button>` +
+    '<button class="toc-caret" type="button" id="tocCaret" title="切换大纲 / 附件" aria-label="切换大纲 / 附件"><svg class="ic"><use href="#i-chevron-down"></use></svg></button>' +
+    '</div>';
+}
+function measureSideToc() {
+  const toc = $('#mdToc'); if (!toc) return { outline: 0, files: 0 };
+  const head = toc.querySelector('.toc-head'), list = toc.querySelector('#tocList');
+  const flb = toc.querySelector('.tf-lb'), flist = toc.querySelector('.tf-list');
+  const outline = (head && list) ? (head.offsetHeight + 8 + list.scrollHeight) : 0;
+  const files = flist ? ((flb ? flb.offsetHeight + 6 : 0) + flist.scrollHeight + 18) : ((flb ? flb.offsetHeight + 8 : 0) + 12);
+  return { outline, files };
+}
+function syncTocToggleTitle() {
+  const toc = $('#mdToc'), tg = $('#tocToggle');
+  if (!toc || !tg) return;
+  const col = toc.classList.contains('is-collapsed');
+  tg.title = col ? '展开大纲' : '收起大纲';
+  tg.setAttribute('aria-label', tg.title);
+  tg.setAttribute('aria-expanded', String(!col));
+}
+function setSideTocTab(tab) {
+  const toc = $('#mdToc'); if (!toc) return;
+  state.tocTab = tab === 'files' ? 'files' : 'outline';
+  if (toc.classList.contains('is-tabbed')) toc.dataset.toctab = state.tocTab;
+  toc.querySelectorAll('.toc-tab').forEach(b => {
+    const on = b.dataset.toctab === state.tocTab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+}
+function applySideTocTabs() {
+  const toc = $('#mdToc'); if (!toc) return;
+  const nat = toc._nat || { outline: 0, files: 0 };
+  const H = toc.clientHeight || 0;
+  const hasOutline = !toc.classList.contains('no-outline');
+  /* 只要大纲或附件任一模块的内容自然高度超过右侧栏总高度的 50%，就启用顶部「大纲 / 附件」切换标签 */
+  const need = hasOutline && H > 0 && (nat.outline > H * 0.5 || nat.files > H * 0.5);
+  toc.classList.toggle('is-tabbed', need);
+  if (need) {
+    toc.classList.remove('is-collapsed');
+    setSideTocTab(toc.dataset.toctab || state.tocTab);
+  } else {
+    toc.removeAttribute('data-toctab');
+    let collapsed = false;
+    try { collapsed = localStorage.getItem('gx_toc_collapsed') === '1'; } catch (e) { /* 本地存储不可用则默认展开 */ }
+    toc.classList.toggle('is-collapsed', collapsed && hasOutline);
+  }
+  syncTocToggleTitle();
 }
 function sideFilesHtml(it) {
   const files = (it && it.attachments) || [];
@@ -834,19 +889,29 @@ function paintOutline() {
       }).join('') + '</nav></div>';
   }
   toc.hidden = false;
+  toc.classList.remove('is-collapsed', 'is-tabbed');
+  toc.removeAttribute('data-toctab');
   toc.classList.toggle('no-outline', !hasOutline);
-  toc.innerHTML = outlineHtml + sideFilesHtml(it);
-  let collapsed = false;
-  try { collapsed = localStorage.getItem('gx_toc_collapsed') === '1'; } catch (e) { /* 本地存储不可用则默认展开 */ }
-  toc.classList.toggle('is-collapsed', collapsed && hasOutline);
+  toc.innerHTML = tocTabsHtml() + outlineHtml + sideFilesHtml(it);
+  /* 先在「未折叠、未切标签」的完整状态下测两个模块的自然高度，再由 sizeSideToc 决定是否启用顶部切换标签 */
+  toc._nat = measureSideToc();
   setDetailWide(true);
   sizeSideToc();
   bindTocScroll();
   if (!hasOutline) { state.tocHeads = null; return; }
   const tg = $('#tocToggle');
-  const setTgTitle = () => { const col = toc.classList.contains('is-collapsed'); if (tg) { tg.title = col ? '展开大纲' : '收起大纲'; tg.setAttribute('aria-label', tg.title); tg.setAttribute('aria-expanded', String(!col)); } };
-  if (tg) tg.onclick = () => { const col = toc.classList.toggle('is-collapsed'); try { localStorage.setItem('gx_toc_collapsed', col ? '1' : '0'); } catch (e) { /* ignore */ } setTgTitle(); };
-  setTgTitle();
+  if (tg) tg.onclick = () => {
+    const col = toc.classList.toggle('is-collapsed');
+    try { localStorage.setItem('gx_toc_collapsed', col ? '1' : '0'); } catch (e) { /* ignore */ }
+    syncTocToggleTitle();
+  };
+  const tabs = toc.querySelector('.toc-tabs');
+  if (tabs) tabs.onclick = e => {
+    const b = e.target.closest('.toc-tab');
+    if (b) { setSideTocTab(b.dataset.toctab); return; }
+    if (e.target.closest('#tocCaret')) setSideTocTab(toc.dataset.toctab === 'files' ? 'outline' : 'files');
+  };
+  syncTocToggleTitle();
   const list = $('#tocList');
   if (list) list.onclick = e => { const b = e.target.closest('.toc-item'); if (b) scrollToHeading(b.dataset.tocId); };
   state.tocHeads = hs;

@@ -2933,3 +2933,36 @@ body{color:var(--ink);font-size:13.5px}
   .md-toc{display:none}
   .md-main .doc-files{display:flex}
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   v0.9.3 界面优化（2026-12-25 第三次截图反馈）：
+   右侧栏「大纲 / 附件」—— 任一模块内容高度超过模块总高度 50% 时，
+   顶部改为「大纲 | 附件 ▾」切换标签（tab），否则保持上下排布
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 顶部切换标签（默认隐藏，仅 .is-tabbed 模式显示） */
+.toc-tabs{display:none; flex:none; align-items:center; gap:2px; padding:0 4px 0 0; margin:0 0 10px; border-bottom:1px solid var(--line)}
+.md-toc.is-tabbed .toc-tabs{display:flex}
+.md-toc.no-outline .toc-tabs{display:none}
+.toc-tab{position:relative; height:30px; padding:0 10px; border:0; border-radius:6px 6px 0 0; background:transparent; font-size:13px; font-weight:600; line-height:30px; color:#7C818C; white-space:nowrap; transition:color .12s, background .12s}
+.toc-tab:hover{color:#121316; background:#F6F7FA}
+.toc-tab.on{color:#121316; font-weight:800}
+.toc-tab.on::after{content:""; position:absolute; left:10px; right:10px; bottom:-1px; height:2px; border-radius:2px; background:#B8863B}
+.toc-caret{flex:none; margin-left:auto; display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border:0; border-radius:6px; background:transparent; color:#7C818C; transition:background .12s, color .12s}
+.toc-caret:hover{background:#F1F2F6; color:#121316}
+.toc-caret .ic{width:13px; height:13px}
+
+/* 切换标签模式：只显示当前选中的模块，并占满右侧栏剩余高度、各自内部滚动 */
+.md-toc.is-tabbed .toc-main{display:none}
+.md-toc.is-tabbed[data-toctab="outline"] .toc-main{display:flex; flex:1 1 auto; min-height:0}
+.md-toc.is-tabbed .toc-lb{display:none}
+.md-toc.is-tabbed .toc-head{display:none}
+.md-toc.is-tabbed .toc-toggle{display:none}
+.md-toc.is-tabbed .toc-list{flex:1 1 auto; min-height:0; overflow-y:auto}
+.md-toc.is-tabbed .toc-files{display:none; margin-top:0; padding-top:0; border-top:0; max-height:none; flex:1 1 auto; min-height:0}
+.md-toc.is-tabbed[data-toctab="files"] .toc-files{display:flex}
+.md-toc.is-tabbed .tf-lb{display:none}
+.md-toc.is-tabbed .tf-list{flex:1 1 auto; min-height:0; overflow-y:auto}
+.md-toc.is-tabbed .toc-files.is-empty{justify-content:flex-start}
+.md-toc.is-tabbed .toc-files.is-empty .tf-none{font-size:0; padding-left:7px}
+.md-toc.is-tabbed .toc-files.is-empty .tf-none::after{content:"暂无附件"; font-size:12px; color:#8E939C}

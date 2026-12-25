@@ -61,8 +61,8 @@ def main():
     css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
 
     # ---------- 0) 前端静态断言 ----------
-    check("首页：静态资源版本 v=0.9.2 + 新建文件按钮 + 锁 / 解锁图标",
-          all(k in idx for k in ('href="/app.css?v=0.9.2"', 'src="/app.js?v=0.9.2"', 'id="btnNewFile"',
+    check("首页：静态资源版本 v=0.9.3 + 新建文件按钮 + 锁 / 解锁图标",
+          all(k in idx for k in ('href="/app.css?v=0.9.3"', 'src="/app.js?v=0.9.3"', 'id="btnNewFile"',
                                  'id="i-lock"', 'id="i-unlock"')), "")
     check("前端：右键菜单（语雀式分组：图标 + 文字 + 分隔线）+ 动作分发；悬停快捷图标已删除",
           all(k in js for k in ("openItemMenu", "closeItemMenu", "runItemAction", "exportItemById",
@@ -83,6 +83,10 @@ def main():
                                 "doc-file", "/file/", "MD_ASSET_PREFIX",
                                 "sideFilesHtml", "sizeSideToc", "toc-files", "tf-item", "tf-none", "附件：",
                                 "setDetailWide", "syncTabsPad", "detail-head", "detail-body", "--tabs-pad")), "")
+    check("前端：右侧栏切换标签（大纲 / 附件）：内容高度超过模块 50% 才启用顶部标签，否则上下排布",
+          all(k in js for k in ("tocTabsHtml", "toc-tab", "data-toctab", "tocCaret", "toc-tabs",
+                                "measureSideToc", "applySideTocTabs", "setSideTocTab", "is-tabbed",
+                                "nat.outline > H * 0.5 || nat.files > H * 0.5", "tocTab")), "")
     check("前端：页签栏已移出居中内容容器（#detailTabs 与 detail-body 平级，全宽白底）",
           all(k in js for k in ('<div class="detail-inner detail-head" id="detailHead">',
                                 '<div class="detail-tabs" id="detailTabs" role="tablist">',
@@ -93,6 +97,10 @@ def main():
                                  ".toc-files", ".tf-item", ".tf-none", ".tf-lb", ".md-main .doc-files",
                                  ".nf-kinds", ".nf-kind", ".lock-row", ".lock-badge"))
           and '.li-acts' not in css and '.li-act{' not in css, "")
+    check("样式：右侧栏切换标签（.toc-tabs / .toc-tab.on 金色下划线 / .toc-caret / .is-tabbed 只显示选中模块）",
+          all(k in css for k in (".toc-tabs{", ".md-toc.is-tabbed .toc-tabs{display:flex}", ".toc-tab{", ".toc-tab.on::after",
+                                 ".toc-caret{", '.md-toc.is-tabbed[data-toctab="outline"] .toc-main',
+                                 '.md-toc.is-tabbed[data-toctab="files"] .toc-files')), "")
     check("样式：页签栏全宽白底（.detail-tabs width:100% + --tabs-pad 对齐正文左缘）",
           '.detail-tabs{width:100%' in css and '--tabs-pad' in css and '.detail-inner.detail-head' in css, "")
     check("样式：列表紧凑化（单行省略 + 右键菜单时高亮当前行）",
