@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.13.3 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
+"""归墟 v0.13.4 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
 
 界面按 2026-12-25 三张批注图落地：
   ① 正文铺满详情面板（取消 780px 居中限宽）；
   ② 页签栏吸顶；页签正下方新增固定蓝工具栏（#bodyBar）——正文是什么内容，就显示什么编辑工具；
      默认「图文编辑模式」（#mdArticle 可编辑、保存回 Markdown）；打开办公块 / 独立办公文件时换成该类型编辑器工具栏；
   ③ 删除正文内旧「正文内办公块」插入条（#ofIns），改为蓝工具栏右侧「插入 ▾」（七类办公块）与「菜单 ▾」下拉。
-     v0.13.3（用户批注「删除这个插入」）：蓝工具栏右侧「插入 ▾」按钮与下拉（#beIns / #beInsPop / data-bk / .bb-btn.ins）已删除，右侧只保留「已保存 · 保存 · 菜单 ▾」。
+     v0.13.4（用户批注「删除这个插入」）：蓝工具栏右侧「插入 ▾」按钮与下拉（#beIns / #beInsPop / data-bk / .bb-btn.ins）已删除，右侧只保留「已保存 · 保存 · 菜单 ▾」。
 
 运行：app/.venv/Scripts/python app/tests/test_body_workbench.py
 """
@@ -65,14 +65,14 @@ def main():
         chart = rd(os.path.join(WEB, "office-chart.js"))
 
         # ================= 0) 静态断言 =================
-        check("首页 v0.13.3：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
-              'v0.13.3' in idx and 'src="/body-edit.js?v=0.13.3"' in idx
+        check("首页 v0.13.4：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
+              'v0.13.4' in idx and 'src="/body-edit.js?v=0.13.4"' in idx
               and idx.index("/office-mind.js") < idx.index("/body-edit.js"), "")
 
         # ① 正文铺满详情面板
-        check("app.css：v0.13.3 取消详情 780px 居中限宽（.detail-inner / .detail-inner.has-toc max-width:none）",
+        check("app.css：v0.13.4 取消详情 780px 居中限宽（.detail-inner / .detail-inner.has-toc max-width:none）",
               ".detail-inner, .detail-inner.has-toc{max-width:none" in acss, "")
-        check("app.css：v0.13.3 正文资料区显示比例（--doc-x 顶部间距 X、左右各 3X：.md-main padding var(--doc-x) calc(var(--doc-x) * 3)；正文页签 detail-body 去左右内边距；.md-wrap gap:0；嵌入舞台同步按比例留白）",
+        check("app.css：v0.13.4 正文资料区显示比例（--doc-x 顶部间距 X、左右各 3X：.md-main padding var(--doc-x) calc(var(--doc-x) * 3)；正文页签 detail-body 去左右内边距；.md-wrap gap:0；嵌入舞台同步按比例留白）",
               all(k in acss for k in ("--doc-x:clamp(20px, 2.2vw, 40px)", ".detail-inner.detail-body:has(.md-wrap){padding-left:0;padding-right:0}",
                                       ".workspace > .detail-pane .md-wrap{gap:0}", ".md-main{padding:var(--doc-x) calc(var(--doc-x) * 3) 40px}",
                                       ".body-stage{margin:var(--doc-x) calc(var(--doc-x) * 3) 0;")), "")
@@ -114,7 +114,7 @@ def main():
                                     'data-bcmd="underline"', 'data-bcmd="strike"', 'id="beColor"', 'data-bcmd="align-left"',
                                     'data-bcmd="align-center"', 'data-bcmd="align-right"', 'data-bcmd="bullet"', 'data-bcmd="numbered"',
                                     'data-bcmd="quote"', 'data-bcmd="table"', 'data-bcmd="image"', 'data-bcmd="hr"')), "")
-        check("body-edit.js：右侧 状态 / 保存 / 菜单 ▾（#beMenu + #beMenuPop，data-bm）；v0.13.3 按用户批注已删除「插入 ▾」（#beIns / #beInsPop / data-bk 不再存在）",
+        check("body-edit.js：右侧 状态 / 保存 / 菜单 ▾（#beMenu + #beMenuPop，data-bm）；v0.13.4 按用户批注已删除「插入 ▾」（#beIns / #beInsPop / data-bk 不再存在）",
               all(k in be for k in ('id="beState"', 'id="beSave"', 'id="beMenu"',
                                     'id="beMenuPop"', 'data-bm="save"', 'data-bm="undo"', 'data-bm="redo"', 'data-bm="versions"',
                                     'data-bm="ctx"', 'data-bm="export"'))
@@ -129,7 +129,7 @@ def main():
               all(k in be for k in ("contenteditable", "contenteditable=\"false\"", "getData('text/plain')", "k === 's'", "k === 'z'", "k === 'y'")), "")
 
         # ③ 蓝工具栏：嵌入办公编辑器
-        check("office-core.js：v0.13.3 嵌入工作台 API（enterEmbed / leaveEmbed / attachHost / buildTail / refreshTail / isEmbedOpen / detachEmbed / reattachEmbed / closeEmbed / askEmbedClose）",
+        check("office-core.js：v0.13.4 嵌入工作台 API（enterEmbed / leaveEmbed / attachHost / buildTail / refreshTail / isEmbedOpen / detachEmbed / reattachEmbed / closeEmbed / askEmbedClose）",
               all(k in oc for k in ("function enterEmbed", "function leaveEmbed", "function attachHost", "function buildTail",
                                     "function refreshTail", "O.isEmbedOpen", "O.detachEmbed", "O.reattachEmbed", "O.closeEmbed",
                                     "function askEmbedClose", "classList.add('is-embed')", "classList.add('has-office')",
@@ -137,8 +137,18 @@ def main():
         check("office-core.js：嵌入时把编辑器自带工具栏（.oe-tb / .mm-tb / .ch-tb / .dt-tools / .dr-tools）搬进蓝工具栏并加 .in-bar；关闭后还原",
               "host.querySelector('.oe-tb, .mm-tb, .ch-tb, .dt-tools, .dr-tools')" in oc and "classList.add('in-bar')" in oc
               and "bar.classList.remove('has-office')" in oc and "shell.classList.remove('is-embed')" in oc, "")
-        check("office-core.js：关闭嵌入编辑器有未保存修改时三选一（继续编辑 / 放弃修改 / 保存并返回正文）",
-              all(k in oc for k in ("oeUbDiscard", "oeUbSave", "继续编辑", "放弃修改", "保存${st.blockId ? '并返回正文' : '并关闭'}")), "")
+        check("office-core.js：关闭嵌入编辑器有未保存修改时三选一（继续编辑 / 放弃修改 / 保存并返回正文；独立办公文件嵌入态为保存并离开 / 全屏为保存并关闭）",
+              all(k in oc for k in ("oeUbDiscard", "oeUbSave", "继续编辑", "放弃修改",
+                                    "保存${st.blockId ? '并返回正文' : (st.embed ? '并离开' : '并关闭')}")), "")
+        check("v0.13.4：独立办公文件条目「正文即编辑器」（无 ofHero 卡片 / btnOpenOffice；#tabBody.of-only；_officeFail 失败不重试死循环；office-core 独立文件嵌入态隐藏关闭按钮、Esc 不关闭）",
+              all(k in js for k in ("of && window.OfficeUI", "box.classList.add('of-only')", "state._officeFail",
+                                    "正在打开编辑器…", "编辑器打开失败：请检查该文件是否损坏", "if (!embedOn && !fail && !skipMount)",
+                                    "if (!st) state._officeFail = state.item.id"))
+              and "id=\"ofHero\"" not in js and "btnOpenOffice" not in js
+              and all(k in oc for k in ("const stand = !!(st.embed && !st.blockId)", "bk.hidden = stand",
+                                        "if (st.embed && !st.blockId) return;"))
+              and ".detail-inner.detail-body > #tabBody.of-only{padding-top:0}" in acss
+              and ".body-bar.has-office .oe-tail" in ocss, "")
         check("office.css：嵌入外壳 .oe.is-embed 隐藏原顶栏并铺满舞台；蓝工具栏内的 .in-bar 工具栏横向排布 + .oe-tail 动作组",
               all(k in ocss for k in (".oe.is-embed{position:relative", ".oe.is-embed .oe-top{display:none}",
                                       ".body-bar.has-office .oe-tb.in-bar", ".body-bar.has-office .mm-tb.in-bar",

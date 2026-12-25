@@ -90,7 +90,12 @@
     if (dl) { let href = '#'; try { href = attHref({ id: st.itemId }, { rel: of.file }); } catch (e) { /* ignore */ } dl.href = href; dl.setAttribute('download', of.filename || ''); }
     const sb = t.querySelector('#oeTailSave'); if (sb) { sb.disabled = !!st.readonly; sb.hidden = !!st.readonly; }
     const bk = t.querySelector('#oeTailBack');
-    if (bk) { bk.textContent = st.blockId ? '返回正文' : '关闭'; bk.title = st.blockId ? '返回正文（Esc）' : '关闭编辑器（Esc）'; }
+    if (bk) {
+      const stand = !!(st.embed && !st.blockId); /* v0.13.4：独立办公文件条目 = 正文即编辑器，不提供「关闭」回到只读预览 */
+      bk.hidden = stand;
+      bk.textContent = st.blockId ? '返回正文' : '关闭';
+      bk.title = st.blockId ? '返回正文（Esc）' : '关闭编辑器（Esc）';
+    }
   }
   function attachHost(st) {
     const bar = embedBar || hostBar(); if (!bar) return;
@@ -141,7 +146,7 @@
     }
     modal(`<h2>${st.blockId ? '办公块' : '办公文件'}有未保存的修改</h2>
       <div class="warn-box">你在「${esc(title)}」里改了内容，还没保存。保存后会升一个版本（当前 v${esc(String(st.version || 1))}）；放弃则会丢失本次修改。</div>
-      <div class="foot"><button class="btn" type="button" data-close>继续编辑</button><button class="btn" id="oeUbDiscard" type="button">放弃修改</button><button class="btn primary" id="oeUbSave" type="button">保存${st.blockId ? '并返回正文' : '并关闭'}</button></div>`);
+      <div class="foot"><button class="btn" type="button" data-close>继续编辑</button><button class="btn" id="oeUbDiscard" type="button">放弃修改</button><button class="btn primary" id="oeUbSave" type="button">保存${st.blockId ? '并返回正文' : (st.embed ? '并离开' : '并关闭')}</button></div>`);
     const bd = document.querySelector('#oeUbDiscard');
     if (bd) bd.onclick = () => { st.dirty = false; closeModal(); done(); };
     const bs = document.querySelector('#oeUbSave');
@@ -431,6 +436,8 @@
   O.close = function () {
     const st = O.state; if (!st) { if (shell) shell.hidden = true; return; }
     if (st.saving) { toast('正在保存，请稍候'); return; }
+    /* v0.13.4：独立办公文件条目（嵌入且无 blockId）正文就是编辑器本身，不提供关闭回只读预览；切换页签 / 条目走 closeEmbed */
+    if (st.embed && !st.blockId) return;
     const finish = async () => {
       const s = await closeNow();
       if (s && s.embed && typeof O.onEmbedClosed === 'function') { try { O.onEmbedClosed(s); } catch (e) { console.error(e); } }

@@ -3067,3 +3067,8 @@ body{color:var(--ink);font-size:13.5px}
 .bb-pop.new-pop .bp-item.first{border:1px solid #CBD8D3;background:#F5F9F7;margin-bottom:2px}
 .bb-pop.new-pop .bp-item.first:hover{background:#EBF3F0}
 .bb-pop.new-pop .bp-item.first b{color:#22392F}
+
+/* ── v0.13.4 补充：独立办公文件条目「正文即编辑器」（#tabBody.of-only：不渲染 md-wrap，舞台顶部与资料区对齐；打开失败时给出提示） ── */
+.detail-inner.detail-body > #tabBody.of-only{padding-top:0}
+.detail-inner.detail-body > #tabBody.of-only .body-stage > .detail-loading{padding:28px 4px;color:#8C8B85}
+.detail-inner.detail-body > #tabBody.of-only .body-stage > .of-fail{color:#A24A3A}

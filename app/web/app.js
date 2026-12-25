@@ -271,6 +271,7 @@ async function openItem(id, opts = {}) {
     }
   }
   if (state.item && state.item.id === id && window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) return;
+  state._officeFail = null; /* v0.13.4：重新打开条目时允许再次自动进入编辑器 */
   try {
     const d = await api('/items/' + encodeURIComponent(id));
     state.item = d.item; state.selected = id;
@@ -825,6 +826,8 @@ function onBodyMenu(act) {
 /* 关闭嵌入的办公编辑器后（返回正文 / Esc / 保存并返回）：重渲染正文，焦点回到刚刚编辑的办公块卡片 */
 function onOfficeEmbedClosed(st) {
   if (!state.item) return;
+  /* v0.13.4：st 为空 = 嵌入编辑器未能打开（abortEmbed）：标记失败，避免「正文即编辑器」自动重试死循环 */
+  if (!st) state._officeFail = state.item.id;
   if (state.detailTab !== 'body') { renderTabBody(); return; }
   renderTabBody();
   if (st && st.blockId) {
@@ -1035,6 +1038,7 @@ function switchDetailTab(k) {
   go();
 }
 function doSwitchDetailTab(k) {
+  if (k === 'body') state._officeFail = null;
   state.detailTab = k;
   document.querySelectorAll('#detailTabs .dtab').forEach(b => b.classList.toggle('active', b.dataset.tab === k));
   renderTabBody();
@@ -1070,6 +1074,7 @@ function renderTabBody() {
   const tab = state.detailTab || 'summary';
   if (tab !== 'body') {
     /* 非正文页签：蓝工具栏隐藏、图文编辑卸下 */
+    box.classList.remove('of-only');
     if (window.BodyEdit && BodyEdit.isActive()) BodyEdit.destroy();
     const bar = $('#bodyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; bar.classList.remove('has-office'); }
   }
@@ -1087,12 +1092,34 @@ function renderTabBody() {
     const of = (it.office && it.office.editable) ? it.office : null;
     const embedOn = !!(window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen(it.id));
     const skipMount = state._skipBodyMount === it.id;
+    /* v0.13.4（用户批注：文档条目要像 Word 一样在画面里直接编辑，不要先点「打开编辑器」）：
+       独立办公文件条目（it.office.editable）的「正文」就是编辑器本身 —— 不再显示「打开编辑器」卡片与只读预览，
+       打开条目 / 切回「正文」时自动进入嵌入编辑器（蓝工具栏 = 该类型编辑器工具条 + 标题·状态·下载·保存），点哪改哪 */
+    if (of && window.OfficeUI) {
+      box.classList.add('of-only');
+      state.tocHeads = null;
+      const fail = state._officeFail === it.id;
+      box.innerHTML = '<div class="body-stage" id="bodyStage">' +
+        (fail ? '<div class="detail-loading of-fail">编辑器打开失败：请检查该文件是否损坏，或刷新页面后重试。</div>'
+              : '<div class="detail-loading">正在打开编辑器…</div>') + '</div>';
+      const obar = $('#bodyBar');
+      if (obar) {
+        if (fail) { obar.hidden = true; obar.innerHTML = ''; obar.classList.remove('has-office'); }
+        else if (!embedOn) { obar.hidden = false; obar.innerHTML = ''; obar.classList.add('has-office'); }
+      }
+      if (!embedOn && !fail && !skipMount) {
+        /* 从其它页签切回「正文」：自动重新进入编辑器（openItem 首次打开由 autoOffice 定时器负责，避免重复调用） */
+        setTimeout(() => {
+          if (!state.item || state.item.id !== it.id || state.detailTab !== 'body') return;
+          if (OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) return;
+          openOfficeItem(it.id);
+        }, 30);
+      }
+      return;
+    }
+    box.classList.remove('of-only');
     let inner = '<div class="body-stage" id="bodyStage" hidden></div>';
     inner += '<div class="md-wrap" id="mdWrap"><div class="md-main">';
-    if (of) {
-      const oic = (TYPES[of.type] || TYPES.doc).icon;
-      inner += `<div class="of-hero" id="ofHero"><div class="of-hero-ic"><svg class="ic"><use href="#${oic}"></use></svg></div><div class="of-hero-tx"><b>${esc(of.label)} · ${esc(of.mime || '')}</b><span>${esc(of.filename)} · ${esc(fmtSize(of.size))} · 在归墟编辑器里修改，保存后自动写回这份 Office 原件</span></div><div class="of-hero-acts"><button class="btn primary" id="btnOpenOffice" type="button">${it.locked ? '只读打开' : '打开编辑器'}</button><a class="btn" href="${esc(attHref(it, { rel: of.file }))}" download>下载原件</a></div></div>`;
-    }
     /* v0.13.0：正文 = 图文编辑模式（内容由 mdToHtml(..., {edit:true}) 渲染后交给 BodyEdit.mount 接管）；旧的「正文内办公块」插入条已移除；v0.13.3 起蓝工具栏右侧「插入 ▾」也按用户要求移除，只保留「菜单 ▾」 */
     inner += '<article class="md" id="mdArticle"></article>';
     // 正文底部的附件下载条：窄屏（≤1460，右侧栏隐藏）时可见；宽屏由右侧「附件」模块展示
@@ -1112,7 +1139,6 @@ function renderTabBody() {
     /* 有暂存的未保存草稿（如改了分类 / 标签导致详情重渲染）：原样恢复编辑区内容，不丢字 */
     const draft = (!embedOn && state.bodyDraft && state.bodyDraft.itemId === it.id && (typeof state.bodyDraft.html === 'string' || typeof state.bodyDraft.md === 'string')) ? state.bodyDraft : null;
     if (art) art.innerHTML = draft ? (typeof draft.html === 'string' ? draft.html : mdToHtml(draft.md || '', it.id, it.office_blocks || [], { edit: true })) : mdToHtml(it.body || '', it.id, it.office_blocks || [], { edit: true });
-    const ob = $('#btnOpenOffice'); if (ob) ob.onclick = () => openOfficeItem(it.id);
     bindLocalOpen($('#docFilesBar'), it);
     bindBodyOfficeActs(it);
     if (embedOn) {

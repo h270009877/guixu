@@ -1,7 +1,8 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 界面修正（2026-12-25，v0.13.3）：**删除正文蓝工具栏右侧的「插入 ▾」** —— 用户批注（红叉标在「插入 ▾」上）「删除这个插入」。`body-edit.js` 移除 `#beInsDd`（`#beIns` 按钮 + `#beInsPop` 七类办公块下拉）及其只读禁用、点击与 `buildPops` 逻辑；`app.css` 移除 `.bb-btn.ins` 样式；图文工具栏右侧只剩「已保存 · 保存 · 菜单 ▾」。正文「菜单 ▾」（6 项）、图文编辑、嵌入编辑器（蓝栏换工具条 + `.oe-tail` 返回正文）、列表栏「＋」新建独立办公文件均不受影响。`app.js` 底层 `insertOfficeBlock` / `openNewFileModal(forItemId)` 代码保留但当前无 UI 入口（正文里不再能新增办公块，已有办公块卡片照常可打开编辑 / 下载 / 删除）；「新建知识文档」弹窗提示文案同步改为指向列表栏「＋」新建独立办公文件。`index.html` 与 8 套测试版本号升 0.13.3；`test_body_workbench.py` 断言改为「#beIns / #beInsPop / data-bk / .bb-btn.ins 不再存在」。记录见决策记录「v0.13.3 删除正文蓝工具栏「插入」按钮」。
+> 界面修正（2026-12-25，v0.13.4）：**独立办公文件条目的「正文」就是编辑器本身 —— 打开文档就能像 Word 一样点哪改哪** —— 用户批注（红框圈住「文档 · Word (.docx)」卡片，蓝框圈住只读预览，蓝字：修改时要通点红框的「打开编辑器」才能编辑，这是错的；要的是直接在画面中编辑，像 Word 一样，点哪里直接修改，不要通过「打开编辑器」才能操作）。实现：`app.js` 的 `renderTabBody` 对 `it.office.editable` 的独立办公文件条目不再渲染 `#ofHero`「打开编辑器」卡片与只读 Markdown 预览（`ofHero` / `btnOpenOffice` 已删除），`#tabBody` 加 `.of-only` 只留 `#bodyStage` 编辑器舞台并自动进入嵌入编辑器（打开条目 / 从其它页签切回「正文」都会自动打开；`_officeFail` 标记失败避免死循环，失败时舞台给出提示可切页签或重开条目重试）。嵌入态右侧动作组对独立办公文件只显示「标题 · 状态 · 下载 · 保存」，**隐藏「关闭」按钮**（`office-core.js` `refreshTail` 对 `st.embed && !st.blockId` 设 `bk.hidden`，`O.close` 对该状态直接返回，Esc 也不再关闭）；从该页签离开（切页签 / 换条目）仍走 `closeEmbed` 三选一（文案「保存并离开 / 放弃修改 / 继续编辑」）。知识文档正文里的办公块卡片（「打开编辑」）与图文编辑模式不变。`index.html` 与 8 套测试版本号升 0.13.4；`test_body_workbench.py` 36 → 37 项。记录见决策记录「v0.13.4 独立办公文件正文即编辑器」。
+> 上一版（v0.13.3）：**删除正文蓝工具栏右侧的「插入 ▾」** —— 用户批注（红叉标在「插入 ▾」上）「删除这个插入」。`body-edit.js` 移除 `#beInsDd`（`#beIns` 按钮 + `#beInsPop` 七类办公块下拉）及其只读禁用、点击与 `buildPops` 逻辑；`app.css` 移除 `.bb-btn.ins` 样式；图文工具栏右侧只剩「已保存 · 保存 · 菜单 ▾」。正文「菜单 ▾」（6 项）、图文编辑、嵌入编辑器（蓝栏换工具条 + `.oe-tail` 返回正文）、列表栏「＋」新建独立办公文件均不受影响。`app.js` 底层 `insertOfficeBlock` / `openNewFileModal(forItemId)` 代码保留但当前无 UI 入口（正文里不再能新增办公块，已有办公块卡片照常可打开编辑 / 下载 / 删除）；「新建知识文档」弹窗提示文案同步改为指向列表栏「＋」新建独立办公文件。`index.html` 与 8 套测试版本号升 0.13.3；`test_body_workbench.py` 断言改为「#beIns / #beInsPop / data-bk / .bb-btn.ins 不再存在」。记录见决策记录「v0.13.3 删除正文蓝工具栏「插入」按钮」。
 > 上一版（v0.13.2）：**列表栏「＋」改为弹出菜单** —— 用户批注：原来点「＋」直接弹「新建知识文档」弹窗，改为与正文「插入到正文」同款的下拉菜单，**第一项就是「新建知识文档」**，其后是七类**独立办公文件**：文档（.docx）/ 表格（.xlsx）/ 图表（.xlsx）/ 画图（.pptx）/ 数据表（.xlsx）/ 思维导图（.xmind）/ PPT（.pptx）。选「新建知识文档」→ 原「新建知识文档」弹窗（创建并打开）；选任一办公文件 →「新建独立办公文件」弹窗（填标题 / 可填分类与主题）→ `POST /items/new-file` 在本库生成一条**独立办公文件条目**并直接打开嵌入编辑器。菜单固定定位跟随「＋」按钮、下方放不下自动向上展开，点空白 / Esc / 滚动自动收起。记录见决策记录「v0.13.2 列表栏 ＋ 弹出菜单」。
 > 上一版（v0.13.1）：**正文资料区按比例显示** —— 用户批注：资料区与顶部（蓝工具栏下沿）距离为 **X**、左右两边空白各为 **3X**、中间为正文宽度（居中）；右侧「**大纲与附件**」区贴详情面板右缘、顶部与资料区对齐。实现：`--doc-x: clamp(20px, 2.2vw, 40px)`，`.md-main` 内边距 `顶部 X / 左右各 3X`，正文页签的 `.detail-body` 左右 36px 与 `#tabBody` 顶部 18px 归零（其余页签不变）；嵌入的办公编辑器舞台同样按 X / 3X / 3X 留白并在进入时对齐到蓝工具栏下方 X；右侧大纲栏吸顶位置与高度跟随吸顶栏（顶栏 + 页签 + 蓝工具栏 48px + X）。记录见决策记录「v0.13.1 正文资料区显示比例」。
 > 上一版（v0.13.0）：**正文工作台** —— ① 详情面板不再 780px 居中，正文铺满整栏；② 页签栏固定在顶部（红框：上下浏览正文时一直在）；③ 页签正下方新增一条**固定的蓝工具栏**（蓝框）——打开什么正文就显示什么编辑工具：默认 / 初始是知识文档的**图文编辑模式**（撤销 / 重做 / 段落样式 / 加粗斜体下划线删除线 / 文字颜色 / 左中右对齐 / 项目符号 / 编号 / 引用 / 插入表格 / 插入图片 / 分隔线，右侧「保存」「插入 ▾」「菜单 ▾」），点正文里的办公块卡片或打开独立办公文件（如整张表格）时，蓝工具栏自动换成该编辑器自带的工具条（表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT / 文档），右侧变为「标题 · 已保存 · 下载 · 保存 · 返回正文」；④ 删除正文内旧插入条 `#ofIns`，改为蓝工具栏右侧「**插入 ▾**」下拉（＋ 文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT 七类）与「**菜单 ▾**」下拉（保存正文 / 撤销 / 重做 / 查看历史版本 / 复制为 AI 上下文 / 导出 Markdown 文件）；⑤ 图文编辑为所见即所得，保存回 Markdown 正文（`PATCH /items/{id}` 带 `expected_version`，同样受锁定 / 版本冲突保护），离开未保存时有「继续编辑 / 放弃修改 / 保存并离开」三选一。详见下文「正文工作台（v0.13.0）」。记录见决策记录「v0.13.0 正文工作台」。
@@ -38,7 +39,8 @@
 | M6.12 | v0.13.0 | 历史 | **正文工作台**：正文铺满详情面板（取消 780px 居中）；页签栏 + 页签下方固定蓝工具栏 `#bodyBar` 双态（默认图文编辑模式 `body-edit.js`，打开办公块 / 独立办公文件时由 `office-core.js` 把该编辑器自带工具条搬进蓝工具栏 + `.oe-tail` 动作组）；`#ofIns` 旧插入条移除，改为「插入 ▾」（七类办公块）与「菜单 ▾」（保存 / 撤销 / 重做 / 历史版本 / 复制为 AI 上下文 / 导出 Markdown）；图文编辑所见即所得并保存回 Markdown（PATCH 带 `expected_version`，锁定 / 冲突保护）；未保存离开三选一；重渲染不打断嵌入编辑（`OfficeUI.detachEmbed/reattachEmbed`、`BodyEdit.destroy` 暂存草稿 `{itemId, md, html}`）；嵌入后自动把舞台滚到吸顶栏下方；新增 `test_body_workbench.py` 33 项 + 浏览器实测；`test_item_ops` / `test_office_blocks` 静态断言同步，版本号升 v0.13.0 |
 | M6.13 | v0.13.1 | 历史 | **正文资料区显示比例（用户批注：顶部 X、左右各 3X、右侧大纲与附件区）**：`--doc-x:clamp(20px,2.2vw,40px)`；正文页签 `.detail-body` 左右内边距归零、`#tabBody` 顶部 18px 归零；`.md-main` 内边距 `X / 3X / 3X`；`.md-toc` 吸顶 `--bar-top + 48px + X`、高度按吸顶占位重算（`sizeSideToc`）；嵌入舞台同比例留白（`margin: X 3X 0`，高度 `100vh − 吸顶占位 − X`），`revealStage` 按舞台 margin-top 解析 X 对齐；其它页签不变；`test_body_workbench.py` 33 → 36 项，8 套测试版本号升 0.13.1 |
 | M6.14 | v0.13.2 | 历史 | **列表栏「＋」改为弹出菜单（用户批注：第一项新建知识文档，其后七类独立办公文件）**：`#btnNewFile` 外包 `#newFileDd` + `#newFilePop`（`.bb-pop.new-pop` 固定定位）；`buildNewFilePop/openNewFilePop/toggleNewFilePop/closeNewFilePop/onNewFilePick`；第一项 `data-nnew="knowledge"`，其余 7 项 `data-nnew=doc|sheet|chart|draw|table|mind|ppt`；`openNewFileModal(kind, forItemId)` 兼容两种用法 —— 传 `forItemId` 走正文办公块 `/items/{id}/office-blocks`（「插入并开始编辑」），不传走独立办公文件 `/items/new-file`（「创建并打开」，可填分类 / 主题，创建后 `openItem` 自动嵌入编辑器）；`openNewDocModal` 提示文案同步「插入 ▾」；点空白 / Esc / 滚动收起；`test_item_ops`、`test_office_blocks` 静态断言同步，8 套测试版本号升 0.13.2 |
-| M6.15 | v0.13.3 | 本提交 | **删除正文蓝工具栏「插入 ▾」（用户批注「删除这个插入」）**：`body-edit.js` 移除 `#beInsDd`（`#beIns` / `#beInsPop` / `data-bk`）及其 `buildPops` / `closePops` / `openPop` / 只读禁用 / 点击分支；`app.css` 移除 `.bb-btn.ins`；`app.js` 同步「新建知识文档」弹窗提示（不再指向已删的「插入 ▾」），底层 `insertOfficeBlock` 保留无 UI 入口；`test_body_workbench.py` 断言改为「`beIns` / `beInsPop` / `data-bk=` / `插入到正文（属于本文，不新建独立条目）` 不在 body-edit.js」「`.bb-btn.ins{` 不在 app.css」；8 套测试版本号升 0.13.3 |
+| M6.15 | v0.13.3 | 历史 | **删除正文蓝工具栏「插入 ▾」（用户批注「删除这个插入」）**：`body-edit.js` 移除 `#beInsDd`（`#beIns` / `#beInsPop` / `data-bk`）及其 `buildPops` / `closePops` / `openPop` / 只读禁用 / 点击分支；`app.css` 移除 `.bb-btn.ins`；`app.js` 同步「新建知识文档」弹窗提示（不再指向已删的「插入 ▾」），底层 `insertOfficeBlock` 保留无 UI 入口；`test_body_workbench.py` 断言改为「`beIns` / `beInsPop` / `data-bk=` / `插入到正文（属于本文，不新建独立条目）` 不在 body-edit.js」「`.bb-btn.ins{` 不在 app.css」；8 套测试版本号升 0.13.3 |
+| M6.16 | v0.13.4 | 本提交 | **独立办公文件正文即编辑器（用户批注：文档要像 Word 一样在画面里直接编辑，不要点「打开编辑器」）**：`renderTabBody` 对 `office.editable` 条目提前返回 —— 不渲染 `#ofHero` 卡片 / 只读预览（`ofHero` / `btnOpenOffice` 删除），`#tabBody.of-only` 仅留 `#bodyStage` 并自动 `openOfficeItem`；`_officeFail` 失败标记 + `.of-fail` 提示防死循环；`openItem` / `doSwitchDetailTab('body')` 重置标记；`onOfficeEmbedClosed(null)` 记失败；`office-core.js` `refreshTail` 对 `st.embed && !st.blockId` 隐藏 `#oeTailBack`、`O.close` 直接返回（Esc 不关闭）、`askEmbedClose` 独立办公文件嵌入态按钮文案「保存并离开」；`app.css` 末尾 `#tabBody.of-only{padding-top:0}` 等；`test_body_workbench.py` 36 → 37 项；`index.html` 与 8 套测试版本号升 0.13.4 |
 
 ## 目录
 
@@ -72,7 +74,7 @@
 │  │                       body-edit.js（v0.13.0 正文工作台 · 图文编辑模式：蓝工具栏 / 菜单 ▾ / 所见即所得 ↔ Markdown；v0.13.3 起已删「插入 ▾」）
 │  │                       vendor/simple-mind-map/（MIT 开源思维导图库 simple-mind-map 0.14.0-fix.3：JS / CSS / LICENSE / NOTICE.md）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
-│  └─ tests/               18 套自动化测试（共 1367 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               18 套自动化测试（共 1368 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -137,11 +139,11 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_office.py        # 116 项：v0.10.0 新建办公文件五类（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：创建 / 打开 / 保存往返 / 外部软件改写后读回 / 冲突与锁定 / 回滚 / 旧条目兜底 / 许可证与静态断言
 ./.venv/Scripts/python.exe tests/test_office_blocks.py # 80 项：v0.11.0 知识文档正文内办公块（文档 / 表格 / 画图 / 数据表 / PPT；v0.12.0 静态断言同步七类）：新建块不改条目数 / 原件落本文附件 / 五类保存往返与外部库重读 / 外部改写读回 / 冲突 409 / 损坏 422 / 缺失 404 / 超限 413 / 锁定只读 / 回滚 / 删除块 / 复制知识文档副本独立 / 旧独立接口兼容
 ./.venv/Scripts/python.exe tests/test_office_mind_chart.py # 55 项：v0.12.0 正文办公块新增图表（.xlsx 原生图表）/ 思维导图（.xmind 双格式）：vendor 与许可证校验和 + 静态断言 + 创建 / 打开 / 保存往返 / 标题文件名同步 / 外部改写读回 / 损坏 422 / 极限清洗 / 锁定只读 / 副本独立 / 删除 / 旧接口兼容
-./.venv/Scripts/python.exe tests/test_body_workbench.py # 36 项：v0.13.0 / v0.13.1 正文工作台（静态断言：铺满 / 资料区比例 X 与左右 3X / 吸顶 / 蓝工具栏 / 图文工具栏按钮与下拉 / 嵌入 API / 工具栏搬迁兜底 / 草稿暂存与恢复 + 接口：正文保存版本与冲突 / 版本快照 / 七类块标记 / 锁定拒绝 / 操作日志）
+./.venv/Scripts/python.exe tests/test_body_workbench.py # 37 项：v0.13.0 / v0.13.1 / v0.13.4 正文工作台（含独立办公文件「正文即编辑器」）（静态断言：铺满 / 资料区比例 X 与左右 3X / 吸顶 / 蓝工具栏 / 图文工具栏按钮与下拉 / 嵌入 API / 工具栏搬迁兜底 / 草稿暂存与恢复 + 接口：正文保存版本与冲突 / 版本快照 / 七类块标记 / 锁定拒绝 / 操作日志）
 node tests/test_md_render.js                             # 21 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越）
 ```
 
-共 18 套 1367 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+共 18 套 1368 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
 
 ## 正文工作台（v0.13.0）
 
@@ -172,7 +174,7 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 - 关闭：`O.close()` / `#oeTailBack` —— 无修改直接关闭；有修改弹三选一「继续编辑 / 放弃修改 / 保存并返回正文（保存并关闭）」；关闭后调用 `O.onEmbedClosed(state)` → `app.js` 重渲染正文页签、蓝工具栏恢复图文编辑工具条，并给刚编辑的办公块卡片加 `.ofb-flash` 高亮 + 滚动到可见位置，卡片标题与预览同步为最新内容。
 - 重渲染不打断：改分类 / 标签等导致 `renderDetail()` 重跑时，先 `OfficeUI.detachEmbed()` 把外壳与蓝工具栏内容取下、新 DOM 生成后 `OfficeUI.reattachEmbed()` 原位装回（编辑器实例、未保存内容、撤销历史都不丢）；正在编辑独立办公文件或办公块时，重渲染后若不是同一块则走 `closeEmbed` 正常收尾。
 - 工具栏搬迁兼容：`office-canvas.js`（画图 `#drTools` / PPT `#ppTb`）、`office-chart.js`（`#chTb`）的运行时控件查询改为「先在编辑器根节点找，找不到再到蓝工具栏里找」（`root.querySelector(s) || (tbEl ? tbEl.querySelector(s) : null)`）；表格 / 数据表 / 思维导图原本就是把工具条元素取成引用再绑事件，搬迁后照常工作。
-- 独立办公文件条目（v0.10.0 旧条目，如「333」）：`openItem` 检测到 `item.office.editable` 且非 `opts.editor === false` 时自动嵌入打开；关闭后回正文页签（显示旧 `#ofHero`「打开编辑器」入口，可再次进入）。
+- 独立办公文件条目（v0.10.0 旧条目，如「333」）：`openItem` 检测到 `item.office.editable` 且非 `opts.editor === false` 时自动嵌入打开；**v0.13.4 起「正文」就是编辑器本身**（不再显示 `#ofHero`「打开编辑器」卡片与只读预览，嵌入态隐藏「关闭」按钮、Esc 不关闭；从其它页签切回「正文」会自动重新进入编辑器）。
 
 **资料区比例（v0.13.1，用户批注：顶部 X、左右各 3X、右侧大纲与附件区）**
 - 变量：`.workspace > .detail-pane{--doc-x:clamp(20px, 2.2vw, 40px)}`（X 随窗口宽度小幅伸缩：1424 宽约 31px、1920 宽封顶 40px；左右固定为 3X 的精确比例）。
@@ -184,14 +186,45 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 **文件改动与版本**
 - `app/web/index.html`：版本号 `?v=0.13.0`（副标题 v0.13.0），在 `office-mind.js` 之后引入 `body-edit.js?v=0.13.0`。
 - `app/web/app.js`：`renderDetail / renderTabBody / switchDetailTab / openItem / syncTabsPad` 改造；新增 `leaveBodyEditForEmbed / mountBodyEdit / openBlockEditor / openOfficeItem / insertOfficeBlock / onBodyMenu / onOfficeEmbedClosed / bindBodyOfficeActs / revealStage`；`mdToHtml / mdInline / mdImageBlock / mdMediaBlock / officeBlockCard` 编辑态支持；`mdInline` 修复颜色 span 正则、补转义 / 斜体 / 行内白名单。
-- `app/web/body-edit.js`（新增）、`app/web/office-core.js`、`office-canvas.js`、`office-chart.js`、`app/web/app.css`、`office.css`、`app/tests/test_body_workbench.py`（新增 36 项）及 7 套既有测试的版本号 / 静态断言同步。
+- `app/web/body-edit.js`（新增）、`app/web/office-core.js`、`office-canvas.js`、`office-chart.js`、`app/web/app.css`、`office.css`、`app/tests/test_body_workbench.py`（新增 37 项）及 7 套既有测试的版本号 / 静态断言同步。
 - 后端**无改动**（沿用 v0.11.0 的 `PATCH /items/{id}`、办公块接口与锁定接口）。
 
 **验证**
-- `tests/test_body_workbench.py`（36 项）：静态断言（铺满 / 吸顶 / `#bodyBar` 位置 / 图文工具栏按钮与下拉 / `body-edit.js` 往返与保存 / `office-core.js` 嵌入 API 与三选一 / `office.css` 嵌入样式 / 工具栏搬迁兜底 / 草稿暂存与恢复 / `mdToHtml` 编辑态）+ 接口（建条目、PATCH 正文 200 且版本 +1、重读、409 version_conflict、版本快照 ≥2、插入 doc 块带标记、PATCH 保留标记行、锁定后 PATCH 409 item_locked、解锁、七类块均追加标记、操作日志 edit ≥2 且含 lock/unlock）。
+- `tests/test_body_workbench.py`（37 项）：静态断言（铺满 / 吸顶 / `#bodyBar` 位置 / 图文工具栏按钮与下拉 / `body-edit.js` 往返与保存 / `office-core.js` 嵌入 API 与三选一 / `office.css` 嵌入样式 / 工具栏搬迁兜底 / 草稿暂存与恢复 / `mdToHtml` 编辑态）+ 接口（建条目、PATCH 正文 200 且版本 +1、重读、409 version_conflict、版本快照 ≥2、插入 doc 块带标记、PATCH 保留标记行、锁定后 PATCH 409 item_locked、解锁、七类块均追加标记、操作日志 edit ≥2 且含 lock/unlock）。
 - 无头 Chrome 150 + CDP（真实服务 8766 + 临时数据副本，`验收截图_v0.13.0/` 01–23）：正文全宽 36px 内边距、页签与蓝栏滚动 900px 后紧贴吸顶；图文编辑 —— 选中文字加粗、居中、插入分隔线与表格 → 「● 未保存」→ 保存 v2（服务端 `**要加粗的文字**`、`<p align="center">`、表格 Markdown 均无多余 `<br>`）→ 刷新后加粗 / 居中 / 表格 / 分隔线仍在；插入 ▾ 七类（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT）逐类弹窗 →「插入并开始编辑」→ 蓝工具栏变对应工具条 + `.oe-tail` → 文档块输入保存（块标题 / 文件名 / 卡片预览更新）→ 返回正文蓝栏恢复图文工具条；未保存保护三选一（切页签 / 切条目 / 切模板 / 嵌入块有未保存修改）；菜单 ▾ 6 项（历史版本、复制为 AI 上下文 toast、导出）；嵌入编辑中改分类不被打断；改分类触发重渲染时图文草稿原样恢复并仍为「● 未保存」；图文未保存时点插入 ▾ → 自动先保存正文再弹窗 → 插入表格块后嵌入表格编辑器 → 返回正文；独立办公文件「333」打开即嵌入、关闭回正文、可再次进入；全流程无 JS 异常。
 - 回归：全量 18 套 1367 项断言（新增 36 项；`test_item_ops` 100、`test_office` 116、`test_office_blocks` 80 静态断言同步，`test_body_workbench` 36 等）+ 前端渲染 21 项，全部通过。
 - 说明：图文编辑是「Markdown ⊆ HTML 子集」的往返 —— 经过编辑并保存后，正文中超出该子集的写法（如复杂内嵌 HTML、脚注、任务列表等）会被归一化为标准 Markdown；仅阅读不保存则原样不动。正文右侧保留大纲 / 附件栏；嵌入编辑器舞台高度为 `calc(100vh - 150px)`（最小 420px），窗口较矮时会随详情面板一起滚动（进入时会自动对齐到吸顶栏下方）。
+
+## 独立办公文件正文即编辑器（v0.13.4）
+
+**用户批注**：截图是独立办公文件条目「333」（文档 · Word .docx）的「正文」页签 —— 红框圈住的是「文档 · Word (.docx) … 打开编辑器 / 下载原件」卡片，蓝框圈住的是只读的正文预览（「文档原件：附件/333.docx…」+ 表格）。蓝字：「蓝色框住的是文档，但是一个嵌入体实现的，修改时需要通点上面红框的打开编辑器才能编辑修改，这是错的。我要的是，直接在画面中编辑，像 WORD 一样，点哪里直接修改，不要通过打开编辑器才能操作。」
+
+**改动（`app/web/app.js` / `office-core.js` / `app.css`）**
+- `renderTabBody()` 正文分支：对 `it.office.editable` 的独立办公文件条目（`of && window.OfficeUI`）**直接提前返回** ——
+  - 不再渲染 `#ofHero` 卡片和 `btnOpenOffice`（`ofHero` / `btnOpenOffice` 代码已删除）；也不渲染 `it.body` 里的只读 Markdown 预览与右侧大纲栏。
+  - `#tabBody` 加 `.of-only`，内容区只留 `<div class="body-stage" id="bodyStage">`（等待时显示「正在打开编辑器…」），并自动调用 `openOfficeItem(it.id)`（从其它页签切回「正文」时由这里的 30ms 定时器触发；首次打开条目仍由 `openItem` 的 `autoOffice` 定时器触发）。
+  - `#bodyBar` 保持显示并加 `has-office`（空白等编辑器接管），不挂图文工具栏（`BodyEdit` 不激活）。
+  - 失败保护：`_officeFail` 记录「编辑器未能打开」（`onOfficeEmbedClosed(null)` 时写入，`openItem` 与 `doSwitchDetailTab('body')` 清零重试）；失败时舞台显示「编辑器打开失败：请检查该文件是否损坏，或刷新页面后重试」，不再自动重试。
+- `office-core.js`：
+  - `refreshTail()`：`st.embed && !st.blockId`（独立办公文件条目嵌入态）时 `bk.hidden = true` —— 右侧只显示「标题 · 状态 · 下载 · 保存」，**没有「关闭」按钮**（正文就是编辑器，没有只读预览可回）。
+  - `O.close()`：`st.embed && !st.blockId` 直接 `return` —— 会话内 Esc 不关闭编辑器；切页签 / 换条目仍走 `O.closeEmbed(after)`（`closeNow → leaveEmbed → after`）。
+  - `askEmbedClose()`：保存按钮文案 `保存${st.blockId ? '并返回正文' : (st.embed ? '并离开' : '并关闭')}`（独立办公文件在嵌入态离开时为「保存并离开」）。
+- `app.css` 末尾 v0.13.4 段：`.detail-inner.detail-body > #tabBody.of-only{padding-top:0}`（舞台顶部与资料区一致按 X 留白）、`#tabBody.of-only .body-stage > .detail-loading` 占位样式、`.of-fail` 失败提示颜色。
+- 知识文档（普通条目）的正文仍为图文编辑模式（蓝工具栏 + `BodyEdit`），正文里的办公块卡片仍可点「打开编辑」进入嵌入编辑器 —— 不变。
+
+**行为变化一览**
+
+| 场景 | v0.13.3 及之前 | v0.13.4 |
+|---|---|---|
+| 打开独立办公文件条目（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT） | 自动嵌入编辑器；点「关闭」后回到「打开编辑器」卡片 + 只读预览 | **自动进入编辑器且无「打开编辑器」卡片 / 只读预览**；正文 = 编辑器，点哪改哪 |
+| 嵌入态右侧动作组 | 标题 · 状态 · 下载 · 保存 · 关闭 | 标题 · 状态 · 下载 · 保存（隐藏「关闭」） |
+| 在独立办公文件编辑器里按 Esc | 关闭编辑器回正文卡片 | 不关闭（对话框 / 编辑器内部 Esc 逻辑照旧优先） |
+| 切到「总结 / 结构化数据 / 版本 / 操作日志」再切回「正文」 | 回到只读预览卡片（需再点「打开编辑器」） | 自动重新进入编辑器 |
+| 有未保存修改时切页签 / 换条目 | 三选一：继续编辑 / 放弃修改 / 保存并关闭 | 三选一：继续编辑 / 放弃修改 / **保存并离开** |
+
+**验证**
+- `test_body_workbench.py` 36 → 37 项（新增静态断言：`app.js` 含 `of && window.OfficeUI` / `box.classList.add('of-only')` / `_officeFail` / 「正在打开编辑器…」 / 「编辑器打开失败：请检查该文件是否损坏」 / `if (!embedOn && !fail && !skipMount)` / `if (!st) state._officeFail = state.item.id`，且 `id="ofHero"`、`btnOpenOffice` 不再存在；`office-core.js` 含 `const stand = !!(st.embed && !st.blockId)` / `bk.hidden = stand` / `if (st.embed && !st.blockId) return;` 与「保存并离开」文案；`app.css` 含 `#tabBody.of-only{padding-top:0}`）；8 套测试版本号升 0.13.4；全量 18 套 1368 项 + `test_md_render.js` 21 项全过。
+- 无头 Chrome 150 + CDP（1440×900，临时服务 8766 + 临时数据副本，`验收截图_v0.13.4/` 01–05）：打开条目「333」→ 自动进入嵌入文档编辑器（`#bodyStage .oe.is-embed`、`#bodyBar #docTb.in-bar`、`barClass=body-bar has-office`、`barH=48`），`#ofHero` / `#btnOpenOffice` / `#mdWrap` 均不存在，`#tabBody.of-only`，`OfficeUI.isEmbedOpen()=true (kind=doc)`，11 个 `contenteditable=true` 块（标题 / 正文 / 表格单元格）、舞台矩形 `left 130 / top 175 / 678×477`；把光标点进正文块末尾输入「直接编辑-01」→ 状态「● 未保存」→ 点「保存」→ 状态「已保存」、后端 `GET /items/kb_20261225_0012/office` 版本 3 → 4 且 model 含新文字；按 Esc → 编辑器仍打开、`#oeTailBack` 仍隐藏；切到「总结」→ 编辑器收起（`embedOpen=false`、蓝栏隐藏）→ 切回「正文」→ 自动重新进入编辑器（`inBar=true`、无 `ofHero`）；打开别的条目「22」→ 是普通图文编辑（`hasBodyTb=true`、`ofOnly=false`）→ 再打开「333」→ 自动进入编辑器且内容含已保存的「直接编辑-01」；改分类触发 `renderDetail()` → 编辑器保持（`embedOpen=true`、`editors=1`、`inBar/tail` 齐全）；控制台仅既有 `/favicon.ico` 404，无 JS 异常。
 
 ## 正文蓝工具栏删除「插入」（v0.13.3）
 
@@ -219,7 +252,7 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 - 点「全部知识」列表栏头部右上角的「＋」（`#btnNewFile`）→ 不再直接弹「新建知识文档」弹窗，而是展开一个下拉菜单（与正文蓝工具栏「插入 ▾」同一套 `.bb-pop` / `.bp-item` 样式，宽度 246px，固定定位跟随按钮右对齐；下方放不下自动向上展开；点菜单外 / Esc / 列表滚动 / 窗口缩放自动收起）。
 - 菜单共 **8 项**：分组标题「新建到本库」→ **① 新建知识文档（.md，绿底高亮，第一项）** → 分隔线 → 分组标题「新建独立办公文件（各自一条新条目）」→ ② 文档 .docx ③ 表格 .xlsx ④ 图表 .xlsx ⑤ 画图 .pptx ⑥ 数据表 .xlsx ⑦ 思维导图 .xmind ⑧ PPT .pptx（顺序与正文「插入 ▾」一致）。
 - 选 **新建知识文档** → 关闭菜单，打开原「新建知识文档」弹窗（标题 / 分类 / 主题 →「创建并打开」→ 得到一篇普通知识文档，正文里可再插入七类办公块）。弹窗说明文案同步为「点正文上方蓝工具栏右侧『插入 ▾』，选 文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT」。
-- 选任一**办公文件**（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT）→ 关闭菜单，打开「新建独立办公文件」弹窗：上方仍是七类类型卡片（可改选）、类型说明、文件标题（必填）、分类（可空）、主题（默认 通用）→「创建并打开」→ `POST /api/v1/items/new-file {kind, title, category, topic}` 在本库生成一条**独立的办公文件条目**（`office.kind` = 所选类型，`office.editable` = true）→ 自动 `openItem` 打开它，列表栏立即多出这条条目、详情里自动嵌入该类型的编辑器（蓝工具栏换成表格 / 文档 / … 工具条，右侧「标题 · 已保存 · 下载 · 保存 · 关闭」），点「关闭」回到该条目的正文卡片（可再点「打开编辑器」进入）。
+- 选任一**办公文件**（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT）→ 关闭菜单，打开「新建独立办公文件」弹窗：上方仍是七类类型卡片（可改选）、类型说明、文件标题（必填）、分类（可空）、主题（默认 通用）→「创建并打开」→ `POST /api/v1/items/new-file {kind, title, category, topic}` 在本库生成一条**独立的办公文件条目**（`office.kind` = 所选类型，`office.editable` = true）→ 自动 `openItem` 打开它，列表栏立即多出这条条目、详情里自动嵌入该类型的编辑器（蓝工具栏换成表格 / 文档 / … 工具条，右侧「标题 · 已保存 · 下载 · 保存」；v0.13.4 起独立办公文件的正文就是编辑器本身，不显示「关闭」按钮，也不再回到只读预览卡片；切到其它页签或别的条目时自动收起编辑器）。
 - 与正文「插入 ▾」的区别：正文蓝工具栏「插入 ▾」→ 弹窗标题是「在正文中新建办公块 … 插入到知识文档「<标题>」的正文里」，按钮「插入并开始编辑」→ 走 `POST /items/{id}/office-blocks`（长在正文里、**不新建条目**）；列表栏「＋」→ 办公文件走「新建独立办公文件 … 在本库生成一条新条目，创建后直接打开编辑器」，按钮「创建并打开」→ 走 `POST /items/new-file`（**新建独立条目**）。
 - 「导入资料」弹窗顶部「新建空白条目」「新建知识文档」「文本入库」等入口不变；`#btnNew`（隐藏的旧新建条目按钮）不变。
 
@@ -304,7 +337,7 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 
 > v0.11.0 起主要入口不再是这里（新建办公文件应在知识文档正文里插入办公块，见上一节）；以下为 v0.10.0 已有独立办公条目的能力，接口与编辑器保留兼容。
 
-入口：「全部知识」列表左上「新建文件」按钮（或「导入资料」弹窗顶部「新建文件」）→ 弹窗内五张类型卡片（切换时右侧显示格式与说明）→ 填标题（必填，最长 120 字，文件名取前 24 字）→「创建并开始编辑」。创建后自动进入编辑器；关闭编辑器回到条目详情，顶部出现「办公原件」卡片（打开编辑器 / 只读打开 + 下载原件）。
+入口：「全部知识」列表左上「新建文件」按钮（或「导入资料」弹窗顶部「新建文件」）→ 弹窗内五张类型卡片（切换时右侧显示格式与说明）→ 填标题（必填，最长 120 字，文件名取前 24 字）→「创建并开始编辑」。创建后自动进入编辑器；关闭编辑器回到条目详情，顶部出现「办公原件」卡片（打开编辑器 / 只读打开 + 下载原件）。**v0.13.4 起**：独立办公文件条目的「正文」直接就是编辑器（不再出现「打开编辑器」卡片与只读预览，嵌入态也没有「关闭」按钮）。
 
 | 类型 | 参数 `kind` | 原件格式 | 条目类型 | 说明 |
 |---|---|---|---|---|
