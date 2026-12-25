@@ -98,10 +98,22 @@ def duplicate_item(core, item_id):
     # 复制 附件/（正文里的本地图片 / 视频仍可离线显示）
     src_att = os.path.join(src_folder, "附件")
     if os.path.isdir(src_att):
-        dst_att = os.path.join(core._path_of(new["id"]), "附件")
+        dst_folder = core._path_of(new["id"])
+        dst_att = os.path.join(dst_folder, "附件")
         try:
             shutil.copytree(src_att, dst_att, dirs_exist_ok=True)
         except OSError:
+            pass
+        # 办公文件：清单里的 office 指针一并复制（副本沿用原附件文件名，仍可正常打开 / 保存）
+        try:
+            src_office = (read_json(os.path.join(src_folder, "清单.json"), {}) or {}).get("office")
+            if isinstance(src_office, dict) and src_office.get("file"):
+                rel = str(src_office["file"]).replace("\\", "/")
+                if os.path.isfile(os.path.join(dst_folder, *rel.split("/"))):
+                    nm = read_json(os.path.join(dst_folder, "清单.json"), {}) or {}
+                    nm["office"] = dict(src_office)
+                    write_json_atomic(os.path.join(dst_folder, "清单.json"), nm)
+        except (OSError, ValueError, ApiError):
             pass
     core.log("item_duplicate", f"复制条目：「{src.get('title', item_id)}」→「{new.get('title', '')}」",
              {"item_id": new["id"], "from": item_id, "library_id": lib_id})

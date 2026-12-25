@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>归墟 · 本地知识库</title>
-<link rel="stylesheet" href="/app.css?v=0.9.3">
+<link rel="stylesheet" href="/app.css?v=0.10.0">
+<link rel="stylesheet" href="/office.css?v=0.10.0">
 </head>
 <body>
 <!-- 图标（SVG sprite，取自界面原型 v5.0 运行时全集：41 个 symbol） -->
@@ -53,6 +54,9 @@
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.6l8.4 4.4L12 12.4 3.6 8z"></path><path d="M4.6 12.2L12 16l7.4-3.8M4.6 16L12 19.8l7.4-3.8"></path></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.6" width="14" height="9.6" rx="2.4"></rect><path d="M8.2 10.6V7.8a3.8 3.8 0 0 1 7.6 0v2.8"></path></symbol>
   <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10.6" width="14" height="9.6" rx="2.4"></rect><path d="M8.2 10.6V7.8a3.8 3.8 0 0 1 7.3-1.4"></path></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1.2-4.2L15.8 5.2a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.8L8.2 18.8 4 20z"></path><path d="M14.2 6.8l3 3M12.4 15.2l-3.2-3.2"></path></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"></path><path d="M4 12h9.5a5.5 5.5 0 0 1 0 11H11"></path></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"></path><path d="M20 12h-9.5a5.5 5.5 0 0 0 0 11H13"></path></symbol>
 </svg>
 
 <div class="app" id="appWin">
@@ -60,7 +64,7 @@
   <aside class="sidebar" aria-label="侧栏">
     <div class="v5-nhead" title="归墟 · 本地知识库">
       <div class="v5-logo"><img src="/logo.png" alt="归墟 Logo" draggable="false"></div>
-      <div class="v5-ntext"><b>归墟</b><small>本地知识库 · v0.9.0</small></div>
+      <div class="v5-ntext"><b>归墟</b><small>本地知识库 · v0.10.0</small></div>
     </div>
     <div class="side-actions" hidden>
       <button class="icon-btn sq" id="btnNote" type="button" title="文本入库：剪贴板摘录 / AI 问答结果"><svg class="ic"><use href="#i-note"></use></svg></button>
@@ -137,7 +141,7 @@
         <div class="list-title-row">
           <div class="list-title-wrap"><h1 id="listTitle">全部知识</h1><span class="list-count" id="listCount">共 0 篇</span></div>
           <div class="list-tools">
-            <button class="icon-btn" id="btnNewFile" type="button" title="新建文件（Word / Excel / 数据表 / 图表）" aria-label="新建文件"><svg class="ic"><use href="#i-plus"></use></svg></button>
+            <button class="icon-btn" id="btnNewFile" type="button" title="新建文件（文档 / 表格 / 画图 / 数据表 / PPT）" aria-label="新建文件"><svg class="ic"><use href="#i-plus"></use></svg></button>
             <select id="sortSel" title="排序方式"><option value="updated">按更新时间</option><option value="created">按导入时间</option><option value="title">按标题</option></select>
           </div>
         </div>
@@ -159,6 +163,9 @@
 
 <div class="toast-wrap"><div id="toast" class="toast" role="status" aria-live="polite"></div></div>
 <div id="modalRoot"></div>
-<script src="/app.js?v=0.9.3"></script>
+<script src="/app.js?v=0.10.0"></script>
+<script src="/office-core.js?v=0.10.0"></script>
+<script src="/office-grid.js?v=0.10.0"></script>
+<script src="/office-canvas.js?v=0.10.0"></script>
 </body>
 </html>

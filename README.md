@@ -1,7 +1,8 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 当前：**v0.9.0（M1–M6 + 页面结构嗅探器 + 页面模块清单 / 站点规则库 + 浏览器采集插件 / 规则管理）** —— FastAPI 本地服务 + 原生 JS 界面 + Chrome/Edge 轻量采集插件；覆盖「浏览器采集 / 结构嗅探 → 模块勾选 → 采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
+> 当前：**v0.10.0（新建办公文件五类）** —— 「全部知识」列表左上「新建文件」（或「导入资料」弹窗顶部「新建文件」）可创建 **文档（.docx）/ 表格（.xlsx）/ 画图（单页 .pptx 画布）/ 数据表（.xlsx）/ PPT（.pptx）** 五类文件；创建后自动进入内置编辑器（参考语雀体验，详见下文「新建办公文件五类（v0.10.0）」），保存后把内容写回条目 `附件/` 里的标准 OOXML 原件，WPS Office 与 Microsoft Office 可直接打开、编辑、再保存；再次打开时直接解析原件（外部软件改过也能读回）。记录见决策记录「v0.10.0 新建办公文件五类」。
+> 基础版本：**v0.9.0（M1–M6 + 页面结构嗅探器 + 页面模块清单 / 站点规则库 + 浏览器采集插件 / 规则管理）** —— FastAPI 本地服务 + 原生 JS 界面 + Chrome/Edge 轻量采集插件；覆盖「浏览器采集 / 结构嗅探 → 模块勾选 → 采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
 > 实测（2026-12-25）：已用真实数据跑通全链路——文本入库、合规校验/重构/新建、总结页闭环、DeepSeek 真实分析（台账 1 条）、图文笔记与知识包导出、嗅探规则 + 按模块抓取、PDF/TXT 文档抓取、白名单保护、备份/校验（最新 `2026-12-25_v0003`，86 文件）；电商视觉知识库 10 条 · 4 条已确认总结。记录见决策记录「v0.9.0 全链路真实数据实测」。
 > 修正（2026-12-25）：「关键词图谱」页按原型 v5.0「关键词关系谱」1:1 重做（标题/说明、关键词输入 + 四档范围、试试标签、显示上限、星形放射画布（中心关键词 + 文件节点、仅标签命中为虚线）、适应/重新布局/导出 SVG·PNG、缩放、状态条、空态与悬停提示），数据走 `GET /api/v1/graph?keyword=…` 本地计算。记录见决策记录「v0.9.0 关键词图谱按原型 v5.0 修正」。
 > 界面优化（2026-12-25，前端 v0.9.1）：列表条目紧凑化（标题单行省略、悬停出现导出 / 复制 / 锁定 / 删除快捷按钮）、条目右键菜单（打开 / 重命名·编辑 / 复制为新条目 / 导出 Markdown / 导出图文笔记 / 锁定 / 删除移入回收站）、新建文件（Word 图文文档 / Excel 表格含柱状图 / CSV 数据表 / 图表 PNG，零依赖生成并存入条目 `附件/`）、正文页签右侧大纲（点击跳转 + 滚动高亮 + 可收起）、侧栏导航行距收紧。记录见决策记录「v0.9.1 界面优化」。
@@ -22,7 +23,8 @@
 | M6 | v0.7.0 | `57da8ba` | 剪贴板 / AI 问答入库、外链图文知识笔记导出（自包含 HTML）、备份中心、`.kbpack` 导出/导入、启动脚本 |
 | M6.5 | v0.8.0 | `29b6bac` | 页面结构嗅探器（采集前置）：页面类型 / 布局 / 内容区块 / 导航结构 / 图片文本分布 / 结构预览 SVG / 采集范围建议 / 可复用接口 |
 | M6.6 | v0.8.0 | `9d46703` | 页面模块清单（分组 / 默认采用排除 / 逐项可勾 / 内嵌 PDF·Markdown 默认采用 / 结构指纹）· 按勾选抓取（`module_ids`）· 站点嗅探规则库（`POST /sniff/rules`，`设置/嗅探规则库.json`）· 导入弹窗「检测到新页面结构」+ 取消 / 仅本次跳过 / 录入规则库并抓取 |
-| M6.7 | v0.9.0 | 本提交 | 浏览器采集插件（MV3，`app/extension/`，Chrome/Edge 开发者模式加载）：只读当前页已渲染 HTML → 本机预检 / 按模块采集 / 文档直采；配对码 + 设备令牌（`设置/插件令牌.json` 只存 sha256）· 规则库管理（列表 / 改名 / 启停 / 删除 + 设置页面板，`/plugin/rules` 与 `/sniff/rules` 增补）· 结构指纹 v2（仅资料主体默认采用模块骨架，旧规则保留不命中）· 修复 R2（网页端导入弹窗不再隐式开启出站总开关，改为显式按钮）· 版本升 v0.9.0 |
+| M6.7 | v0.9.0 | 历史提交 | 浏览器采集插件（MV3，`app/extension/`，Chrome/Edge 开发者模式加载）：只读当前页已渲染 HTML → 本机预检 / 按模块采集 / 文档直采；配对码 + 设备令牌（`设置/插件令牌.json` 只存 sha256）· 规则库管理（列表 / 改名 / 启停 / 删除 + 设置页面板，`/plugin/rules` 与 `/sniff/rules` 增补）· 结构指纹 v2（仅资料主体默认采用模块骨架，旧规则保留不命中）· 修复 R2（网页端导入弹窗不再隐式开启出站总开关，改为显式按钮）· 版本升 v0.9.0 |
+| M6.8 | v0.10.0 | 本提交 | **新建办公文件五类**（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：语雀式内置编辑器（文档富文本 + 表格、表格公式求值 + 单元格样式、数据表字段/视图/筛选搜索、画布图形 9 工具 + 自由画笔 + 图片、多页 PPT + 版式 + 缩略图 + 备注 + 放映）；OOXML 原件存条目 `附件/`，WPS / Microsoft Office 兼容；`POST /items/new-file` 五类 + `GET|PUT /items/{id}/office`；开源基础：python-docx（MIT）/ openpyxl（MIT）/ python-pptx（MIT）/ Pillow（MIT-CMU），全部允许免费商用 |
 
 ## 目录
 
@@ -32,7 +34,7 @@
 ├─ 01_原型/                界面原型 v1.0–v5.0（v5.0 为设计基线；v0.9.0 主界面已对齐 v5 外观）
 ├─ 02_样例/ 02_设计稿/     开发对照样例与设计稿
 ├─ app/
-│  ├─ requirements.txt     后端依赖（fastapi / uvicorn / httpx / trafilatura / pypdf / lxml）
+│  ├─ requirements.txt     后端依赖（fastapi / uvicorn / httpx / trafilatura / pypdf / lxml）+ 办公文件（v0.10.0：python-docx / openpyxl / python-pptx / pillow，均为可免费商用的开源许可证）
 │  ├─ server/              FastAPI 本地服务（仅监听 127.0.0.1:8765）
 │  │  ├─ main.py           入口：参数解析 + Core 初始化 + uvicorn 启动
 │  │  ├─ app.py            应用装配：Host/Origin/CSP 中间件、异常处理、静态资源
@@ -43,10 +45,15 @@
 │  │                       sniff_rules（站点嗅探规则库）· plugin_auth（插件配对/设备令牌）·
 │  │                       plugin_capture（插件预检/渲染后 HTML 采集）· compliance（合规）·
 │  │                       ai_gateway（AI 网关）· presentation（总结/标签/关系谱/相似/工作台）·
-│  │                       notes（文本入库/图文笔记）· backup（备份中心）· kbpack（知识包）
+│  │                       notes（文本入库/图文笔记）· backup（备份中心）· kbpack（知识包）·
+│  │                       office_common（办公文件公共常量 / 图片资产）· office_service（五类创建 / 打开 / 保存 / 冲突与锁定 / 回滚）·
+│  │                       office_doc（.docx 文档）· office_sheet（.xlsx 表格 + 公式）· office_table（.xlsx 数据表 + 字段 / 视图）·
+│  │                       office_slide（画图单页 .pptx / 多页 PPT .pptx）
 │  ├─ web/                 前端（index.html + app.css + app.js + logo.png，原生 JS 无构建；界面 v5 对齐）
+│  │                       + 办公编辑器（v0.10.0）：office.css · office-core.js（外壳 / 保存 / 撤销 / 冲突 / 弹窗）·
+│  │                       office-grid.js（表格 / 数据表）· office-canvas.js（画图画布 / PPT）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
-│  └─ tests/               13 套自动化测试（共 1038 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               14 套自动化测试（共 1156 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -76,6 +83,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 - **条目快捷操作与新建文件（v0.9.1）**：列表条目悬停右上出现 4 个快捷按钮（导出 Markdown / 复制 / 锁定 / 删除），右键菜单：打开、重命名·编辑、复制为新条目（标题加「（副本）」并复制附件，不继承锁定）、导出 Markdown、导出图文笔记（HTML）、锁定条目（写入 `清单.json` 的 `locked` / `locked_at`，不改正文；锁定后禁止编辑 / 重命名 / 删除，复制与导出不受影响）、删除（移入回收站 = 整夹移到 `<库>/99_回收站/<原名>__deleted_<时间戳>/` 并摘索引，`reindex` 不重新索引回收站）。列表栏「＋」/ 导入资料弹窗顶部「新建文件」：Word 图文文档（.docx）、Excel 表格（.xlsx，可内嵌柱状图图片）、CSV 数据表（UTF-8 BOM）、图表（PNG 柱状图），零依赖（zipfile + 手写 XML）生成，原件存条目 `附件/`，详情「正文」页签「附件文件」条可下载；正文页签右侧新增「大纲」（h2–h4 标题；点击跳转、滚动高亮、可收起并记住折叠状态）。
 - **右侧附件模块与语雀式右键菜单（v0.9.2）**：正文页签右侧栏改为「大纲 + 附件」纵向布局（宽屏 sticky 吸顶，附件模块 `margin-top:auto` 贴在栏底、距面板底部 18px；无附件时显示「附件：无」）；附件清单来自 `attachments`（`附件/` 顶层白名单文件），每项带序号「1、」、类型图标、文件名、大小与 `/file/` 下载链接；附件白名单扩至 `.pdf .mp3 .mp4 .wav .m4a .ogg .mov .webm .ppt .pptx .doc .xls .rar .7z` 等（`services/item_ops._FILE_SUFFIXES` 与 `routers/items.py._FILE_MIME` 保持同步）。窄屏（≤1460）右侧栏隐藏，正文底部回退显示「附件文件」下载条。列表悬停快捷图标已移除；右键菜单按语雀样式重排为 4 组（打开 / 重命名 / 复制为新条目 ｜ 导出 Markdown / 导出图文笔记（HTML）｜ 锁定条目 ｜ 删除（移入回收站）），当前行加 `menu-open` 高亮。详情页签栏从居中内容容器中移出，成为面板级全宽白底吸顶条（`#detailTabs` 与 `#detailHead` / `#detailBody` 平级，`syncTabsPad` 按当前内容宽度对齐页签文字左缘）。
 - **右侧栏「大纲 / 附件」切换标签（v0.9.3）**：`paintOutline` 先在完整状态（未折叠、未切标签）测量两模块的自然内容高度（`measureSideToc`：大纲 = 标题行 + 列表 scrollHeight；附件 = 标题行 + 列表 scrollHeight + 内边距）；`applySideTocTabs` 判断 `大纲自然高度 > 右侧栏高度 × 50%` 或 `附件自然高度 > 右侧栏高度 × 50%` 时给 `#mdToc` 加 `is-tabbed`：顶部显示 `.toc-tabs`（`大纲` / `附件` 两个 tab，选中项加粗 + 金色下划线；最右 `.toc-caret` 下拉箭头点击在两项间切换），只显示当前选中的模块并占满剩余高度（各自内部滚动）；否则保持上下排布（大纲 `flex:1` + 附件 `margin-top:auto` 贴底、附件 `max-height:55%`）。`state.tocTab` 记住用户选中的标签（再次打开条目沿用）；窗口 resize 时 `sizeSideToc` 重算高度并重新判定；无大纲条目（`no-outline`）不出现标签；标签模式下隐藏原标题行 / 折叠按钮，无附件时附件标签页显示「暂无附件」。
+- **新建办公文件五类（v0.10.0）**：「全部知识」列表左上「新建文件」（或「导入资料」弹窗顶部「新建文件」）→ 选五类之一（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）→ 填标题（可选分类、主题）→「创建并开始编辑」→ 生成标准 OOXML 原件存入条目 `附件/`，并自动打开内置编辑器；条目详情出现「办公原件」入口（打开编辑器 / 只读打开 + 下载原件）。编辑器内 Ctrl+S 保存，写回原件并更新标题、正文预览、版本与操作日志；锁定条目只读打开（可看可下载、不可改）；原件被外部软件修改后保存会提示冲突（`office_changed`），条目被别处更新会提示 `version_conflict`。详见下文「新建办公文件五类（v0.10.0）」。
 - **文本入库**（导入资料弹窗顶部「文本入库」链接）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
 - **导入资料**（左侧栏黑色按钮）：链接 →（可选）**先「嗅探页面结构」→ 弹出「检测到新页面结构」→ 原型 v5「结构分析结果 · 可逐项调整采用 / 排除」卡片**：逐区域显示「采用 / 排除」胶囊按钮（点一下切换，整张卡片也可点）、区域名（正文内容区 / 正文配图 / 作者与发布时间 / 顶部菜单栏 / 底部互动回复区 / 页脚版权区…）、摘要与页面定位选择器，配采用 / 排除计数与全选 / 恢复默认（内嵌 PDF / Markdown 内容块默认采用；**页面全部区域都列出**：正文容器之外的首屏横幅 / 相关推荐 / 侧栏 / 广告位等也各成一个模块，默认排除；命中站点规则时仍列出全部模块并按规则选好状态）结构预览图与区块明细收在「技术详情」折叠里）→ 按勾选抓取（`module_ids`，只入库勾中的模块）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。嗅探后可改规则名并选择：**取消**（不抓取）、**仅本次跳过**（按当前勾选抓取、不存规则）、**✓ 录入规则库并抓取**（先存/更新站点规则再抓取；同结构页面下次嗅探自动套用）。
 - **智能分析**（顶栏「智能分析」/ 列表多选后的「智能分析」/ 左侧栏）：按原型 v5.0 还原「分析项目」文件占位池（默认 6 格、满 6 个自动增行；所选知识库条目以 `.md / .pdf / .html / .json` 占位，支持拖入或点击空占位框添加外部文件——仅记录文件名与大小、不读取真实内容、不随请求发送；可逐格移出）与「分析方向」多行输入 → 从当前库勾选候选（与占位池双向同步，排除受保护 / 敏感 / 私密 / 机密）→ 上下文包 → 确认卡 → 确认发送 → 台账。
@@ -102,16 +110,53 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_plugin.py         # 140 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2
 ./.venv/Scripts/python.exe tests/test_audit_fixes.py    # 29 项：2026-12-25 审计回归（确认令牌并发只放行一次 / 规则库损坏容错 / 原子写与临时文件清理 / 句柄关闭 / 规则单次读盘）
 ./.venv/Scripts/python.exe tests/test_offline_media.py  # 29 项：正文图片 / 视频 / 音频本地化 + 附件读取接口（200/MIME/Range 206/穿越与 XSS 拒绝）+ 导出内嵌 + 前端渲染
-./.venv/Scripts/python.exe tests/test_item_ops.py       # 77 项：v0.9.1 条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建 Word·Excel·CSV·图表 + 附件下载安全 + 正文大纲
-./.venv/Scripts/python.exe tests/test_item_ops.py       # 77 项：v0.9.1 条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建 Word·Excel·CSV·图表 + 附件下载安全 + 正文大纲
-./.venv/Scripts/python.exe tests/test_item_ops.py       # 82 项：条目右键菜单 / 锁定 / 复制 / 移入回收站 + 新建 Word·Excel·CSV·图表 + 附件下载安全与白名单（含 PDF·MP3·MP4·PPT）+ 正文右侧栏大纲与附件模块 + 页签栏全宽
-./.venv/Scripts/python.exe tests/test_item_ops.py       # 84 项：条目右键菜单 / 锁定 / 复制 / 移入回收站 + 新建 Word·Excel·CSV·图表 + 附件下载安全与白名单（含 PDF·MP3·MP4·PPT）+ 正文右侧栏大纲与附件模块 + 页签栏全宽 + 50% 阈值切换标签
+./.venv/Scripts/python.exe tests/test_item_ops.py       # 86 项：条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建弹窗五类 + 附件下载安全与白名单 + 正文右侧栏大纲与附件模块 + 页签栏全宽 + 50% 阈值标签 + 办公编辑器挂载点
+./.venv/Scripts/python.exe tests/test_office.py        # 116 项：v0.10.0 新建办公文件五类（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：创建 / 打开 / 保存往返 / 外部软件改写后读回 / 冲突与锁定 / 回滚 / 旧条目兜底 / 许可证与静态断言
 node tests/test_md_render.js                             # 21 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越）
 ```
 
-共 13 套 1038 项断言（`smoke_test.py` 76 + 上述 12 套）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+共 14 套 1156 项断言（`smoke_test.py` 76 + 上述 13 套）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+
+## 新建办公文件五类（v0.10.0）
+
+入口：「全部知识」列表左上「新建文件」按钮（或「导入资料」弹窗顶部「新建文件」）→ 弹窗内五张类型卡片（切换时右侧显示格式与说明）→ 填标题（必填，最长 120 字，文件名取前 24 字）→「创建并开始编辑」。创建后自动进入编辑器；关闭编辑器回到条目详情，顶部出现「办公原件」卡片（打开编辑器 / 只读打开 + 下载原件）。
+
+| 类型 | 参数 `kind` | 原件格式 | 条目类型 | 说明 |
+|---|---|---|---|---|
+| 文档 | `doc` | `.docx`（Word） | `doc` | 语雀式块编辑器：段落 / 标题 1–3 / 引用 / 无序·有序列表、加粗·斜体·下划线·删除线·文字颜色、左·中·右对齐、3×3 起可增删行列的表格、分隔线、插入图片（≤5 MB，存 `附件/assets/`）、撤销重做、字数统计、标题同步到条目 |
+| 表格 | `sheet` | `.xlsx`（Excel） | `xlsx` | 类 Excel 网格：多工作表（增删改名）、公式求值（`SUM / AVERAGE / MIN / MAX / COUNT / COUNTA / ROUND / ABS / INT / SQRT / IF / AND / OR / NOT / CONCAT / LEN / LEFT / RIGHT / TODAY`、区域引用、比较运算、循环引用检测）、数字格式（常规 / 数值 / 整数 / 货币 / 百分比 / 日期 / 文本）、加粗斜体下划线删除线、字体颜色与填充、对齐、边框、合并单元格、冻结窗格（A2 / B2）、列宽行高、插入删除行列 |
+| 画图 | `draw` | 单页 `.pptx`（PowerPoint 画布 960×540 pt，16:9） | `draw` | 语雀式白板：选择 / 文本 / 自由画笔 / 矩形 / 圆角矩形 / 椭圆 / 菱形 / 直线 / 箭头 / 插入图片；8 个控制点缩放、拖动移动、双击文字编辑、方向键微调（Shift ×10）、填充色 / 描边色 / 线宽（0.25–20）/ 虚线 / 画布底色、上移下移一层、删除、撤销重做（Ctrl+Z / Ctrl+Y） |
+| 数据表 | `table` | `.xlsx`（Excel） | `dtable` | 类语雀数据表：字段（文本 / 数字 / 单选 / 多选 / 日期 / 复选框，可增删改）、记录增删改、单元格内编辑（单选列为下拉、日期列为日期选择器）、多视图（新增 / 切换 / 改名，每个视图独立保存筛选 / 分组 / 排序 / 搜索关键词 / 行高）、筛选 / 分组 / 排序面板、记录搜索。写入 Excel 时单选列带下拉列表（数据有效性）、日期列为真日期格式（`yyyy-mm-dd`）。Excel 里可见工作表「数据表」（表头深绿 `2E4642` 白字、冻结首行、自动筛选），隐藏工作表「归墟字段」存字段定义与视图设置（Excel / WPS 里右键「取消隐藏」可看） |
+| PPT | `ppt` | `.pptx`（PowerPoint） | `pptx` | 多页幻灯片（上限 80 页）：5 种版式（标题页 / 标题和内容 / 两栏内容 / 仅标题 / 空白）新建页面、左侧缩略图（悬停可 复制 / 上移 / 下移 / 删除，删除需二次确认）、画布与画图同一套图形工具与文字工具栏（加粗 / 斜体 / 下划线 / 字号 / 颜色 / 对齐）、页面背景色、演讲者备注、放映模式（全屏、← → / 空格 / 点击翻页、Esc 退出） |
+
+**原件与读写链路**
+- 新建时由后端生成标准 OOXML 原件放入条目 `附件/<标题前24字>.<ext>`，清单 `清单.json` 的 `office` 记录 `{kind, file, format, ext, created, saved, size}`，并写条目事件 `office_create` 与软件日志。
+- 打开（`GET /api/v1/items/{id}/office`）：**每次直接解析 `附件/` 里的原件**（不是读缓存的中间格式），所以用 WPS / Office 在外部改过、另存过，回到归墟打开看到的也是最新内容；同时返回 `file_sig`（原件 sha256）与 `readonly`。
+- 保存（`PUT /api/v1/items/{id}/office`）：编辑器模型 → 重建 OOXML（先写 `.tmp` 再 `os.replace` 原子替换）→ 更新条目标题（编辑器里改的标题同步到条目与文件名）、正文预览、版本号 → 清理旧文件名 → 写条目事件 `office_save` 与软件日志。任何一步失败都会回滚原件字节、清单与版本，不留 `.tmp`。
+- 冲突与保护：条目被锁定 → 409 `item_locked`（界面只读打开：隐藏保存、禁用工具栏、画布不接收鼠标事件）；别处已把条目改到新版本 → 409 `version_conflict`；原件已被外部程序改过（`file_sig` 对不上）→ 409 `office_changed`（提示关闭重开，避免覆盖外部修改）；原件被移走 → 404 `office_file_missing`；原件损坏 → 422 `office_parse_failed`；原件 > 30 MB → 413 `office_too_large`；非办公条目 → 400 `not_office_file`。关闭有未保存修改的编辑器会先确认（放弃修改并关闭 / 继续编辑）。
+- 旧条目兼容：v0.9.1 的 `docx / xlsx / csv / chart` 四类旧参数仍可用；旧版数据表条目第一次打开时按附件后缀兜底识别，保存后自动补写 `office` 清单；复制条目会连同办公原件与 `office` 指针一起复制（副本可独立编辑）。
+
+**可免费商用的开源基础（已核实许可证）**
+
+| 开源库 | 版本 | 许可证 | 用途 | 商用结论 |
+|---|---|---|---|---|
+| python-docx | 1.2.0 | MIT | 读写 Word `.docx`（段落 / 样式 / 表格 / 图片 / 内联加粗斜体下划线删除线颜色） | 允许免费商用、修改、再分发，仅需保留版权与许可声明 |
+| openpyxl | 3.1.5 | MIT | 读写 Excel `.xlsx`（单元格样式 / 公式 / 合并 / 冻结 / 列宽行高 / 数据有效性 / 隐藏工作表） | 同上 |
+| python-pptx | 1.0.2 | MIT | 读写 PowerPoint `.pptx`（文本框 / 自选图形 / 连接线箭头 / 自由曲线 / 图片 / 幻灯片背景 / 备注） | 同上 |
+| Pillow | 11.3.0 | MIT-CMU | 图片处理（python-pptx 处理图片的依赖） | 同上 |
+| lxml | 6.2.1 | BSD-3-Clause | XML 解析（openpyxl / python-pptx 的依赖） | 允许免费商用，保留版权与免责声明 |
+| et-xmlfile | 2.0.0 | MIT | openpyxl 的依赖 | 同上 |
+| XlsxWriter | 3.3.7 | BSD-2-Clause | openpyxl 写入可选依赖 | 同上 |
+
+（以上均为宽松型许可证，无 GPL / AGPL 等传染性条款；`app/requirements.txt` 已登记四个直接依赖及其许可证。前端编辑器 `office-core.js / office-grid.js / office-canvas.js / office.css` 为本项目自写原生 JS，未引入第三方前端编辑器代码。）
+
+**自动化验证**
+- `tests/test_office.py`（116 项）：五类新建 / 打开 / 保存往返（文档 12 块含内联样式、表格样式与公式、数据表字段与视图、画图 9 种元素、PPT 3 页含备注与背景）；**用 python-docx / openpyxl / python-pptx 直接重读生成物**校验结构；**用第三方库在外部改写原件后再经归墟打开读回**（模拟 WPS / Office 改过再回来）；`file_sig` / `version_conflict` / 锁定 / 损坏 / 超限 / 回滚 / 旧条目兜底 / 复制 / 下载 MIME 与 ZIP 结构。
+- 界面实测（无头 Chrome + 真实服务，临时数据副本）：新建弹窗五类、文档 / 表格 / 数据表 / 画图 / PPT 五类编辑器的创建—编辑—保存—关闭—重开全流程、锁定只读与未保存关闭确认，共 58 项检查全部通过。
+- 说明：本机环境的 Office COM 自动化被安全策略拦截，未做 WPS / Microsoft Office 界面的自动点击验证；兼容性以「标准 OOXML 生成 + 第三方成熟库重读 + 外部改写读回 + OOXML 结构校验」佐证，建议交付后首次用 WPS 或 Office 手工打开一份确认。
 
 ## 页面结构嗅探器（v0.8.0，采集前置）
+
 
 在正式采集前对目标页面做一次只读探测，帮助先看清页面内容再决定采集范围。**不写入知识库**，只把结果落盘到 `<数据目录>/嗅探/<sniff_id>.json`（`sniff_id` 形如 `sn_YYYYMMDD_HHMMSS_xxxxxx`，不自动清理；**不纳入备份**）。
 
@@ -169,10 +214,10 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 | POST | `/capture-document` | 当前页为文档时按 `capture_web` 直采 |
 | GET / PATCH / DELETE | `/rules`、`/rules/{rule_id}` | 规则列表（`site` / `q`）/ 改名、启用停用 / 删除 |
 
-## 接口（v0.9.0，前缀 `/api/v1`）
+## 接口（v0.10.0，前缀 `/api/v1`）
 
 - 基础：`GET /health`、`GET|POST /libraries`、`POST /libraries/current`、`POST /libraries/{id}/egress`
-- 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`；**`POST /items/new-file`**（v0.9.1 新建办公文件：`kind=docx|xlsx|csv|chart`，返回带 `attachments` 的条目）、**`POST /items/{id}/lock`**（`locked=true|false`）、**`POST /items/{id}/duplicate`**、**`DELETE /items/{id}`**（移入回收站，锁定条目 409 `item_locked`）、**`GET /items/{id}/file/{rel_path}`**（`附件/` 白名单文件下载）
+- 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`；**`POST /items/new-file`**（v0.10.0 五类办公文件：`kind=doc|sheet|draw|table|ppt` + `title` / 可选 `category` / `topic`，返回带 `attachments` 与 `office` 清单的条目；仍兼容 v0.9.1 的 `docx|xlsx|csv|chart`）、**`GET /items/{id}/office`**（解析 `附件/` 原件返回编辑器 `model` + `file_sig` + `readonly`）、**`PUT /items/{id}/office`**（`model` + `expected_version` + `file_sig` → 重建 OOXML 原件并更新条目；409 `office_changed` / `version_conflict` / `item_locked`、404 `office_file_missing`、422 `office_parse_failed`、413 `office_too_large`）、**`POST /items/{id}/lock`**（`locked=true|false`）、**`POST /items/{id}/duplicate`**、**`DELETE /items/{id}`**（移入回收站，锁定条目 409 `item_locked`）、**`GET /items/{id}/file/{rel_path}`**（`附件/` 白名单文件下载）
 - 保护与治理：`GET /logs`、`GET /logs/verify`、`GET|PATCH /settings`
 - 采集：`POST /capture/web`（支持 `sniff_id`、`module_ids`）、`POST /capture/web/batch`、**`POST /capture/note`**（M6，剪贴板/AI 问答入库）
 - 结构嗅探（v0.8）：**`POST /sniff`**（返回 `modules` / `rule`）、**`GET /sniff/history`**、**`GET /sniff/{sniff_id}`**、**`POST /sniff/rules`**（M6.6，录入 / 更新站点规则：`sniff_id` + `name` + `adopted` / `excluded`，自动命名「[网站名]-[提取模块]」，同站点同结构覆盖更新）、**`GET /sniff/rules?site=&q=`**、**`PATCH /sniff/rules/{rule_id}`**（`name` / `enabled`）、**`DELETE /sniff/rules/{rule_id}`**（v0.9.0 规则管理）

@@ -11,7 +11,10 @@ const TYPES = {
   json: { label: '结构化',   short: 'JSON', icon: 'i-code' },
   doc:  { label: 'Word 文档', short: 'DOC',  icon: 'i-doc' },
   xlsx: { label: 'Excel 表格', short: 'XLS', icon: 'i-table' },
-  csv:  { label: '数据表',   short: 'CSV',  icon: 'i-table' },
+  draw: { label: '画图',     short: 'DRAW', icon: 'i-pen' },
+  dtable: { label: '数据表', short: 'TABLE', icon: 'i-table' },
+  pptx: { label: 'PPT 演示', short: 'PPT',  icon: 'i-slides' },
+  csv:  { label: 'CSV 数据表', short: 'CSV', icon: 'i-table' },
   chart: { label: '图表',     short: 'CHART', icon: 'i-img' }
 };
 const CATS = ['设计规范', '提示词库', '项目资料', '客户与报价', '阅读剪藏', '未分类'];
@@ -21,7 +24,7 @@ const SEC_DESC = {
   private: '私密：自动归入敏感库（禁止导出与出网）；由公开/内部上调需弹窗确认。',
   confidential: '机密：最高保护级别；自动归入敏感库并自动加入受保护白名单（需弹窗确认）。'
 };
-const EV_LABEL = { create: '创建条目', edit: '编辑条目', read: '阅读', summary_generate: '生成总结页', summary_confirm: '确认/撤回总结', summary_edit: '编辑总结', summary_remove: '移除总结页', summary_stale: '总结过期', whitelist_set: '加入白名单', whitelist_clear: '移出白名单', security_change: '切换密级', delete: '移入回收站', restore: '还原', move: '移动', lock: '锁定条目', unlock: '解锁条目', duplicate: '复制条目', office_create: '新建办公文件' };
+const EV_LABEL = { create: '创建条目', edit: '编辑条目', read: '阅读', summary_generate: '生成总结页', summary_confirm: '确认/撤回总结', summary_edit: '编辑总结', summary_remove: '移除总结页', summary_stale: '总结过期', whitelist_set: '加入白名单', whitelist_clear: '移出白名单', security_change: '切换密级', delete: '移入回收站', restore: '还原', move: '移动', lock: '锁定条目', unlock: '解锁条目', duplicate: '复制条目', office_create: '新建办公文件', office_save: '保存办公文件' };
 const ACTIONS = {
   app_start: '启动', vault_open: '打开库', library_create: '新建库', library_switch: '切换库',
   library_egress_change: '出站策略', item_create: '新建条目', item_edit: '编辑条目', item_move: '移动条目', search: '检索',
@@ -42,7 +45,7 @@ const ACTIONS = {
   sniff_start: '嗅探开始', sniff_done: '嗅探完成', sniff_failed: '嗅探失败', sniff_rule_save: '嗅探规则录入',
   sniff_rule_update: '修改站点规则', sniff_rule_delete: '删除站点规则',
   plugin_pair_code: '生成配对码', plugin_pair: '插件配对', plugin_revoke: '撤销插件', plugin_capture: '插件采集',
-  item_lock: '锁定条目', item_unlock: '解锁条目', item_duplicate: '复制条目', item_delete: '移入回收站', office_create: '新建办公文件'
+  item_lock: '锁定条目', item_unlock: '解锁条目', item_duplicate: '复制条目', item_delete: '移入回收站', office_create: '新建办公文件', office_save: '保存办公文件'
 };
 const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
 const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
@@ -253,7 +256,7 @@ function renderList() {
   }).join('');
 }
 
-async function openItem(id) {
+async function openItem(id, opts = {}) {
   ensureLibraryView();
   try {
     const d = await api('/items/' + encodeURIComponent(id));
@@ -264,6 +267,10 @@ async function openItem(id) {
     document.querySelectorAll('.list-row .list-item').forEach(el => el.classList.toggle('active', el.dataset.id === id));
     const pane = $('#detailPane'); if (pane) pane.scrollTop = 0;
     loadSummary(id); loadSimilar(id);
+    /* 办公文件（文档 / 表格 / 画图 / 数据表 / PPT）：像语雀一样点击条目直接进入全屏编辑器；opts.editor=false 只看详情 */
+    if (opts.editor !== false && d.item.office && d.item.office.editable && window.OfficeUI) {
+      setTimeout(() => { if (state.item && state.item.id === id) window.OfficeUI.open(id); }, 40);
+    }
   } catch (e) { toast(e.message); }
 }
 
@@ -345,7 +352,7 @@ async function runItemAction(act, id) {
   if (act === 'open') { openItem(id); return; }
   if (act === 'rename') {
     try {
-      await openItem(id);
+      await openItem(id, { editor: false });
       if (state.item && state.item.locked) { toast('条目已锁定：请先解锁后再编辑'); return; }
       openEditModal();
     } catch (e) { toast(e.message); }
@@ -384,49 +391,44 @@ async function runItemAction(act, id) {
     });
   }
 }
-/* ---------- 新建文件（Word / Excel / CSV 数据表 / 图表） ---------- */
+/* ---------- 新建文件（v0.10.0 五类：文档 .docx / 表格 .xlsx / 画图 .pptx 画布 / 数据表 .xlsx / PPT .pptx） ---------- */
 const NEWFILE_KINDS = {
-  docx: { label: 'Word 图文文档', ext: '.docx', icon: 'i-doc', desc: '生成 .docx 文档（标题 + 正文段落），用 Word / WPS 打开编辑；附件保存在条目「附件/」里。',
-    ph: '每行一段；以 # 开头的行作为小标题', def: '第一段正文内容…\n# 章节标题\n这一节的内容…', bodyLb: '文档正文（每行一段，# 开头的行作为小标题）' },
-  xlsx: { label: 'Excel 表格', ext: '.xlsx', icon: 'i-table', desc: '生成 .xlsx 表格（首行表头加粗、自动列宽），可内嵌一张简单柱状图；用 Excel / WPS 打开编辑。',
-    ph: '每行一条，第一行是表头，逗号分隔，如：月份,曝光,点击', def: '月份,曝光,点击\n1月,1200,86\n2月,1850,132\n3月,1600,118\n4月,2400,205', bodyLb: '表格数据（第一行表头，逗号分隔）' },
-  csv: { label: 'CSV 数据表', ext: '.csv', icon: 'i-table', desc: '生成 UTF-8（带 BOM）CSV 数据表，Excel / WPS 双击打开不乱码；正文自动生成表格预览。',
-    ph: '每行一条，第一行是表头，逗号分隔', def: '月份,曝光,点击\n1月,1200,86\n2月,1850,132\n3月,1600,118', bodyLb: '表格数据（第一行表头，逗号分隔）' },
-  chart: { label: '图表', ext: '.png', icon: 'i-img', desc: '按数据生成 PNG 柱状图（配色与界面一致），自动插在正文里显示，也能下载原图。',
-    ph: '每行「标签,数值」，如：1月,1200', def: '1月,1200\n2月,1850\n3月,1600\n4月,2400', bodyLb: '图表数据（每行「标签,数值」）' }
+  doc: { label: '文档', ext: '.docx', icon: 'i-doc', fmt: 'Word 文档（.docx）',
+    desc: '像写笔记一样编辑：标题、段落、加粗 / 斜体 / 下划线 / 删除线 / 颜色、对齐、列表、引用、表格、图片、分隔线。保存为标准 .docx，WPS 文字 / Microsoft Word 可直接打开、继续编辑并保存。' },
+  sheet: { label: '表格', ext: '.xlsx', icon: 'i-table', fmt: 'Excel 工作簿（.xlsx）',
+    desc: '类 Excel 在线表格：多工作表、字体 / 颜色 / 填充 / 边框 / 对齐、合并单元格、数字格式（数值 / 货币 / 百分比 / 日期）、冻结首行、常用公式（SUM、AVERAGE、MIN、MAX、COUNT、IF…）。保存为标准 .xlsx。' },
+  draw: { label: '画图', ext: '.pptx', icon: 'i-pen', fmt: '单页 PowerPoint 画布（.pptx）',
+    desc: '语雀式白板画图：矩形 / 圆角矩形 / 椭圆 / 菱形、文本框、直线 / 箭头、自由画笔、图片，可拖动、缩放、改色、调层级。保存为单页 16:9 .pptx 画布，WPS 演示 / Microsoft PowerPoint 可打开并继续编辑每个图形。' },
+  table: { label: '数据表', ext: '.xlsx', icon: 'i-table', fmt: 'Excel 数据表（.xlsx）',
+    desc: '带字段类型的数据表：文本、单选（下拉选项）、数字、日期；支持多个视图、筛选、分组、排序、搜索、行高。保存为 .xlsx：单选列是 Excel 下拉列表，日期列是真正的日期格式，WPS 表格 / Excel 均可继续编辑。' },
+  ppt: { label: 'PPT', ext: '.pptx', icon: 'i-slides', fmt: 'PowerPoint 演示文稿（.pptx）',
+    desc: '多页幻灯片：标题页 / 标题和内容 / 两栏 / 仅标题 / 空白版式，左侧缩略图管理（新建、复制、删除、上下移动），画布上编辑文字与形状、背景色、备注，一键全屏放映。保存为标准 .pptx。' }
 };
 function openNewFileModal(kind) {
-  const k0 = NEWFILE_KINDS[kind] ? kind : 'docx';
-  const cur = () => state._nfKind || k0;
+  const k0 = NEWFILE_KINDS[kind] ? kind : 'doc';
   state._nfKind = k0;
-  modal(`<h2>新建文件 <span class="muted" style="margin-left:0">Word 文档 / Excel 表格 / 数据表 / 图表</span></h2>
+  modal(`<h2>新建文件 <span class="muted" style="margin-left:0">选择要创建的办公文件类型</span></h2>
     <div class="nf-kinds" role="tablist" aria-label="新建文件类型">${Object.keys(NEWFILE_KINDS).map(key => `<button type="button" class="nf-kind${key === k0 ? ' on' : ''}" data-nfk="${key}" aria-pressed="${key === k0}"><svg class="ic"><use href="#${NEWFILE_KINDS[key].icon}"></use></svg><b>${esc(NEWFILE_KINDS[key].label)}</b><i>${esc(NEWFILE_KINDS[key].ext)}</i></button>`).join('')}</div>
-    <p class="nf-desc" id="nfDesc"></p>
+    <div class="nf-desc-box"><b id="nfFmt"></b><p class="nf-desc" id="nfDesc"></p></div>
     <div class="field"><label class="lb" for="nfTitle">文件标题（必填）</label><input id="nfTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘报告" autocomplete="off"></div>
     <div class="grid2"><div class="field"><label class="lb" for="nfCat">分类（可空，默认未分类）</label><input id="nfCat" maxlength="20" placeholder="如：项目资料" autocomplete="off"></div>
     <div class="field"><label class="lb" for="nfTopic">主题（默认 通用）</label><input id="nfTopic" maxlength="30" value="通用" autocomplete="off"></div></div>
-    <div class="field"><label class="lb" id="nfBodyLb" for="nfBody">内容</label><textarea id="nfBody" rows="7" spellcheck="false"></textarea></div>
-    <label class="chk" id="nfChartWrap"><input type="checkbox" id="nfChart" checked> 在 Excel 里内嵌一张简单柱状图（取第 1 列做标签、第一个数字列做数值）</label>
-    <div class="hint">生成的附件保存在条目的 <code>附件/</code> 目录；正文页签可预览（表格 / 图表 / 段落），也能在「附件文件」里下载原件。所有文件只保存在本机，不联网。</div>
-    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="nfGo" type="button">生成文件并新建条目</button></div>`, 'nf-modal');
-  const bodyEl = $('#nfBody');
+    <div class="hint">创建后会直接进入归墟编辑器，像语雀一样所见即所得；保存时写入标准 Office 文件（.docx / .xlsx / .pptx）放在条目的 <code>附件/</code> 目录，可随时下载或用 WPS / Microsoft Office 打开。所有文件只保存在本机，不联网。</div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="nfGo" type="button">创建并开始编辑</button></div>`, 'nf-modal');
   const setKind = (key) => {
     state._nfKind = key; const K = NEWFILE_KINDS[key];
     document.querySelectorAll('.nf-kind').forEach(b => { const on = b.dataset.nfk === key; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    $('#nfDesc').textContent = K.desc; $('#nfBodyLb').textContent = K.bodyLb;
-    bodyEl.placeholder = K.ph; $('#nfChartWrap').hidden = key !== 'xlsx';
-    if (!bodyEl.value.trim() || bodyEl.dataset.autofill === '1') { bodyEl.value = K.def; bodyEl.dataset.autofill = '1'; }
+    $('#nfFmt').textContent = K.label + ' · ' + K.fmt; $('#nfDesc').textContent = K.desc;
+    const t = $('#nfTitle'); if (t) t.placeholder = '如：' + (key === 'doc' ? '2026 年 1 月投流复盘报告' : key === 'sheet' ? '2026 年 1 月销售统计' : key === 'draw' ? '活动流程画布' : key === 'table' ? '客户跟进台账' : '季度工作汇报');
   };
   document.querySelectorAll('.nf-kind').forEach(b => b.onclick = () => setKind(b.dataset.nfk));
-  bodyEl.value = NEWFILE_KINDS[k0].def; bodyEl.dataset.autofill = '1';
-  bodyEl.oninput = () => { bodyEl.dataset.autofill = '0'; };
   setKind(k0);
   $('#nfGo').onclick = () => once($('#nfGo'), async () => {
     const kind = state._nfKind || k0;
     const title = ($('#nfTitle').value || '').trim();
     if (!title) { toast('请先填写文件标题'); $('#nfTitle').focus(); return; }
     try {
-      const d = await api('/items/new-file', { method: 'POST', timeout: 30000, body: JSON.stringify({ kind, title, category: ($('#nfCat').value || '').trim(), topic: ($('#nfTopic').value || '').trim() || '通用', content: bodyEl.value, chart: kind === 'xlsx' ? !!$('#nfChart').checked : undefined }) });
+      const d = await api('/items/new-file', { method: 'POST', timeout: 30000, body: JSON.stringify({ kind, title, category: ($('#nfCat').value || '').trim(), topic: ($('#nfTopic').value || '').trim() || '通用' }) });
       closeModal();
       await refreshItems(); await loadLibs();
       toast(`已新建 ${NEWFILE_KINDS[kind].label}：「${d.item.title}」`);
@@ -728,6 +730,7 @@ function paintSumBar() {
 function attIcon(f) {
   const e = String(f.ext || '').toLowerCase();
   if (e === 'xlsx' || e === 'xls' || e === 'csv') return 'i-table';
+  if (e === 'pptx' || e === 'ppt') return 'i-slides';
   if (e === 'png' || e === 'jpg' || e === 'jpeg' || e === 'gif' || e === 'webp') return 'i-img';
   return 'i-doc';
 }
@@ -747,7 +750,13 @@ function renderTabBody() {
   }
   if (tab === 'body') {
     const flist = it.attachments || [];
-    let inner = '<div class="md-wrap"><div class="md-main"><article class="md" id="mdArticle">' + mdToHtml(it.body || '', it.id) + '</article>';
+    const of = (it.office && it.office.editable) ? it.office : null;
+    let inner = '<div class="md-wrap"><div class="md-main">';
+    if (of) {
+      const oic = (TYPES[of.type] || TYPES.doc).icon;
+      inner += `<div class="of-hero" id="ofHero"><div class="of-hero-ic"><svg class="ic"><use href="#${oic}"></use></svg></div><div class="of-hero-tx"><b>${esc(of.label)} · ${esc(of.mime || '')}</b><span>${esc(of.filename)} · ${esc(fmtSize(of.size))} · 在归墟编辑器里修改，保存后自动写回这份 Office 原件</span></div><div class="of-hero-acts"><button class="btn primary" id="btnOpenOffice" type="button">${it.locked ? '只读打开' : '打开编辑器'}</button><a class="btn" href="${esc(attHref(it, { rel: of.file }))}" download>下载原件</a></div></div>`;
+    }
+    inner += '<article class="md" id="mdArticle">' + mdToHtml(it.body || '', it.id) + '</article>';
     // 正文底部的附件下载条：窄屏（≤1460，右侧栏隐藏）时可见；宽屏由右侧「附件」模块展示
     if (flist.length) {
       const files = flist.map(f => `<a class="doc-file" href="${esc(attHref(it, f))}" download title="下载 ${esc(f.name)}"><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="df-name">${esc(f.name)}</span><i>${esc(fmtSize(f.size))}</i></a>`).join('');
@@ -760,6 +769,7 @@ function renderTabBody() {
     if (it.source && it.source.url) inner += `<div class="doc-path" style="margin-top:12px">来源链接：<a href="${esc(it.source.url)}" target="_blank" rel="noopener noreferrer" style="color:#8B5A26;word-break:break-all">${esc(it.source.url)}</a>${it.source.site ? ' · ' + esc(it.source.site) : ''}${it.source.captured_at ? ' · 抓取于 ' + esc(fmtTime(it.source.captured_at)) : ''}</div>`;
     inner += '</div><aside class="md-toc" id="mdToc" aria-label="正文大纲与附件" hidden></aside></div>';
     box.innerHTML = inner;
+    const ob = $('#btnOpenOffice'); if (ob) ob.onclick = () => { if (window.OfficeUI) window.OfficeUI.open(it.id); };
     paintOutline();
     return;
   }

@@ -6,7 +6,8 @@ from fastapi.responses import FileResponse
 
 from core import ApiError, Core
 from deps import get_core
-from services import item_ops, notes, office_create
+from services import item_ops, notes, office_create, office_service
+from services.office_common import KINDS
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
 
@@ -58,13 +59,21 @@ def _safe_attachment(core, item_id, rel_path):
     return full, ctype, parts[-1]
 
 
+def _enrich(core, it):
+    """统一补齐锁定状态 / 附件清单 / 办公文件摘要。"""
+    item_ops.attach_lock(core, it)
+    item_ops.attach_files(core, it)
+    office_service.attach_office(core, it)
+    return it
+
+
 @router.get("")
 def list_items(library_id: str | None = Query(default=None), tag: str | None = Query(default=None),
                security_level: str | None = Query(default=None), core: Core = Depends(get_core)):
     with core.lock:
         rows = core.list_items(library_id, tag=tag, security_level=security_level)
         for it in rows:
-            item_ops.attach_lock(core, it)
+            _enrich(core, it)
         return {"items": rows, "current_library_id": core.current_library()}
 
 
@@ -77,19 +86,25 @@ def create_item(payload: dict | None = Body(default=None), core: Core = Depends(
                               b.get("topic", ""), b.get("tags"), type=b.get("type"), source=b.get("source"),
                               security_level=b.get("security_level"), confirm_sensitive=bool(b.get("confirm_sensitive")),
                               compliance_report=b.get("compliance_report"))
-        item_ops.attach_lock(core, it)
-        item_ops.attach_files(core, it)
+        _enrich(core, it)
         return {"ok": True, "item": it}
 
 
 @router.post("/new-file", status_code=201)
 def new_office_file(payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
-    """新建办公文件条目：Word（.docx 图文报告）/ Excel（.xlsx 含简单柱状图）/ CSV 数据表 / 图表（PNG）。"""
+    """新建办公文件条目（v0.10.0 五类，均为 OOXML，WPS / Microsoft Office 兼容）：
+
+    doc（文档 .docx）/ sheet（表格 .xlsx）/ draw（画图 单页 .pptx）/ table（数据表 .xlsx）/ ppt（PPT .pptx）。
+    仍兼容 v0.9.1 的 docx / xlsx / csv / chart 四类旧参数。
+    """
     b = payload or {}
+    kind = str(b.get("kind") or "").strip().lower()
     with core.lock:
-        it = office_create.create_office_item(core, b)
-        item_ops.attach_lock(core, it)
-        item_ops.attach_files(core, it)
+        if kind in KINDS:
+            it = office_service.create_office_item(core, b)
+        else:
+            it = office_create.create_office_item(core, b)
+        _enrich(core, it)
         return {"ok": True, "item": it}
 
 
@@ -97,8 +112,7 @@ def new_office_file(payload: dict | None = Body(default=None), core: Core = Depe
 def get_item(item_id: str, core: Core = Depends(get_core)):
     with core.lock:
         it = core.get_item(item_id)
-        item_ops.attach_lock(core, it)
-        item_ops.attach_files(core, it)
+        _enrich(core, it)
         return {"item": it}
 
 
@@ -108,9 +122,24 @@ def update_item(item_id: str, payload: dict | None = Body(default=None), core: C
     with core.lock:
         item_ops.ensure_unlocked(core, item_id, "编辑")
         it = core.update_item(item_id, b, b.get("expected_version"))
-        item_ops.attach_lock(core, it)
-        item_ops.attach_files(core, it)
+        _enrich(core, it)
         return {"ok": True, "item": it}
+
+@router.get("/{item_id}/office")
+def get_office(item_id: str, core: Core = Depends(get_core)):
+    """打开办公文件：解析 附件/ 里的 OOXML 原件，返回编辑器模型 + 文件指纹（file_sig）。"""
+    with core.lock:
+        out = office_service.load_office(core, item_id)
+        return {"ok": True, **out}
+
+
+@router.put("/{item_id}/office")
+def save_office(item_id: str, payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """保存办公文件：模型 → 重建 OOXML 原件（原子替换）→ 更新条目标题 / 正文预览 / 版本。锁定条目返回 409。"""
+    with core.lock:
+        out = office_service.save_office(core, item_id, payload or {})
+        _enrich(core, out["item"])
+        return {"ok": True, **out}
 
 
 @router.post("/{item_id}/lock")
@@ -121,7 +150,7 @@ def lock_item(item_id: str, payload: dict | None = Body(default=None), core: Cor
         raise ApiError("bad_request", "缺少 locked 字段（true 锁定 / false 解锁）", 400)
     with core.lock:
         it = item_ops.set_locked(core, item_id, b.get("locked"))
-        item_ops.attach_files(core, it)
+        _enrich(core, it)
         return {"ok": True, "item": it}
 
 
@@ -130,7 +159,7 @@ def duplicate_item(item_id: str, core: Core = Depends(get_core)):
     """复制条目：标题加「（副本）」，正文 / 分类 / 主题 / 标签 / 类型 / 附件一并复制（不复制锁定状态）。"""
     with core.lock:
         it = item_ops.duplicate_item(core, item_id)
-        item_ops.attach_files(core, it)
+        _enrich(core, it)
         return {"ok": True, "item": it}
 
 
