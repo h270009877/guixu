@@ -3060,3 +3060,12 @@ body{color:var(--ink);font-size:13.5px}
 .workspace > .detail-pane .md-toc{top:calc(var(--bar-top,97px) + 48px + var(--doc-x));max-height:calc(100vh - var(--bar-top,97px) - 48px - var(--doc-x) - 16px);padding:2px 14px 6px 14px;box-sizing:border-box}
 /* 嵌入的办公编辑器同样按资料区比例留白（顶部 X、左右各 3X），高度贴合吸顶栏下方一屏 */
 .workspace > .detail-pane .body-stage{margin:var(--doc-x) calc(var(--doc-x) * 3) 0;height:calc(100vh - var(--bar-top,97px) - 48px - var(--doc-x) - 120px);min-height:380px;box-sizing:border-box}
+
+/* ── v0.13.2 补充：列表栏「＋」弹出菜单（新建知识文档 + 七类独立办公文件，固定定位跟随按钮，不被列表栏裁切） ── */
+#newFileDd{display:flex;align-items:center}
+#newFileDd #btnNewFile{border-color:var(--line);background:#fff;box-shadow:0 1px 2px rgba(20,20,18,.04)}
+#newFileDd #btnNewFile:hover,#newFileDd #btnNewFile[aria-expanded="true"]{background:#FAFAF8;border-color:var(--line-2)}
+.bb-pop.new-pop{position:fixed;top:0;left:0;right:auto;min-width:246px;max-height:calc(100vh - 16px);overflow:auto;z-index:90}
+.bb-pop.new-pop .bp-item.first{border:1px solid #CBD8D3;background:#F5F9F7;margin-bottom:2px}
+.bb-pop.new-pop .bp-item.first:hover{background:#EBF3F0}
+.bb-pop.new-pop .bp-item.first b{color:#22392F}

@@ -435,7 +435,7 @@ function openNewDocModal() {
     <div class="field"><label class="lb" for="ndTitle">标题（必填）</label><input id="ndTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘" autocomplete="off"></div>
     <div class="grid2"><div class="field"><label class="lb" for="ndCat">分类（可空，默认未分类）</label><input id="ndCat" maxlength="20" placeholder="如：项目资料" autocomplete="off"></div>
     <div class="field"><label class="lb" for="ndTopic">主题（默认 通用）</label><input id="ndTopic" maxlength="30" value="通用" autocomplete="off"></div></div>
-    <div class="hint">建好后是一篇普通的归墟知识文档。打开它，在正文上方点「＋ 文档 / 表格 / 图表 / 数据表 / 思维导图 / 画图 / PPT」，办公块就长在这篇知识文档的正文里 —— 属于这篇文档、存放在它自己的 <code>附件/</code> 目录，保存为标准 Office 文件（.docx / .xlsx / .pptx）或 .xmind 思维导图，WPS / Microsoft Office / XMind 可直接打开编辑。新建知识文档本身不会生成独立的办公条目。</div>
+    <div class="hint">建好后是一篇普通的归墟知识文档。打开它，点正文上方蓝工具栏右侧「插入 ▾」，选 文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT，办公块就长在这篇知识文档的正文里 —— 属于这篇文档、存放在它自己的 <code>附件/</code> 目录，保存为标准 Office 文件（.docx / .xlsx / .pptx）或 .xmind 思维导图，WPS / Microsoft Office / XMind 可直接打开编辑。新建知识文档本身不会生成独立的办公条目。</div>
     <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="ndGo" type="button">创建并打开</button></div>`, 'nf-modal');
   $('#ndGo').onclick = () => once($('#ndGo'), async () => {
     const title = ($('#ndTitle').value || '').trim();
@@ -451,18 +451,31 @@ function openNewDocModal() {
   const t = $('#ndTitle'); if (t) t.focus();
 }
 
-/* 在知识文档正文中新建办公块：forItemId = 所属知识文档；没有知识文档上下文时不创建独立 Office 条目，转为新建知识文档 */
+/* 新建办公文件弹窗（v0.13.2 起两种用法共用一套类型选择 / 描述 / 标题字段）：
+   ① 传 forItemId：在知识文档正文里新建「办公块」（POST /items/{id}/office-blocks，不新建独立条目）；
+   ② 不传 forItemId（列表栏「＋」→ 新建独立办公文件）：在本库新建一条独立办公文件条目（POST /items/new-file），创建后直接打开编辑器。 */
 function openNewFileModal(kind, forItemId) {
-  if (!forItemId) { openNewDocModal(); return; }
   const k0 = NEWFILE_KINDS[kind] ? kind : 'doc';
   state._nfKind = k0;
-  const owner = (state.item && state.item.id === forItemId) ? state.item : null;
-  modal(`<h2>在正文中新建办公块 <span class="muted" style="margin-left:0">插入到知识文档「${esc(owner ? owner.title : '')}」的正文里</span></h2>
-    <div class="nf-kinds" role="tablist" aria-label="办公块类型">${Object.keys(NEWFILE_KINDS).map(key => `<button type="button" class="nf-kind${key === k0 ? ' on' : ''}" data-nfk="${key}" aria-pressed="${key === k0}"><svg class="ic"><use href="#${NEWFILE_KINDS[key].icon}"></use></svg><b>${esc(NEWFILE_KINDS[key].label)}</b><i>${esc(NEWFILE_KINDS[key].ext)}</i></button>`).join('')}</div>
+  const stand = !forItemId; /* 独立办公文件条目 */
+  const owner = (!stand && state.item && state.item.id === forItemId) ? state.item : null;
+  const head = stand
+    ? `<h2>新建独立办公文件 <span class="muted" style="margin-left:0">在本库生成一条新条目，创建后直接打开编辑器</span></h2>`
+    : `<h2>在正文中新建办公块 <span class="muted" style="margin-left:0">插入到知识文档「${esc(owner ? owner.title : '')}」的正文里</span></h2>`;
+  const fields = stand
+    ? `<div class="field"><label class="lb" for="nfTitle">文件标题（必填）</label><input id="nfTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘报告" autocomplete="off"></div>
+    <div class="grid2"><div class="field"><label class="lb" for="nfCat">分类（可空，默认未分类）</label><input id="nfCat" maxlength="20" placeholder="如：项目资料" autocomplete="off"></div>
+    <div class="field"><label class="lb" for="nfTopic">主题（默认 通用）</label><input id="nfTopic" maxlength="30" value="通用" autocomplete="off"></div></div>`
+    : `<div class="field"><label class="lb" for="nfTitle">办公块标题（必填）</label><input id="nfTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘报告" autocomplete="off"></div>`;
+  const hint = stand
+    ? `创建后在本库生成一条<b>独立的办公文件条目</b>（不属于某篇知识文档的正文），并直接打开归墟编辑器；保存时写成标准 Office 文件（.docx / .xlsx / .pptx）或 .xmind 思维导图，放在该条目自己的 <code>附件/</code> 目录，WPS / Microsoft Office / XMind 可直接打开继续编辑。`
+    : `这块办公内容会长在这篇知识文档的<b>正文里</b>（正文末尾出现一张卡片，可随时打开编辑或下载）：它属于这篇知识文档、不新建独立条目，也不改这篇文档的标题、分类与主题；保存时写成标准 Office 文件（.docx / .xlsx / .pptx）或 .xmind 思维导图，放在本文自己的 <code>附件/</code> 目录，WPS / Microsoft Office / XMind 可直接打开。`;
+  modal(`${head}
+    <div class="nf-kinds" role="tablist" aria-label="${stand ? '新建文件类型' : '办公块类型'}">${Object.keys(NEWFILE_KINDS).map(key => `<button type="button" class="nf-kind${key === k0 ? ' on' : ''}" data-nfk="${key}" aria-pressed="${key === k0}"><svg class="ic"><use href="#${NEWFILE_KINDS[key].icon}"></use></svg><b>${esc(NEWFILE_KINDS[key].label)}</b><i>${esc(NEWFILE_KINDS[key].ext)}</i></button>`).join('')}</div>
     <div class="nf-desc-box"><b id="nfFmt"></b><p class="nf-desc" id="nfDesc"></p></div>
-    <div class="field"><label class="lb" for="nfTitle">办公块标题（必填）</label><input id="nfTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘报告" autocomplete="off"></div>
-    <div class="hint">这块办公内容会长在这篇知识文档的<b>正文里</b>（正文末尾出现一张卡片，可随时打开编辑或下载）：它属于这篇知识文档、不新建独立条目，也不改这篇文档的标题、分类与主题；保存时写成标准 Office 文件（.docx / .xlsx / .pptx）或 .xmind 思维导图，放在本文自己的 <code>附件/</code> 目录，WPS / Microsoft Office / XMind 可直接打开。</div>
-    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="nfGo" type="button">插入并开始编辑</button></div>`, 'nf-modal');
+    ${fields}
+    <div class="hint">${hint}</div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="nfGo" type="button">${stand ? '创建并打开' : '插入并开始编辑'}</button></div>`, 'nf-modal');
   const setKind = (key) => {
     state._nfKind = key; const K = NEWFILE_KINDS[key];
     document.querySelectorAll('.nf-kind').forEach(b => { const on = b.dataset.nfk === key; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
@@ -474,17 +487,71 @@ function openNewFileModal(kind, forItemId) {
   $('#nfGo').onclick = () => once($('#nfGo'), async () => {
     const kk = state._nfKind || k0;
     const title = ($('#nfTitle').value || '').trim();
-    if (!title) { toast('请先填写办公块标题'); $('#nfTitle').focus(); return; }
+    if (!title) { toast(stand ? '请先填写文件标题' : '请先填写办公块标题'); $('#nfTitle').focus(); return; }
     try {
-      const d = await api('/items/' + encodeURIComponent(forItemId) + '/office-blocks', { method: 'POST', timeout: 30000, body: JSON.stringify({ kind: kk, title }) });
-      closeModal();
-      if (d.item) { state.item = d.item; state.detailTab = 'body'; renderDetail(); }
-      await refreshItems();
-      toast(`已在正文插入${NEWFILE_KINDS[kk].label}块：「${d.block.title}」`);
-      setTimeout(() => openBlockEditor(forItemId, d.block.id), 60);
+      if (stand) {
+        const cat = (($('#nfCat') && $('#nfCat').value) || '').trim();
+        const tp = (($('#nfTopic') && $('#nfTopic').value) || '').trim() || '通用';
+        const d = await api('/items/new-file', { method: 'POST', timeout: 30000, body: JSON.stringify({ kind: kk, title, category: cat, topic: tp }) });
+        closeModal();
+        await refreshItems(); await loadLibs();
+        toast(`已新建 ${NEWFILE_KINDS[kk].label}：「${d.item.title}」`);
+        await openItem(d.item.id);
+      } else {
+        const d = await api('/items/' + encodeURIComponent(forItemId) + '/office-blocks', { method: 'POST', timeout: 30000, body: JSON.stringify({ kind: kk, title }) });
+        closeModal();
+        if (d.item) { state.item = d.item; state.detailTab = 'body'; renderDetail(); }
+        await refreshItems();
+        toast(`已在正文插入${NEWFILE_KINDS[kk].label}块：「${d.block.title}」`);
+        setTimeout(() => openBlockEditor(forItemId, d.block.id), 60);
+      }
     } catch (e) { toast(e.message); }
   });
   const t = $('#nfTitle'); if (t) t.focus();
+}
+
+/* 列表栏「＋」弹出菜单（v0.13.2，用户批注：默认弹窗改为弹出菜单，第一项是新建知识文档，其后是七类独立办公文件） */
+function buildNewFilePop() {
+  const pop = $('#newFilePop');
+  if (!pop) return;
+  const kinds = Object.keys(NEWFILE_KINDS);
+  pop.innerHTML = '<span class="bb-pop-lb">新建到本库</span>' +
+    '<button class="bp-item first" type="button" role="menuitem" data-nnew="knowledge" title="新建一篇归墟知识文档（打开后在正文里可插入文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT 办公块）"><svg class="ic"><use href="#i-book"></use></svg><b>新建知识文档</b><i>.md</i></button>' +
+    '<span class="bp-sep"></span><span class="bb-pop-lb">新建独立办公文件（各自一条新条目）</span>' +
+    kinds.map(k => {
+      const K = NEWFILE_KINDS[k];
+      return `<button class="bp-item" type="button" role="menuitem" data-nnew="${esc(k)}" title="新建独立的${esc(K.label)}文件（${esc(K.ext)}），保存为 ${esc(K.fmt)}"><svg class="ic"><use href="#${esc(K.icon)}"></use></svg><b>${esc(K.label)}</b><i>${esc(K.ext)}</i></button>`;
+    }).join('');
+}
+function closeNewFilePop() {
+  const btn = $('#btnNewFile'), pop = $('#newFilePop');
+  if (pop) pop.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+function openNewFilePop() {
+  const btn = $('#btnNewFile'), pop = $('#newFilePop');
+  if (!btn || !pop) return;
+  buildNewFilePop();
+  pop.hidden = false; btn.setAttribute('aria-expanded', 'true');
+  /* 固定定位在「＋」按钮正下方并右对齐；下方放不下时改为向上展开（避免被列表栏裁掉） */
+  try {
+    const r = btn.getBoundingClientRect();
+    const pw = pop.offsetWidth || 240, ph = pop.offsetHeight || 320;
+    let left = r.left + r.width - pw; if (left < 8) left = 8;
+    let top = r.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - 6 - ph);
+    pop.style.left = Math.round(left) + 'px'; pop.style.top = Math.round(top) + 'px';
+  } catch (e) { /* ignore */ }
+}
+function toggleNewFilePop() {
+  const pop = $('#newFilePop');
+  if (!pop) return;
+  if (pop.hidden) openNewFilePop(); else closeNewFilePop();
+}
+function onNewFilePick(v) {
+  closeNewFilePop();
+  if (v === 'knowledge') { openNewDocModal(); return; }
+  if (NEWFILE_KINDS[v]) openNewFileModal(v);
 }
 
 /* ---------- 详情：Markdown 渲染（本地附件离线展示） / 结构化数据 / 页签 ---------- */
@@ -3767,7 +3834,12 @@ function bind() {
   $('#btnSettingsTop').onclick = openSettingsModal;
   /* 列表栏：新建 / 文本入库 / 排序 */
   if ($('#btnNew')) $('#btnNew').onclick = openNewModal;
-  if ($('#btnNewFile')) $('#btnNewFile').onclick = () => openNewDocModal();
+  if ($('#btnNewFile')) $('#btnNewFile').onclick = (e) => { e.stopPropagation(); toggleNewFilePop(); };
+  if ($('#newFilePop')) $('#newFilePop').onclick = (e) => { const b = e.target.closest('[data-nnew]'); if (b) onNewFilePick(b.dataset.nnew); };
+  document.addEventListener('click', (e) => { const dd = $('#newFileDd'); if (dd && !dd.contains(e.target)) closeNewFilePop(); });
+  window.addEventListener('resize', closeNewFilePop);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNewFilePop(); });
+  document.addEventListener('scroll', (e) => { const dd = $('#newFileDd'); if (dd && e.target && dd.contains(e.target)) return; closeNewFilePop(); }, true);
   if ($('#btnNote2')) $('#btnNote2').onclick = () => openNoteModal();
   if ($('#btnNote')) $('#btnNote').onclick = () => openNoteModal();
   $('#sortSel').onchange = e => { state.sort = e.target.value || 'updated'; applyItemFilter(); renderList(); };

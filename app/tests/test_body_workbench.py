@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.13.1 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
+"""归墟 v0.13.2 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
 
 界面按 2026-12-25 三张批注图落地：
   ① 正文铺满详情面板（取消 780px 居中限宽）；
@@ -64,14 +64,14 @@ def main():
         chart = rd(os.path.join(WEB, "office-chart.js"))
 
         # ================= 0) 静态断言 =================
-        check("首页 v0.13.1：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
-              'v0.13.1' in idx and 'src="/body-edit.js?v=0.13.1"' in idx
+        check("首页 v0.13.2：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
+              'v0.13.2' in idx and 'src="/body-edit.js?v=0.13.2"' in idx
               and idx.index("/office-mind.js") < idx.index("/body-edit.js"), "")
 
         # ① 正文铺满详情面板
-        check("app.css：v0.13.1 取消详情 780px 居中限宽（.detail-inner / .detail-inner.has-toc max-width:none）",
+        check("app.css：v0.13.2 取消详情 780px 居中限宽（.detail-inner / .detail-inner.has-toc max-width:none）",
               ".detail-inner, .detail-inner.has-toc{max-width:none" in acss, "")
-        check("app.css：v0.13.1 正文资料区显示比例（--doc-x 顶部间距 X、左右各 3X：.md-main padding var(--doc-x) calc(var(--doc-x) * 3)；正文页签 detail-body 去左右内边距；.md-wrap gap:0；嵌入舞台同步按比例留白）",
+        check("app.css：v0.13.2 正文资料区显示比例（--doc-x 顶部间距 X、左右各 3X：.md-main padding var(--doc-x) calc(var(--doc-x) * 3)；正文页签 detail-body 去左右内边距；.md-wrap gap:0；嵌入舞台同步按比例留白）",
               all(k in acss for k in ("--doc-x:clamp(20px, 2.2vw, 40px)", ".detail-inner.detail-body:has(.md-wrap){padding-left:0;padding-right:0}",
                                       ".workspace > .detail-pane .md-wrap{gap:0}", ".md-main{padding:var(--doc-x) calc(var(--doc-x) * 3) 40px}",
                                       ".body-stage{margin:var(--doc-x) calc(var(--doc-x) * 3) 0;")), "")
@@ -126,7 +126,7 @@ def main():
               all(k in be for k in ("contenteditable", "contenteditable=\"false\"", "getData('text/plain')", "k === 's'", "k === 'z'", "k === 'y'")), "")
 
         # ③ 蓝工具栏：嵌入办公编辑器
-        check("office-core.js：v0.13.1 嵌入工作台 API（enterEmbed / leaveEmbed / attachHost / buildTail / refreshTail / isEmbedOpen / detachEmbed / reattachEmbed / closeEmbed / askEmbedClose）",
+        check("office-core.js：v0.13.2 嵌入工作台 API（enterEmbed / leaveEmbed / attachHost / buildTail / refreshTail / isEmbedOpen / detachEmbed / reattachEmbed / closeEmbed / askEmbedClose）",
               all(k in oc for k in ("function enterEmbed", "function leaveEmbed", "function attachHost", "function buildTail",
                                     "function refreshTail", "O.isEmbedOpen", "O.detachEmbed", "O.reattachEmbed", "O.closeEmbed",
                                     "function askEmbedClose", "classList.add('is-embed')", "classList.add('has-office')",

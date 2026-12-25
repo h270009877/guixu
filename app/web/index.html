@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>归墟 · 本地知识库</title>
-<link rel="stylesheet" href="/app.css?v=0.13.1">
-<link rel="stylesheet" href="/office.css?v=0.13.1">
-<link rel="stylesheet" href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.13.1">
+<link rel="stylesheet" href="/app.css?v=0.13.2">
+<link rel="stylesheet" href="/office.css?v=0.13.2">
+<link rel="stylesheet" href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.13.2">
 </head>
 <body>
 <!-- 图标（SVG sprite，取自界面原型 v5.0 运行时全集：41 个 symbol） -->
@@ -67,7 +67,7 @@
   <aside class="sidebar" aria-label="侧栏">
     <div class="v5-nhead" title="归墟 · 本地知识库">
       <div class="v5-logo"><img src="/logo.png" alt="归墟 Logo" draggable="false"></div>
-      <div class="v5-ntext"><b>归墟</b><small>本地知识库 · v0.13.1</small></div>
+      <div class="v5-ntext"><b>归墟</b><small>本地知识库 · v0.13.2</small></div>
     </div>
     <div class="side-actions" hidden>
       <button class="icon-btn sq" id="btnNote" type="button" title="文本入库：剪贴板摘录 / AI 问答结果"><svg class="ic"><use href="#i-note"></use></svg></button>
@@ -144,7 +144,10 @@
         <div class="list-title-row">
           <div class="list-title-wrap"><h1 id="listTitle">全部知识</h1><span class="list-count" id="listCount">共 0 篇</span></div>
           <div class="list-tools">
-            <button class="icon-btn" id="btnNewFile" type="button" title="新建知识文档（打开后在正文里插入文档 / 表格 / 画图 / 数据表 / PPT 办公块）" aria-label="新建知识文档"><svg class="ic"><use href="#i-plus"></use></svg></button>
+            <div class="bb-dd" id="newFileDd">
+              <button class="icon-btn" id="btnNewFile" type="button" aria-haspopup="true" aria-expanded="false" title="新建（知识文档 / 文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT）" aria-label="新建"><svg class="ic"><use href="#i-plus"></use></svg></button>
+              <div class="bb-pop new-pop" id="newFilePop" role="menu" aria-label="新建" hidden></div>
+            </div>
             <select id="sortSel" title="排序方式"><option value="updated">按更新时间</option><option value="created">按导入时间</option><option value="title">按标题</option></select>
           </div>
         </div>
@@ -166,12 +169,12 @@
 
 <div class="toast-wrap"><div id="toast" class="toast" role="status" aria-live="polite"></div></div>
 <div id="modalRoot"></div>
-<script src="/app.js?v=0.13.1"></script>
-<script src="/office-core.js?v=0.13.1"></script>
-<script src="/office-grid.js?v=0.13.1"></script>
-<script src="/office-canvas.js?v=0.13.1"></script>
-<script src="/office-chart.js?v=0.13.1"></script>
-<script src="/office-mind.js?v=0.13.1"></script>
-<script src="/body-edit.js?v=0.13.1"></script>
+<script src="/app.js?v=0.13.2"></script>
+<script src="/office-core.js?v=0.13.2"></script>
+<script src="/office-grid.js?v=0.13.2"></script>
+<script src="/office-canvas.js?v=0.13.2"></script>
+<script src="/office-chart.js?v=0.13.2"></script>
+<script src="/office-mind.js?v=0.13.2"></script>
+<script src="/body-edit.js?v=0.13.2"></script>
 </body>
 </html>
