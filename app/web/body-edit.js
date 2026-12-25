@@ -257,6 +257,9 @@
         <button class="tb-btn" type="button" data-bcmd="underline" title="下划线（Ctrl+U）"><u>U</u></button>
         <button class="tb-btn" type="button" data-bcmd="strike" title="删除线"><s>S</s></button>
         <label class="tb-color" title="文字颜色"><span style="font-weight:600">A</span><input type="color" id="beColor" value="#C0392B" aria-label="文字颜色"></label>
+        <button class="tb-btn txt" type="button" data-bcmd="hl" title="高亮所选文字（黄色底色，保存为 Markdown 里的 mark 标签；Ctrl+Shift+H）">高亮</button>
+        <button class="tb-btn txt" type="button" data-bcmd="clearformat" title="清除所选文字的格式（加粗 / 斜体 / 下划线 / 删除线 / 高亮 / 颜色）">清格式</button>
+        <button class="tb-btn txt" type="button" data-bcmd="formatbrush" title="格式刷：把光标放到带格式的文字上（或选中它）→ 点格式刷 → 再选中要套用格式的文字；Esc 取消">格式刷</button>
         <span class="tb-sep"></span>
         <button class="tb-btn" type="button" data-bcmd="align-left" title="左对齐">${ALIGN_IC('<path d="M2.5 4h11M2.5 8h7.5M2.5 12h11"/>')}</button>
         <button class="tb-btn" type="button" data-bcmd="align-center" title="居中">${ALIGN_IC('<path d="M2.5 4h11M4.25 8h7.5M2.5 12h11"/>')}</button>
@@ -266,6 +269,10 @@
         <button class="tb-btn txt" type="button" data-bcmd="numbered" title="编号列表">1. 编号</button>
         <button class="tb-btn txt" type="button" data-bcmd="quote" title="引用">❝ 引用</button>
         <span class="tb-sep"></span>
+        <div class="bb-dd be-ins-dd" id="beAddDd">
+          <button class="tb-btn txt" type="button" id="beAddBtn" aria-haspopup="true" aria-expanded="false" title="插入：表格 / 图片 / 分隔线 / 代码块（也可在空段落输入斜杠 / 唤出）">＋ 插入<svg class="ic car"><use href="#i-chevron-down"></use></svg></button>
+          <div class="bb-pop ins-pop" id="beAddPop" role="menu" aria-label="插入" hidden></div>
+        </div>
         <button class="tb-btn txt" type="button" data-bcmd="table" title="插入 3×3 表格">▦ 表格</button>
         <button class="tb-btn txt" type="button" data-bcmd="image" title="插入图片（≤ 2 MB，随正文保存）">🖼 图片</button>
         <button class="tb-btn txt" type="button" data-bcmd="hr" title="插入分隔线">— 分隔线</button>
@@ -395,6 +402,21 @@
     const b = cur.bar.querySelector('#beMenu'); if (b) b.setAttribute('aria-expanded', 'false');
     const cp = cur.bar.querySelector('#beCodePop'); if (cp) cp.hidden = true;
     const cbtn = cur.bar.querySelector('#beCodeBtn'); if (cbtn) cbtn.setAttribute('aria-expanded', 'false');
+    const ip = cur.bar.querySelector('#beAddPop'); if (ip) ip.hidden = true;
+    const ib = cur.bar.querySelector('#beAddBtn'); if (ib) ib.setAttribute('aria-expanded', 'false');
+  }
+  /* v0.16.0：统一「＋ 插入」下拉（与旧按钮走同一批命令：insertTable / insertImageFile / insertHr / cbInsert） */
+  function toggleAddPop() {
+    if (!cur) return;
+    const pop = cur.bar.querySelector('#beAddPop'), btn = cur.bar.querySelector('#beAddBtn');
+    if (!pop || !btn) return;
+    const willOpen = pop.hidden;
+    closePops();
+    if (willOpen) {
+      pop.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      try { if (pop.getBoundingClientRect().right > window.innerWidth - 8) pop.classList.add('left'); } catch (e) { /* ignore */ }
+    }
   }
   function openPop() {
     if (!cur) return;
@@ -420,10 +442,21 @@
         '<button class="bb-menu-item" type="button" data-bm="save"><span>保存正文</span><kbd>Ctrl+S</kbd></button>' +
         '<button class="bb-menu-item" type="button" data-bm="undo"><span>撤销</span><kbd>Ctrl+Z</kbd></button>' +
         '<button class="bb-menu-item" type="button" data-bm="redo"><span>重做</span><kbd>Ctrl+Y</kbd></button>' +
+        '<button class="bb-menu-item" type="button" data-bm="find"><span>页内查找</span><kbd>Ctrl+F</kbd></button>' +
+        '<button class="bb-menu-item" type="button" data-bm="keys"><span>快捷键</span><kbd>?</kbd></button>' +
         '<span class="bp-sep"></span>' +
         '<button class="bb-menu-item" type="button" data-bm="versions"><span>查看历史版本</span></button>' +
         '<button class="bb-menu-item" type="button" data-bm="ctx"><span>复制为 AI 上下文</span></button>' +
         '<button class="bb-menu-item" type="button" data-bm="export"><span>导出 Markdown 文件</span></button>';
+    }
+    const ins = cur.bar.querySelector('#beAddPop');
+    if (ins) {
+      ins.innerHTML =
+        '<span class="bb-pop-lb">插入到光标处</span>' +
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="table"><span>▦ 表格（3×3）</span></button>' +
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="image"><span>🖼 图片（≤ 2 MB）</span></button>' +
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="hr"><span>— 分隔线</span></button>' +
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="code"><span>代码块 / 代码区</span></button>';
     }
   }
 
@@ -490,6 +523,12 @@
       return true;
     } catch (e) { return false; }
   }
+  /* v0.16.0：粘贴 / 拖入的图片文件识别（MIME 或常见后缀；真正是否受支持仍由 insertImageFile 的 data URL 校验兜底） */
+  function isImageFile(f) {
+    if (!f) return false;
+    if (/^image\//i.test(f.type || '')) return true;
+    return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(f.name || '');
+  }
   function insertImageFile(file) {
     if (!canEdit() || !file) return;
     if (file.size > 2 * 1024 * 1024) { toast('图片不能超过 2 MB（图片会随正文一起保存）'); return; }
@@ -504,6 +543,381 @@
       toast('已插入图片，保存后随正文一起写入');
     };
     rd.readAsDataURL(file);
+  }
+
+  /* ======================================================================
+     五之零、v0.16.0 文字格式三件套：高亮（mark）/ 清除格式 / 格式刷
+     —— 只处理 Markdown 能保真往返的行内格式（加粗/斜体/下划线/删除线/高亮/文字颜色）；
+        字号/字体族/复杂背景色序列化会丢，不做假按钮；图片缩放拖动同样不做
+     ====================================================================== */
+  function inlineHost(node) {
+    if (!cur || !node) return null;
+    const el = node.nodeType === 3 ? node.parentElement : (node.nodeType === 1 ? node : null);
+    if (!el || !cur.article.contains(el)) return null;
+    return el;
+  }
+  function closestInside(node, sel) {
+    let el = inlineHost(node);
+    while (el && el !== cur.article) {
+      try { if (el.matches && el.matches(sel)) return el; } catch (e) { /* ignore */ }
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function blockOfRange(r) {
+    if (!r) return null;
+    const a = topBlockOf(r.startContainer), b = topBlockOf(r.endContainer);
+    return (a && a === b && cur && cur.article.contains(a)) ? a : null;
+  }
+  function unwrapInlineEl(el) {
+    const p = el && el.parentNode;
+    if (!p) return;
+    while (el.firstChild) p.insertBefore(el.firstChild, el);
+    p.removeChild(el);
+    try { if (p.normalize) p.normalize(); } catch (e) { /* ignore */ }
+  }
+  function selectNodes(first, last) {
+    if (!cur || !first || !last) return;
+    try {
+      const r2 = document.createRange();
+      r2.setStartBefore(first); r2.setEndAfter(last);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r2);
+      cur.lastRange = r2.cloneRange();
+    } catch (e) { /* ignore */ }
+  }
+
+  /* 高亮：选中文字 -> 包 mark；选区已在高亮内 -> 拆掉 mark（只允许同一段落内，避免跨块包成非法嵌套） */
+  function toggleHighlight() {
+    if (!canEdit()) return;
+    const r = getRange();
+    if (!r) { toast('请先把光标放到正文里'); return; }
+    if (r.collapsed) { toast('请先选中要设置高亮的文字'); return; }
+    if (!blockOfRange(r)) { toast('请在同一段内选择文字后再设置高亮'); return; }
+    const mkS = closestInside(r.startContainer, 'mark');
+    const mkE = closestInside(r.endContainer, 'mark');
+    if (mkS && mkS === mkE) {
+      commitHistoryNow();
+      unwrapInlineEl(mkS);
+      markDirty(); commitSoon(); syncTbState();
+      return;
+    }
+    /* 选区正好落在整段高亮的「外沿」（点完高亮后编辑器把选区设成 startBefore(mark)..endAfter(mark)）：
+       再点一次 / 再按一次 Ctrl+Shift+H = 取消高亮，避免 <mark><mark> 套娃 */
+    let wholeMk = null;
+    if (!mkS && !mkE) {
+      const hits = Array.from(cur.article.querySelectorAll('mark')).filter(m => { try { return r.intersectsNode(m); } catch (e) { return false; } });
+      if (hits.length === 1) {
+        const m = hits[0];
+        try {
+          const rm = document.createRange(); rm.selectNode(m);
+          const covers = r.compareBoundaryPoints(Range.START_TO_START, rm) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, rm) >= 0;
+          if (covers && r.toString() === String(m.textContent || '')) wholeMk = m;
+        } catch (e) { /* ignore */ }
+      }
+    }
+    if (wholeMk) {
+      commitHistoryNow();
+      const kFirst = wholeMk.firstChild, kLast = wholeMk.lastChild;
+      unwrapInlineEl(wholeMk);
+      if (kFirst && kLast && kFirst.parentNode) selectNodes(kFirst, kLast);
+      markDirty(); commitSoon(); syncTbState();
+      return;
+    }
+    if (mkS || mkE) { toast('选区跨了高亮边界：请把要设置高亮的文字选完整'); return; }
+    commitHistoryNow();
+    try {
+      const frag = r.extractContents();
+      const mk = document.createElement('mark');
+      mk.appendChild(frag);
+      r.insertNode(mk);
+      selectNodes(mk, mk);
+    } catch (e) { toast('设置高亮失败：请缩小选区后重试'); return; }
+    markDirty(); commitSoon(); syncTbState();
+  }
+
+  /* 清除格式：去掉选区里的行内格式标签（链接 / 行内代码属于语义，保留） */
+  const FMT_UNWRAP_SEL = 'b,strong,i,em,u,ins,s,strike,del,mark,sub,sup,span,font';
+  function clearFormat() {
+    if (!canEdit()) return;
+    const r = getRange();
+    if (!r) { toast('请先把光标放到正文里'); return; }
+    if (r.collapsed) { toast('请先选中要清除格式的文字'); return; }
+    if (!blockOfRange(r)) { toast('请在同一段内选择文字后再清除格式'); return; }
+    commitHistoryNow();
+    try {
+      const frag = r.extractContents();
+      const box = document.createElement('span');
+      box.appendChild(frag);
+      Array.from(box.querySelectorAll(FMT_UNWRAP_SEL)).forEach(el => unwrapInlineEl(el));
+      if (!box.firstChild) { toast('所选内容没有可清除的格式'); return; }
+      const first = box.firstChild, last = box.lastChild;
+      r.insertNode(box);
+      const parent = box.parentNode;
+      while (box.firstChild) parent.insertBefore(box.firstChild, box);
+      parent.removeChild(box);
+      if (parent.normalize) parent.normalize();
+      /* 选区边界正好落在格式标签里（extractContents 不会把外层标签带进片段）时，再拆掉起点祖先格式 */
+      const r2 = getRange();
+      if (r2) {
+        let el = closestInside(r2.startContainer, FMT_UNWRAP_SEL);
+        while (el && cur.article.contains(el)) {
+          const up = el.parentElement;
+          unwrapInlineEl(el);
+          /* 只继续拆「仍是行内格式标签」的父级；p / 正文容器绝不能被当成格式标签拆掉 */
+          el = up ? closestInside(up, FMT_UNWRAP_SEL) : null;
+        }
+      }
+      selectNodes(first, last);
+    } catch (e) { toast('清除格式失败：请缩小选区后重试'); return; }
+    markDirty(); commitSoon(); syncTbState();
+    toast('已清除所选文字的格式');
+  }
+
+  /* 格式刷：先取光标/选区处的格式 -> 再选中目标文字套用（与高亮一样限定单段） */
+  function captureFormatAt(r) {
+    const fmt = { bold: false, italic: false, underline: false, strike: false, mark: false, color: '' };
+    if (!cur || !r) return fmt;
+    const blk = topBlockOf(r.startContainer);
+    if (!blk || !cur.article.contains(blk)) return fmt;
+    let el = r.startContainer.nodeType === 3 ? r.startContainer.parentElement : r.startContainer;
+    while (el && el !== blk && el !== cur.article) {
+      const tn = el.tagName ? el.tagName.toLowerCase() : '';
+      if (tn === 'b' || tn === 'strong') fmt.bold = true;
+      else if (tn === 'i' || tn === 'em') fmt.italic = true;
+      else if (tn === 'u' || tn === 'ins') fmt.underline = true;
+      else if (tn === 's' || tn === 'strike' || tn === 'del') fmt.strike = true;
+      else if (tn === 'mark') fmt.mark = true;
+      else if (tn === 'span' || tn === 'font') {
+        const st = el.style || {};
+        const c = colorHex(tn === 'font' ? el.getAttribute('color') : st.color);
+        if (c) fmt.color = c;
+        const deco = String(st.textDecorationLine || st.textDecoration || '').toLowerCase();
+        if (deco.indexOf('underline') >= 0) fmt.underline = true;
+        if (deco.indexOf('line-through') >= 0) fmt.strike = true;
+        const fw = String(st.fontWeight || '');
+        if (fw === 'bold' || fw === 'bolder' || Number(fw) >= 600) fmt.bold = true;
+        if (st.fontStyle === 'italic' || st.fontStyle === 'oblique') fmt.italic = true;
+      }
+      el = el.parentElement;
+    }
+    return fmt;
+  }
+  function formatHasAny(f) { return !!(f && (f.bold || f.italic || f.underline || f.strike || f.mark || f.color)); }
+  function cancelFormatBrush(msg) {
+    if (cur && cur.fmtBrush) { cur.fmtBrush = null; syncTbState(); if (msg) toast(msg); }
+  }
+  function startFormatBrush() {
+    if (!canEdit()) return;
+    if (cur.fmtBrush) { cancelFormatBrush('已取消格式刷'); return; }
+    const r = getRange();
+    if (!r) { toast('请先把光标放到带格式的文字上（或选中它），再点格式刷'); return; }
+    const f = captureFormatAt(r);
+    if (!formatHasAny(f)) { toast('光标所在的文字没有任何格式可复制：请放到加粗 / 斜体 / 颜色 / 高亮等文字上'); return; }
+    cur.fmtBrush = f;
+    syncTbState();
+    toast('格式刷已开启：请选中要套用格式的文字（Esc 取消）');
+  }
+  function applyFormatBrush(r) {
+    if (!canEdit() || !cur.fmtBrush || !r || r.collapsed) return false;
+    const f = cur.fmtBrush;
+    if (!blockOfRange(r)) { toast('请在同一段内选择要套用格式的文字'); return false; }
+    commitHistoryNow();
+    try {
+      const frag = r.extractContents();
+      const text = String(frag.textContent || '');
+      if (!text) { cancelFormatBrush(); return false; }
+      /* 覆盖式套用：把选区内容摊平为纯文本，再按捕获的格式重新包裹 */
+      let node = document.createTextNode(text);
+      const wrapEl = (tag) => { const el = document.createElement(tag); el.appendChild(node); node = el; };
+      if (f.bold) wrapEl('strong');
+      if (f.italic) wrapEl('em');
+      if (f.mark) wrapEl('mark');
+      if (f.underline) wrapEl('u');
+      if (f.strike) wrapEl('s');
+      if (f.color) { const sp = document.createElement('span'); sp.style.color = f.color; sp.appendChild(node); node = sp; }
+      r.insertNode(node);
+      selectNodes(node, node);
+    } catch (e) { toast('套用格式失败：请缩小选区后重试'); return false; }
+    cur.fmtBrush = null;
+    markDirty(); commitSoon(); syncTbState();
+    toast('已套用格式（格式刷已关闭）');
+    return true;
+  }
+
+  /* ======================================================================
+     五之零二、v0.16.0 斜杠命令：空段落里输入 / 唤出插入菜单（表格 / 图片 / 分隔线 / 代码块 / 标题 / 引用 / 列表）
+     ====================================================================== */
+  const SLASH_ITEMS = [
+    ['table', '▦ 表格', '插入 3×3 表格'],
+    ['image', '🖼 图片', '插入本机图片（≤ 2 MB）'],
+    ['hr', '— 分隔线', '插入分隔线'],
+    ['code', '⌘ 代码块', '插入代码区（可换语言）'],
+    ['h2', 'H1 标题', '把当前段变成标题（Markdown 二级标题）'],
+    ['quote', '❝ 引用', '把当前段变成引用'],
+    ['bullet', '• 列表', '项目符号列表'],
+    ['numbered', '1. 编号', '编号列表']
+  ];
+  let slashEl = null;
+  let slashIdx = 0;
+  let slashOpen = false;
+  function ensureSlashEl() {
+    if (slashEl && slashEl.isConnected) return slashEl;
+    slashEl = document.createElement('div');
+    slashEl.id = 'beSlashPop';
+    slashEl.className = 'bb-pop slash-pop';
+    slashEl.setAttribute('role', 'menu');
+    slashEl.setAttribute('aria-label', '斜杠插入命令');
+    slashEl.hidden = true;
+    slashEl.innerHTML = '<span class="bb-pop-lb">插入 / 块命令（↑↓ 选择，Enter 执行，Esc 关闭）</span>' +
+      SLASH_ITEMS.map((it, i) => '<button class="bb-menu-item" type="button" role="menuitem" data-slash="' + it[0] + '"><span>' + it[1] + '</span><kbd>' + it[2] + '</kbd></button>').join('');
+    slashEl.addEventListener('mousedown', e => e.preventDefault());
+    slashEl.addEventListener('click', e => {
+      const b = e.target.closest('[data-slash]');
+      if (b) { e.stopPropagation(); execSlashAt(b.dataset.slash); }
+    });
+    document.body.appendChild(slashEl);
+    return slashEl;
+  }
+  function paintSlash() {
+    if (!slashEl) return;
+    Array.from(slashEl.querySelectorAll('[data-slash]')).forEach((b, i) => {
+      b.classList.toggle('on', i === slashIdx);
+      b.setAttribute('aria-selected', i === slashIdx ? 'true' : 'false');
+    });
+  }
+  function closeSlash() {
+    if (slashEl) slashEl.hidden = true;
+    slashOpen = false;
+  }
+  function openSlash() {
+    const el = ensureSlashEl();
+    slashIdx = 0;
+    paintSlash();
+    el.hidden = false;
+    slashOpen = true;
+    const r = getRange();
+    let rect = null;
+    try { rect = r ? r.getBoundingClientRect() : null; } catch (e) { rect = null; }
+    let left = 40, top = 120;
+    if (rect && (rect.left || rect.top || rect.bottom)) { left = rect.left; top = rect.bottom + 6; }
+    else if (cur && cur.bar) { try { const h = cur.bar.getBoundingClientRect(); left = h.left + 120; top = h.bottom + 6; } catch (e) { /* ignore */ } }
+    const vw = window.innerWidth || 1200, vh = window.innerHeight || 800;
+    el.style.left = Math.max(8, Math.min(vw - 260, left)) + 'px';
+    el.style.top = Math.max(8, Math.min(vh - 60, top)) + 'px';
+    try {
+      const h = el.getBoundingClientRect().height || 0;
+      if (top + h > vh - 8) el.style.top = Math.max(8, (rect ? rect.top : top) - h - 6) + 'px';
+    } catch (e) { /* ignore */ }
+  }
+  /* 空段落里刚敲下 "/" 时唤出；别的输入一律收起 */
+  function maybeSlash() {
+    if (!canEdit()) { closeSlash(); return; }
+    const r = getRange();
+    if (!r || !r.collapsed) { closeSlash(); return; }
+    const blk = topBlockOf(r.startContainer);
+    if (!blk || cbBlockOf(r.startContainer)) { closeSlash(); return; }
+    const tn = r.startContainer;
+    if (!tn || tn.nodeType !== 3) { closeSlash(); return; }
+    const off = r.startOffset;
+    const v = String(tn.nodeValue || '');
+    if (v.slice(0, off) !== '/' || v.slice(off) !== '' || String(blk.textContent || '') !== '/') { closeSlash(); return; }
+    if (!slashOpen) openSlash();
+  }
+  /* 执行斜杠命令：先删掉占位的 "/"，再调与工具栏完全相同的命令函数 */
+  function execSlashAt(key) {
+    if (!canEdit() || !key) { closeSlash(); return; }
+    closeSlash();
+    const r = getRange();
+    if (r && r.collapsed && r.startContainer.nodeType === 3 && r.startOffset >= 1) {
+      const tn = r.startContainer;
+      const blk = topBlockOf(tn);
+      const off = r.startOffset;
+      const rr = document.createRange();
+      rr.setStart(tn, off - 1); rr.setEnd(tn, off);
+      const sel = window.getSelection();
+      try {
+        sel.removeAllRanges(); sel.addRange(rr);
+        document.execCommand('delete', false, null);
+      } catch (e) {
+        const v = String(tn.nodeValue || '');
+        tn.nodeValue = v.slice(0, off - 1) + v.slice(off);
+      }
+      /* 删除占位 / 后浏览器可能把空文本节点一起删掉：光标必须放回仍然连在正文里的节点，
+         否则后面的表格 / 分隔线 / 标题 / 列表命令拿不到选区，只会提示「请先把光标放到正文里」 */
+      try {
+        const r2 = document.createRange();
+        if (tn.isConnected && cur.article.contains(tn)) {
+          r2.setStart(tn, Math.min(Math.max(0, String(tn.nodeValue || '').length), Math.max(0, off - 1)));
+        } else if (blk && blk.isConnected && cur.article.contains(blk)) {
+          r2.setStart(blk, 0);
+        } else {
+          r2.setStart(cur.article, 0);
+        }
+        r2.collapse(true);
+        focusArticle();
+        sel.removeAllRanges(); sel.addRange(r2);
+        if (cur) cur.lastRange = r2.cloneRange();
+      } catch (e) { /* ignore */ }
+    }
+    markDirty(); commitSoon();
+    if (key === 'table') insertTable();
+    else if (key === 'image') { const fi = cur.bar.querySelector('#beFile'); if (fi) { fi.value = ''; fi.click(); } }
+    else if (key === 'hr') insertHr();
+    else if (key === 'code') cbInsert();
+    else if (key === 'h2') setBlock('h2');
+    else if (key === 'quote') setBlock('blockquote');
+    else if (key === 'bullet') exec('insertUnorderedList');
+    else if (key === 'numbered') exec('insertOrderedList');
+    syncTbState();
+  }
+  function handleSlashKey(e) {
+    if (!slashOpen) return false;
+    const k = String(e.key || '');
+    if (k === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); slashIdx = (slashIdx + 1) % SLASH_ITEMS.length; paintSlash(); return true; }
+    if (k === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); slashIdx = (slashIdx - 1 + SLASH_ITEMS.length) % SLASH_ITEMS.length; paintSlash(); return true; }
+    if (k === 'Enter') { e.preventDefault(); e.stopPropagation(); const it = SLASH_ITEMS[slashIdx]; execSlashAt(it ? it[0] : ''); return true; }
+    if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSlash(); return true; }
+    if (k === 'Tab') { closeSlash(); return false; }
+    return false;
+  }
+
+  /* ======================================================================
+     五之零三、v0.16.0 快捷键帮助（只读弹窗：只列当前版本真实可用的键位）
+     ====================================================================== */
+  function showKeysPanel() {
+    const groups = [
+      ['保存与撤销', [
+        ['Ctrl + S', '保存正文（弹窗打开时不触发）'],
+        ['Ctrl + Z', '撤销'],
+        ['Ctrl + Y / Ctrl + Shift + Z', '重做']
+      ]],
+      ['文字格式（光标在正文编辑区里）', [
+        ['Ctrl + B', '加粗'],
+        ['Ctrl + I', '斜体'],
+        ['Ctrl + U', '下划线'],
+        ['Ctrl + Shift + H', '高亮所选文字（再按一次取消）'],
+        ['Esc', '关闭下拉菜单 / 取消图片选中 / 取消格式刷']
+      ]],
+      ['代码区（光标在代码区内）', [
+        ['Enter', '代码内换行，不跳出代码区'],
+        ['Tab', '缩进 2 个空格'],
+        ['Shift + Tab', '减少缩进'],
+        ['Backspace', '在代码区第一行行首：取消代码区（文字保留）']
+      ]],
+      ['选中图片时', [
+        ['Delete / Backspace', '删除选中的图片'],
+        ['Esc', '取消选中图片']
+      ]],
+      ['插入与查找', [
+        ['在空段落输入 /', '唤出插入菜单（表格 / 图片 / 分隔线 / 代码块 / 标题 / 引用 / 列表）'],
+        ['Ctrl + F', '页内查找（焦点在详情区域时；不会抢左侧列表的浏览器查找）'],
+        ['Enter / Shift + Enter', '查找下一处 / 上一处'],
+        ['↑ / ↓ + Enter', '斜杠菜单里选择并执行']
+      ]]
+    ];
+    modal(`<h2>快捷键 <span class="muted" style="margin-left:0;font-weight:400">仅列出当前版本真实可用的键位</span></h2>
+      <div class="keys-panel">${groups.map(g => `<div class="keys-g"><div class="keys-gt">${esc(g[0])}</div>${g[1].map(r => `<div class="keys-row"><kbd>${esc(r[0])}</kbd><span>${esc(r[1])}</span></div>`).join('')}</div>`).join('')}</div>
+      <div class="foot"><button class="btn primary" type="button" data-close>知道了</button></div>`);
   }
 
   /* ======================================================================
@@ -1239,6 +1653,15 @@
       try { on = document.queryCommandState(pair[1]); } catch (e) { /* ignore */ }
       b.classList.toggle('on', !!on);
     });
+    /* v0.16.0：高亮 / 格式刷的按下态 */
+    const hlB = cur.bar.querySelector('[data-bcmd="hl"]');
+    if (hlB) {
+      let on = false;
+      try { const r = getRange(); if (r) on = !!(closestInside(r.startContainer, 'mark') || closestInside(r.endContainer, 'mark')); } catch (e) { /* ignore */ }
+      hlB.classList.toggle('on', on);
+    }
+    const fb = cur.bar.querySelector('[data-bcmd="formatbrush"]');
+    if (fb) fb.classList.toggle('on', !!cur.fmtBrush);
   }
 
   function onSelChange() {
@@ -1440,8 +1863,9 @@
     /* ---- 引用事件（destroy 时移除） ---- */
     inst.onDocDown = (e) => {
       if (!cur || cur !== inst) return;
-      if (e.target.closest && e.target.closest('.bb-dd, #beCodeBtn, #beCodePop')) return;
+      if (e.target.closest && e.target.closest('.bb-dd, #beCodeBtn, #beCodePop, #beSlashPop')) return;
       closePops();
+      closeSlash();
     };
     inst.onKeyDown = (e) => {
       if (!cur || cur !== inst) return;
@@ -1454,6 +1878,8 @@
         }
         return;
       }
+      /* v0.16.0：斜杠菜单打开时 ↑↓ 选择 / Enter 执行 / Esc 关闭 */
+      if (slashOpen && handleSlashKey(e)) return;
       /* 选中图片时 Esc 取消选中（弹窗输入框里按 Esc 不算：交给弹窗自己关闭；焦点落在弹窗外也能取消） */
       if (k === 'escape' && cur.selFig) {
         const ae0 = document.activeElement;
@@ -1464,8 +1890,15 @@
       if (!inEditor) return;
       if (mod && k === 'z') { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) redo(); else undo(); return; }
       if (mod && k === 'y') { e.preventDefault(); e.stopPropagation(); redo(); return; }
-      if (k === 'escape') { if (cur.selFig) { clearFigSel(); return; } closePops(); return; }
+      if (k === 'escape') {
+        if (cur.selFig) { clearFigSel(); return; }
+        if (cur.fmtBrush) { cancelFormatBrush('已取消格式刷'); return; }
+        if (slashOpen) { closeSlash(); return; }
+        closePops(); return;
+      }
       if (!canEdit()) return;
+      /* v0.16.0：Ctrl+Shift+H 切换高亮（与工具栏「高亮」同一命令） */
+      if (mod && e.shiftKey && k === 'h') { e.preventDefault(); e.stopPropagation(); toggleHighlight(); return; }
       /* 选中图片对象时：Delete / Backspace 直接删掉这张图（光标已折叠到图片后面，不拦的话只会删到相邻文字） */
       if (cur.selFig && (k === 'delete' || k === 'backspace')) { e.preventDefault(); e.stopPropagation(); deleteFig(); return; }
       /* v0.14.0 代码区键盘：Enter 换行不出块 / Tab 缩进 / Shift+Tab 减缩进 / 块首 Backspace 优先取消代码区 */
@@ -1554,8 +1987,17 @@
       /* 代码区正文输入：同步空态占位符 / 复制按钮可用态 / 标签（标题栏 chrome 不计入正文） */
       if (ev && ev.target) cbSyncFromNode(ev.target);
       markDirty(); commitSoon();
+      /* v0.16.0：空段落里刚敲下 "/" → 唤出斜杠插入菜单 */
+      maybeSlash();
     };
     articleEl.addEventListener('input', inst.onInput);
+    /* v0.16.0：格式刷开启后，在正文里拖选完文字（mouseup）即套用捕获的格式 */
+    inst.onArticleUp = () => {
+      if (!cur || cur !== inst || cur.readonly || !cur.fmtBrush) return;
+      const r = getRange();
+      if (r && !r.collapsed) applyFormatBrush(r);
+    };
+    articleEl.addEventListener('mouseup', inst.onArticleUp);
     articleEl.addEventListener('paste', e => {
       if (!cur || cur !== inst) return;
       e.preventDefault();
@@ -1571,13 +2013,51 @@
         cbSync(inCodeBlk); markDirty(); commitSoon();
         return;
       }
+      /* v0.16.0：剪贴板里是图片（截图 / 复制的图）→ 走与工具栏「图片」相同的 insertImageFile（≤ 2 MB、类型校验、随正文保存） */
+      const fl = [];
+      try { if (cd.files && cd.files.length) Array.from(cd.files).forEach(f => fl.push(f)); } catch (err) { /* ignore */ }
+      let img = null;
+      for (let i = 0; i < fl.length; i++) { if (isImageFile(fl[i])) { img = fl[i]; break; } }
+      if (img) {
+        if (pr) { try { cur.lastRange = pr.cloneRange(); } catch (err) { /* ignore */ } }
+        insertImageFile(img);
+        if (fl.length > 1) toast('已插入剪贴板里的图片（一次只插入一张）');
+        return;
+      }
       /* v0.14.0：粘贴 <pre><code> / 外部带标题栏的代码区 → 识别为代码区（按 language 生成标签，只取代码正文） */
       const codeInfo = cbPasteCodeInfo(html, txt);
       if (codeInfo) { cbPasteAsCodeBlock(codeInfo); return; }
       try { document.execCommand('insertText', false, txt); } catch (err) { /* ignore */ }
       markDirty(); commitSoon();
     });
-    articleEl.addEventListener('drop', e => { if (cur === inst && !cur.readonly) e.preventDefault(); });
+    /* v0.16.0：拖入图片到正文 → 按落点插入；非图片文件拦下并提示（避免浏览器直接打开文件） */
+    articleEl.addEventListener('drop', e => {
+      if (!cur || cur !== inst) return;
+      e.preventDefault();
+      if (cur.readonly) return;
+      const dt = e.dataTransfer || {};
+      const files = [];
+      try { if (dt.files && dt.files.length) Array.from(dt.files).forEach(f => files.push(f)); } catch (err) { /* ignore */ }
+      let img = null;
+      for (let i = 0; i < files.length; i++) { if (isImageFile(files[i])) { img = files[i]; break; } }
+      if (!img) { if (files.length) toast('只支持拖入图片文件（png / jpg / gif / webp / bmp / avif，≤ 2 MB）'); return; }
+      let placed = false;
+      try {
+        let rng = null;
+        if (document.caretRangeFromPoint) rng = document.caretRangeFromPoint(e.clientX, e.clientY);
+        else if (document.caretPositionFromPoint) {
+          const p = document.caretPositionFromPoint(e.clientX, e.clientY);
+          if (p) { rng = document.createRange(); rng.setStart(p.offsetNode, p.offset); rng.collapse(true); }
+        }
+        if (rng && cur.article.contains(rng.startContainer)) {
+          const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(rng);
+          cur.lastRange = rng.cloneRange(); placed = true;
+        }
+      } catch (err) { /* ignore */ }
+      if (!placed) focusArticle();
+      insertImageFile(img);
+      if (files.length > 1) toast('已插入拖入的图片（一次只插入一张）');
+    });
     articleEl.addEventListener('click', e => {
       if (!cur || cur !== inst || cur.readonly) return;
       const fig = e.target && e.target.closest ? e.target.closest('figure.md-figure') : null;
@@ -1604,6 +2084,20 @@
     if (codePopEl) codePopEl.addEventListener('mousedown', e => e.preventDefault());
     if (tb) tb.addEventListener('click', e => {
       if (!cur || cur !== inst) return;
+      /* v0.16.0：「＋ 插入」下拉（表格 / 图片 / 分隔线 / 代码块）—— 与旧按钮调同一批命令函数 */
+      const insBtn = e.target.closest('#beAddBtn');
+      if (insBtn) { if (!cur.readonly) toggleAddPop(); return; }
+      const insItem = e.target.closest('[data-add]');
+      if (insItem) {
+        if (cur.readonly) return;
+        closePops();
+        const ia = insItem.dataset.add;
+        if (ia === 'table') insertTable();
+        else if (ia === 'image') { const fi = barEl.querySelector('#beFile'); if (fi) { fi.value = ''; fi.click(); } }
+        else if (ia === 'hr') insertHr();
+        else if (ia === 'code') cbInsert();
+        return;
+      }
       /* v0.14.0 代码区菜单：按钮开关 / 菜单项（包裹·插入·取消）/ 语言选择 */
       const codeBtn = e.target.closest('#beCodeBtn');
       if (codeBtn) { if (!cur.readonly) cbTogglePop(); return; }
@@ -1645,6 +2139,9 @@
         if (c === 'table') { insertTable(); return; }
         if (c === 'image') { const fi = barEl.querySelector('#beFile'); if (fi) { fi.value = ''; fi.click(); } return; }
         if (c === 'hr') { insertHr(); return; }
+        if (c === 'hl') { toggleHighlight(); return; }
+        if (c === 'clearformat') { clearFormat(); return; }
+        if (c === 'formatbrush') { startFormatBrush(); return; }
       }
       const bm = e.target.closest('[data-bm]');
       if (bm) {
@@ -1653,6 +2150,7 @@
         if (act === 'save') { if (!cur.readonly) save(); return; }
         if (act === 'undo') { undo(); return; }
         if (act === 'redo') { redo(); return; }
+        if (act === 'keys') { showKeysPanel(); return; }
         if (cur.ctx.onMenu) cur.ctx.onMenu(act);
         return;
       }
@@ -1717,6 +2215,7 @@
     if (!inst) return;
     try { if (inst.selFig) inst.selFig.classList.remove('is-sel'); } catch (e) { /* ignore */ }
     hideFigBar();
+    closeSlash(); /* v0.16.0：斜杠插入菜单不属于任何实例，卸载时收起 */
     cbClearTimers(inst.article); /* v0.14.0：清掉代码区复制按钮的 1.5s 计时器与「已复制」对勾态（草稿快照 / 撤销栈里也不带它） */
     cur = null;
     if (inst.hTimer) { clearTimeout(inst.hTimer); inst.hTimer = 0; }
@@ -1768,6 +2267,17 @@
       text: function (block) { const c = cbCodeOf(block); return c ? cbText(c) : ''; },
       pasteInfo: cbPasteCodeInfo
     },
+    /* v0.16.0：高亮 / 清除格式 / 格式刷；斜杠命令；快捷键帮助（工具栏按钮与测试共用同一函数） */
+    fmt: {
+      hl: toggleHighlight, clear: clearFormat, brush: startFormatBrush, cancelBrush: cancelFormatBrush,
+      brushActive: function () { return !!(cur && cur.fmtBrush); },
+      capture: function () { return captureFormatAt(getRange()); }
+    },
+    slash: {
+      check: maybeSlash, exec: execSlashAt, isOpen: function () { return !!slashOpen; },
+      items: function () { return SLASH_ITEMS.map(function (x) { return x[0]; }); }
+    },
+    keys: showKeysPanel,
     /* 测试用：Markdown → 编辑态 HTML → Markdown 往返 */
     editHtmlToMd: editHtmlToMd,
     roundTrip: function (md, itemId, blocks) {

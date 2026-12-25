@@ -62,6 +62,25 @@ function reqStale(kind, tok) { return !state.reqSeq || state.reqSeq[kind] !== to
 /* 切换知识库 / 关掉当前详情时：所有在途的详情读取一律作废 */
 function invalidateDetailRequests() { ['open', 'summary', 'similar', 'events', 'versions'].forEach(k => reqToken(k)); }
 
+/* v0.16.0：本地收藏 / 置顶 —— 仅存这台电脑的浏览器本地存储（localStorage），按知识库分开存放；
+   不联网、不改后端、不改条目密级 / 白名单 / 导出；旧库没有收藏数据就当作空列表 */
+function favKey(lib) { return 'gx_fav_v1_' + (lib || state.curLib || 'default'); }
+function favList(lib) {
+  try {
+    const a = JSON.parse(localStorage.getItem(favKey(lib)) || '[]');
+    return Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
+  } catch (e) { return []; }
+}
+function isFav(id, lib) { return favList(lib).includes(id); }
+function toggleFav(id, lib) {
+  const L = lib || state.curLib || 'default';
+  const cur = favList(L);
+  const i = cur.indexOf(id);
+  if (i >= 0) cur.splice(i, 1); else cur.push(id);
+  try { localStorage.setItem(favKey(L), JSON.stringify(cur.slice(-800))); } catch (e) { /* 本地存储不可用：仅本次不持久化 */ }
+  return i < 0;
+}
+
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -179,6 +198,14 @@ function applyItemFilter() {
   const dir = state.sort === 'title' ? 1 : -1;
   if (state.sort === 'title') list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh'));
   else { const k = state.sort === 'created' ? 'created' : 'updated'; list.sort((a, b) => String(b[k] || '').localeCompare(String(a[k] || '')) * 1); }
+  /* v0.16.0：本机收藏的条目置顶到最前（收藏内部与其他条目仍保持当前排序；只在当前知识库生效） */
+  try {
+    const fv = favList();
+    if (fv.length) {
+      const pin = list.filter(x => fv.includes(x.id));
+      if (pin.length) list = pin.concat(list.filter(x => !fv.includes(x.id)));
+    }
+  } catch (e) { /* 收藏读取失败不影响列表 */ }
   state.items = list;
   const n = list.length, total = (state.allItems || []).length;
   $('#listCount').textContent = `共 ${n} 篇`;
@@ -254,14 +281,16 @@ function renderList() {
     const T = typeOf(it.type);
     const selCls = (wl.state === 'unmarked') ? '' : '';
     const locked = !!it.locked;
+    const fav = isFav(it.id);
     const lockTag = locked ? '<span class="li-lock" title="已锁定：不可编辑、重命名、删除"><svg class="ic"><use href="#i-lock"></use></svg>已锁定</span>' : '';
-    return `<div class="list-row${locked ? ' is-locked' : ''}" role="listitem" data-id="${esc(it.id)}">
+    return `<div class="list-row${locked ? ' is-locked' : ''}${fav ? ' is-fav' : ''}" role="listitem" data-id="${esc(it.id)}">
       <button class="li-check${chk ? ' on' : ''}" type="button" data-action="sel" data-id="${esc(it.id)}" title="选择以批量标记白名单" aria-label="选择"><svg class="ic"><use href="#i-check"></use></svg></button>
       <button class="list-item${on ? ' active' : ''}${selCls}" type="button" data-action="open" data-id="${esc(it.id)}">
         <div class="li-top">${typeIc(it.type)}<span class="li-title">${esc(it.title)}</span></div>
         ${snip ? `<p class="li-snippet">${snip}</p>` : ''}
         <div class="li-meta">${wlHtml}${flags}${sec}${tags}${lockTag}<span class="li-date">${esc(shortDate(it.updated || it.created))}</span></div>
       </button>
+      <button class="li-fav${fav ? ' on' : ''}" type="button" data-action="fav" data-id="${esc(it.id)}" title="${fav ? '已收藏（本机置顶）：点击取消收藏' : '收藏（仅存本机，置顶到最前）'}" aria-label="${fav ? '取消收藏' : '收藏'}" aria-pressed="${fav ? 'true' : 'false'}"><svg class="ic"><use href="#i-star"></use></svg></button>
     </div>`;
   }).join('');
 }
@@ -901,6 +930,7 @@ function insertOfficeBlock(kind) {
 /* 「菜单 ▾」下拉：保存 / 撤销 / 重做由图文编辑自己处理；这里是 历史版本 / 复制为 AI 上下文 / 导出 Markdown */
 function onBodyMenu(act) {
   const it = state.item; if (!it) return;
+  if (act === 'find') { openFindBar(); return; } /* v0.16.0：正文菜单「页内查找」 */
   if (act === 'versions') { switchDetailTab('ver'); return; }
   if (act === 'export') {
     if (it.export_blocked) { toast('受保护条目禁止导出'); return; }
@@ -1051,6 +1081,7 @@ function renderDetail() {
   const lockRow = it.locked ? `<div class="lock-row" id="docLockRow"><span class="lock-badge"><svg class="ic"><use href="#i-lock"></use></svg>已锁定</span><div class="lock-txt">条目已锁定${it.locked_at ? '（' + esc(fmtTime(it.locked_at)) + '）' : ''}：不可编辑、重命名、删除；复制与导出不受影响。</div><button class="btn btn-ghost sm" id="btnUnlock" type="button">解锁</button></div>` : '';
   const lockDis = it.locked ? ' disabled title="已锁定：请先解锁"' : '';
   const tab = state.detailTab || 'summary';
+  const fav = isFav(it.id);
   const tabs = [['summary', '总结', '<span class="mono-n" id="tabSumBadge"></span>'], ['body', '正文', ''], ['json', '结构化数据', '<span class="mono-n">JSON</span>'], ['ver', '版本', `<span class="mono-n">${esc(it.version || 1)}</span>`], ['log', '操作日志', '<span class="mono-n" id="tabLogN"></span>']];
   box.innerHTML = `
     <div class="detail-top">
@@ -1066,6 +1097,7 @@ function renderDetail() {
     <div class="detail-inner detail-head" id="detailHead">
       <div class="doc-title-row">
         <h1 class="doc-title" id="docTitle">${esc(it.title)}</h1>
+        <button class="tabs-fold fav-btn${fav ? ' on' : ''}" id="btnFav" type="button" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? '已收藏（本机置顶）：点击取消收藏' : '收藏（仅存本机，置顶到最前）'}"><svg class="ic"><use href="#i-star"></use></svg><span class="tf-tx">${fav ? '已收藏' : '收藏'}</span></button>
         <button class="tabs-fold" id="btnInfoFold" type="button" aria-controls="detailInfo" aria-expanded="true"><span class="tf-tx">折叠信息区</span><svg class="ic"><use href="#i-chevron-down"></use></svg></button>
       </div>
       <div class="detail-info" id="detailInfo">
@@ -1103,6 +1135,20 @@ function renderDetail() {
   renderTabBody();
   syncInfoFold();
   if ($('#btnInfoFold')) $('#btnInfoFold').onclick = () => toggleInfoFold();
+  if ($('#btnFav')) $('#btnFav').onclick = () => {
+    const on = toggleFav(it.id);
+    const b = $('#btnFav');
+    if (b) {
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.title = on ? '已收藏（本机置顶）：点击取消收藏' : '收藏（仅存本机，置顶到最前）';
+      const tx = b.querySelector('.tf-tx'); if (tx) tx.textContent = on ? '已收藏' : '收藏';
+    }
+    toast(on ? '已收藏：本机置顶（只存在这台电脑）' : '已取消收藏');
+    /* 列表置顶顺序变化：只重画列表，不动详情 */
+    if (!state.q) { try { applyItemFilter(); } catch (e) { /* ignore */ } }
+    renderList();
+  };
   syncTabsPad();
   if (keepEmbed && window.OfficeUI && OfficeUI.reattachEmbed) {
     if (!OfficeUI.reattachEmbed()) {
@@ -1178,6 +1224,7 @@ function attHref(it, f) {
 }
 function renderTabBody() {
   const box = $('#tabBody'); const it = state.item; if (!box || !it) return;
+  if (findSt.open) closeFindBar(true); /* v0.16.0：换页签 / 重绘详情时旧的查找范围作废 */
   setDetailWide(false);
   state.tocHeads = null;
   const tab = state.detailTab || 'summary';
@@ -1761,7 +1808,12 @@ function paintSummaryTab() {
   const meta = (s.summary && s.summary.meta) || {};
   const stt = s.status || 'draft';
   const info = SUM_ST[stt] || SUM_ST.draft;
-  const refBtn = x => (x.refs || []).length ? `<button class="sum-cite" type="button" title="引用块：${esc((x.refs || []).join(' '))}">${esc((x.refs || []).join(' '))}</button>` : '';
+  /* v0.16.0：总结引用小标签从「死按钮」变可点 —— 跳到正文对应小节并高亮（对照表直接用总结接口自带的 citations） */
+  const cits = (s.summary && s.summary.citations) || {};
+  const refBtn = x => (x.refs || []).map(r => {
+    const hd = cits[r] && cits[r].heading ? '：' + cits[r].heading : '';
+    return `<button class="sum-cite" type="button" data-cite-ref="${esc(r)}" title="${esc('跳到正文小节' + hd + '（点一下定位）')}">${esc(r)}</button>`;
+  }).join('');
   const vp = (st.viewpoints || []).map(x => `<li>${esc(x.text || x)}${refBtn(x)}</li>`).join('');
   const cp = (st.concepts || []).map(x => `<li><b>${esc(x.term || '')}</b>：${esc(x.definition || '')}${refBtn(x)}</li>`).join('');
   const cn = (st.conclusions || []).map(x => `<li>${esc(x.text || x)}${refBtn(x)}</li>`).join('');
@@ -1805,6 +1857,42 @@ function paintSummaryTab() {
   bindSummary(s);
   paintSumBar();
 }
+/* ---------- v0.16.0：总结引用回跳 —— 点总结里的引用小标签（如 c01）跳到正文对应标题并高亮 ---------- */
+function jumpToCitation(ref) {
+  const it = state.item; if (!it) return;
+  const s = state.summary;
+  const cits = (s && s.summary && s.summary.citations) || {};
+  const info = cits[ref];
+  const heading = info && info.heading ? String(info.heading).trim() : '';
+  if (!heading) { toast('未找到引用 ' + ref + ' 对应的小节（总结可能生成于旧版本）'); return; }
+  const norm = t => String(t || '').replace(/\s+/g, ' ').trim();
+  const locate = () => {
+    const stage = $('#mdArticle') || $('#bodyStage');
+    if (!stage) return false;
+    const want = norm(heading);
+    let hit = null;
+    Array.from(stage.querySelectorAll('h1,h2,h3,h4,h5,h6')).some(h => {
+      if (norm(h.textContent) === want) { hit = h; return true; }
+      return false;
+    });
+    if (!hit) { toast('正文已改动，未找到对应小节：「' + heading + '」'); return true; }
+    Array.from(document.querySelectorAll('.ref-flash')).forEach(el => el.classList.remove('ref-flash'));
+    hit.classList.add('ref-flash');
+    try { hit.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { try { hit.scrollIntoView(); } catch (e2) { /* ignore */ } }
+    clearTimeout(jumpToCitation._t);
+    jumpToCitation._t = setTimeout(() => { try { hit.classList.remove('ref-flash'); } catch (e) { /* ignore */ } }, 2600);
+    toast('已定位到正文小节：' + heading);
+    return true;
+  };
+  if (state.detailTab !== 'body') {
+    if (window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) { toast('当前正在办公编辑器里，请先返回正文再定位'); return; }
+    doSwitchDetailTab('body');
+    const ok = locate();
+    if (!ok) setTimeout(locate, 80);
+  } else {
+    locate();
+  }
+}
 function bindSummary(s) {
   const it = state.item;
   if (!it) return;
@@ -1835,6 +1923,8 @@ function bindSummary(s) {
     try { await post({ action: 'toggle_action', index: idx }, '已更新可执行要点'); } catch (e) { toast(e.message); }
   }));
   document.querySelectorAll('.sum-rel[data-rel-id]').forEach(b => b.onclick = () => openItem(b.dataset.relId));
+  /* v0.16.0：引用小标签点击 → 跳到正文对应小节 */
+  document.querySelectorAll('.sum-cite[data-cite-ref]').forEach(b => b.onclick = () => jumpToCitation(b.dataset.citeRef));
   const rawT = $('#sumRawToggle');
   if (rawT) rawT.onclick = () => { const rb = $('#sumRawBox'); if (rb) rb.hidden = !rb.hidden; };
 }
@@ -1855,6 +1945,135 @@ function paintSimilar() {
   const rows = (d.similar || []).map(x => `<button class="sum-rel" type="button" data-sim-id="${esc(x.id)}"><div class="sr-top"><span>${esc(x.title)}</span><span class="sr-tag" title="TF-IDF 余弦相似度">${esc(x.similarity)}%</span></div><div class="sr-meta">${esc(x.reason || '相似推荐')}${x.tags && x.tags.length ? ' · ' + esc(x.tags.slice(0, 3).join('、')) : ''}</div></button>`).join('');
   box.innerHTML = rows ? `<section class="sum-sec"><h3>相似推荐 <span class="sum-count">同库 ${esc(d.total_candidates || 0)} 条候选 · TF-IDF 本地计算</span></h3><div class="sum-rel-list">${rows}</div></section>` : '';
   box.querySelectorAll('.sum-rel[data-sim-id]').forEach(b => b.onclick = () => openItem(b.dataset.simId));
+}
+
+/* ---------- v0.16.0：页内查找（Ctrl+F，只在焦点位于详情区域内时接管；不修改正文，只移动选区与滚动） ---------- */
+const findSt = { q: '', idx: 0, ranges: [], open: false, lastFocus: null };
+function findScope() {
+  /* 办公编辑器有自己的内容模型，不在这里扫它的 DOM */
+  if (window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) return null;
+  return $('#tabBody');
+}
+function findCollect(q) {
+  const root = findScope();
+  const out = [];
+  const query = String(q || '');
+  if (!root || !query) return out;
+  const lq = query.toLowerCase();
+  /* 跳过按钮 / 代码区标题栏这类编辑器外壳文字，避免查到「复制」「代码复制」等 UI 标签 */
+  const skip = 'button, script, style, .fig-bar, .code-block__header';
+  let walker = null;
+  try {
+    walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_SKIP;
+        let p = n.parentElement;
+        while (p && p !== root) {
+          try { if (p.matches && p.matches(skip)) return NodeFilter.FILTER_REJECT; } catch (e) { /* ignore */ }
+          p = p.parentElement;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+  } catch (e) { return out; }
+  let node;
+  while ((node = walker.nextNode())) {
+    const lv = String(node.nodeValue || '').toLowerCase();
+    let from = 0;
+    while (true) {
+      const pos = lv.indexOf(lq, from);
+      if (pos < 0) break;
+      try { const r = document.createRange(); r.setStart(node, pos); r.setEnd(node, pos + query.length); out.push(r); } catch (e) { /* ignore */ }
+      from = pos + Math.max(1, query.length);
+      if (out.length >= 2000) return out;
+    }
+  }
+  return out;
+}
+function findPaint() {
+  const c = $('#findCount'); if (!c) return;
+  if (!findSt.q) { c.textContent = ''; }
+  else c.textContent = findSt.ranges.length ? ((findSt.idx % findSt.ranges.length) + 1) + ' / ' + findSt.ranges.length + ' 处' : '无匹配';
+  try {
+    if (window.CSS && CSS.highlights && typeof Highlight === 'function') {
+      if (findSt.ranges.length) CSS.highlights.set('gx-find', new Highlight(...findSt.ranges));
+      else CSS.highlights.delete('gx-find');
+    }
+  } catch (e) { /* 老浏览器没有「全部高亮」：仅当前一处用选区高亮 */ }
+}
+function findFocusMatch() {
+  const r = findSt.ranges[findSt.idx];
+  if (!r) { findPaint(); return; }
+  try { const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (e) { /* ignore */ }
+  const pane = $('#detailPane');
+  try {
+    const rect = r.getBoundingClientRect();
+    if (pane && rect && (rect.top || rect.bottom || rect.height)) {
+      const pr = pane.getBoundingClientRect();
+      if (rect.top < pr.top + 80 || rect.bottom > pr.bottom - 40) pane.scrollTop += (rect.top - pr.top) - pane.clientHeight * 0.38;
+    }
+  } catch (e) { /* ignore */ }
+  findPaint();
+}
+function findRun(q) {
+  findSt.q = String(q || '');
+  findSt.idx = 0;
+  findSt.ranges = findSt.q ? findCollect(findSt.q) : [];
+  findFocusMatch();
+}
+function findStep(dir) {
+  if (!findSt.open) return;
+  if (!findSt.ranges.length && findSt.q) findRun(findSt.q);
+  if (!findSt.ranges.length) { findPaint(); return; }
+  const n = findSt.ranges.length;
+  findSt.idx = ((findSt.idx + dir) % n + n) % n;
+  findFocusMatch();
+}
+function openFindBar() {
+  const bar = $('#findBar'), inp = $('#findInput');
+  if (!bar || !inp || !state.item) return false;
+  if (!findScope()) return false; /* 办公编辑器内：交回浏览器自带查找 */
+  if (!findSt.open) {
+    findSt.lastFocus = document.activeElement;
+    findSt.open = true;
+    bar.hidden = false;
+    let pre = '';
+    try {
+      const sel = window.getSelection();
+      const s = sel ? String(sel.toString() || '') : '';
+      const tb = findScope();
+      if (s && s.length <= 60 && !/[\n\r]/.test(s) && tb && sel.anchorNode && tb.contains(sel.anchorNode)) pre = s;
+    } catch (e) { /* ignore */ }
+    if (pre) inp.value = pre;
+    try { inp.focus(); inp.select(); } catch (e) { /* ignore */ }
+    if (inp.value) findRun(inp.value);
+    else { findSt.q = ''; findSt.idx = 0; findSt.ranges = []; findPaint(); }
+  } else {
+    try { inp.focus(); inp.select(); } catch (e) { /* ignore */ }
+  }
+  return true;
+}
+function closeFindBar(silent) {
+  const bar = $('#findBar');
+  if (bar) bar.hidden = true;
+  const was = findSt.open;
+  findSt.open = false; findSt.q = ''; findSt.idx = 0; findSt.ranges = [];
+  try { if (window.CSS && CSS.highlights) CSS.highlights.delete('gx-find'); } catch (e) { /* ignore */ }
+  const c = $('#findCount'); if (c) c.textContent = '';
+  /* 关掉查找时把"当前匹配"的选区收成光标，避免接下来一敲字就把匹配词替换掉 */
+  try {
+    const sel = window.getSelection();
+    const tb = findScope();
+    if (sel && sel.rangeCount && tb) {
+      const r = sel.getRangeAt(0);
+      if (tb.contains(r.commonAncestorContainer) && !r.collapsed) { r.collapse(false); sel.removeAllRanges(); sel.addRange(r); }
+    }
+  } catch (e) { /* ignore */ }
+  if (was && !silent) {
+    if (window.BodyEdit && BodyEdit.isActive() && $('#mdArticle')) { try { $('#mdArticle').focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    else if (findSt.lastFocus && findSt.lastFocus.focus) { try { findSt.lastFocus.focus(); } catch (e) { /* ignore */ } }
+  }
+  findSt.lastFocus = null;
 }
 
 async function changeSec(level) {
@@ -4238,6 +4457,15 @@ function bind() {
   listBox.addEventListener('click', e => {
     const sel = e.target.closest('[data-action="sel"]');
     if (sel) { toggleCheck(sel.dataset.id); return; }
+    /* v0.16.0：列表星标（只改本机收藏，不打开条目） */
+    const fv = e.target.closest('[data-action="fav"]');
+    if (fv) {
+      const on = toggleFav(fv.dataset.id);
+      toast(on ? '已收藏：本机置顶（只存在这台电脑）' : '已取消收藏');
+      if (!state.q) { try { applyItemFilter(); } catch (err) { /* ignore */ } }
+      renderList();
+      return;
+    }
     const op = e.target.closest('[data-action="open"]');
     if (op) openItem(op.dataset.id);
   });
@@ -4266,6 +4494,32 @@ function bind() {
     const b = e.target.closest('[data-batch]'); if (!b) return;
     if (b.dataset.batch === 'clear') { state.checked = []; renderList(); renderTabBar(); }
     else if (b.dataset.batch === 'ai') openAiModal().catch(err => toast(err.message));
+  });
+  /* v0.16.0：页内查找栏 + Ctrl+F 接管（仅焦点在详情区域内时；左侧列表 / 弹窗 / 办公嵌入编辑器不抢） */
+  const findInp = $('#findInput');
+  if (findInp) {
+    findInp.addEventListener('input', () => { if (findSt.open) findRun(findInp.value); });
+    findInp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFindBar(); }
+    });
+  }
+  if ($('#findNext')) $('#findNext').onclick = () => findStep(1);
+  if ($('#findPrev')) $('#findPrev').onclick = () => findStep(-1);
+  if ($('#findClose')) $('#findClose').onclick = () => closeFindBar();
+  document.addEventListener('keydown', e => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod || e.shiftKey || e.altKey) return;
+    if (String(e.key || '').toLowerCase() !== 'f') return;
+    if (!state.item || !$('#detailPane')) return;
+    if (document.querySelector('#modalRoot .modal-mask')) return;
+    const pane = $('#detailPane');
+    const ae = document.activeElement;
+    if (!(pane && ae && (pane === ae || pane.contains(ae)))) return;
+    if (openFindBar()) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && findSt.open) closeFindBar();
   });
 }
 (async function boot() {

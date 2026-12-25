@@ -3199,3 +3199,53 @@ html[data-theme="dark"]{
 .ver-diff .vd-del .vd-sig{color:#A12622}
 .ver-diff .vd-same{color:var(--ink-2)}
 .ver-diff .vd-empty{padding:10px 12px;color:var(--ink-3)}
+
+/* ---------- v0.16.0：高亮 / 清格式 / 格式刷 / ＋插入菜单 / 斜杠命令 / 快捷键帮助 / 收藏置顶 / 引用回跳 / 页内查找 ---------- */
+mark{background:#FFE58A;color:inherit;padding:0 1px;border-radius:2px}
+::highlight(gx-find){background-color:#FFE58A;color:#1F1F1C}
+.body-tb .tb-btn.on{background:#EAF2EF;border-color:#BFD6CE;color:#1E5B4A}
+.be-ins-dd{position:relative;display:inline-flex}
+#beAddPop{left:0;right:auto;top:calc(100% + 6px);min-width:216px}
+#beAddPop .bb-menu-item{padding:7px 9px}
+.bb-pop.slash-pop{position:fixed;left:0;top:0;right:auto;z-index:96;min-width:292px;max-width:min(360px,calc(100vw - 16px));max-height:340px;overflow:auto}
+.bb-pop.slash-pop .bb-menu-item.on{background:#EEF4F2;color:#1E5B4A}
+.bb-pop.slash-pop .bb-menu-item kbd{font-size:10.5px;color:#8C8B85}
+.keys-panel{max-height:56vh;overflow:auto;margin:10px 0 4px;display:flex;flex-direction:column;gap:10px}
+.keys-g{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#FAFAF8}
+.keys-gt{font-size:11.5px;font-weight:700;letter-spacing:.04em;color:var(--ink-3);margin-bottom:4px}
+.keys-row{display:flex;align-items:baseline;gap:10px;padding:3px 0;font-size:12.5px;color:var(--ink)}
+.keys-row kbd{flex:none;min-width:150px;font:600 11.5px var(--font-mono);color:#22392F;background:#EEF3F1;border:1px solid #D7E3DF;border-radius:6px;padding:2px 6px;text-align:center;white-space:nowrap}
+.keys-row span{flex:1;min-width:0;color:var(--ink-2)}
+.ref-flash{background:#FFE58A;border-radius:6px;box-shadow:0 0 0 5px rgba(255,229,138,.55)}
+.doc-title-row .fav-btn{gap:5px}
+.doc-title-row .fav-btn .ic{color:#B3AFA6}
+.doc-title-row .fav-btn.on{color:#8A5A12;border-color:#E4CFA3;background:#FDF6E5}
+.doc-title-row .fav-btn.on .ic{fill:currentColor;color:#C98A1E}
+.list-row .list-item{padding-right:34px}
+.li-fav{position:absolute;right:8px;top:10px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:7px;background:transparent;color:#C5C2BA;cursor:pointer}
+.li-fav .ic{width:14px;height:14px;pointer-events:none}
+.li-fav:hover{background:#FBF2DF;color:#C98A1E}
+.li-fav.on{color:#C98A1E}
+.li-fav.on .ic{fill:currentColor}
+.find-bar{position:fixed;top:70px;right:28px;z-index:75;display:flex;align-items:center;gap:6px;height:38px;padding:0 6px 0 10px;border:1px solid #D9DEDC;border-radius:12px;background:#fff;box-shadow:0 10px 30px rgba(20,20,18,.14)}
+.find-bar[hidden]{display:none}
+.find-bar > .ic{width:14px;height:14px;color:#8C8B85;flex:none}
+.find-bar input{width:230px;height:28px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-size:12.5px;color:var(--ink);background:#FAFAF8;outline:none}
+.find-bar input:focus{border-color:#2E4642;background:#fff;box-shadow:0 0 0 2px rgba(46,70,66,.12)}
+.find-count{min-width:64px;font-size:11.5px;color:var(--ink-3);white-space:nowrap;text-align:center}
+.find-btn{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--ink-2);cursor:pointer}
+.find-btn:hover{background:#F1F1EE;color:var(--ink)}
+.find-btn .ic{width:13px;height:13px}
+@media (max-width:720px){.find-bar{right:10px;left:10px;top:58px}.find-bar input{flex:1;width:auto;min-width:0}}
+
+/* ---------- v0.16.0（工具栏排布修正）：按钮变多后允许自动换行，1440 宽下两行全部可见----------
+   之前「代码区」在 1440 宽就已经被横向滚动裁掉；v0.16 新增 高亮 / 清格式 / 格式刷 / ＋插入 后，
+   连「引用」也被裁到屏幕外，下拉菜单还会被 .body-tb-main 的 overflow 裁掉。
+   改为换行后 toolbar 高约 77px，所有按钮与下拉都能点到、看得见 */
+.workspace > .detail-pane .body-bar{height:auto;min-height:48px;padding-top:6px;padding-bottom:6px}
+.body-bar .body-tb{align-items:center;height:auto}
+.body-tb-main{flex-wrap:wrap;overflow:visible;height:auto;white-space:normal;row-gap:4px;padding:1px 0}
+.body-tb-right{height:auto}
+#beAddPop{z-index:60}
+.workspace > .detail-pane .md-toc{top:calc(var(--bar-top,97px) + 78px + var(--doc-x));max-height:calc(100vh - var(--bar-top,97px) - 78px - var(--doc-x) - 16px)}
+.workspace > .detail-pane .body-stage{height:calc(100vh - var(--bar-top,97px) - 78px - var(--doc-x) - 120px)}

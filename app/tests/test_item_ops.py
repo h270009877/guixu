@@ -61,13 +61,13 @@ def main():
     css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
 
     # ---------- 0) 前端静态断言 ----------
-    check("首页：静态资源版本 v=0.15.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
-          all(k in idx for k in ('href="/app.css?v=0.15.0"', 'src="/app.js?v=0.15.0"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
+    check("首页：静态资源版本 v=0.16.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
+          all(k in idx for k in ('href="/app.css?v=0.16.0"', 'src="/app.js?v=0.16.0"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
                                  'id="i-lock"', 'id="i-unlock"',
-                                 'href="/office.css?v=0.15.0"', 'src="/office-core.js?v=0.15.0"',
-                                 'src="/office-grid.js?v=0.15.0"', 'src="/office-canvas.js?v=0.15.0"',
-                                 'src="/office-chart.js?v=0.15.0"', 'src="/office-mind.js?v=0.15.0"',
-                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.15.0"',
+                                 'href="/office.css?v=0.16.0"', 'src="/office-core.js?v=0.16.0"',
+                                 'src="/office-grid.js?v=0.16.0"', 'src="/office-canvas.js?v=0.16.0"',
+                                 'src="/office-chart.js?v=0.16.0"', 'src="/office-mind.js?v=0.16.0"',
+                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.16.0"',
                                  'id="i-undo"', 'id="i-redo"', 'id="i-pen"', 'id="i-chart"', 'id="i-mind"')), "")
     check("前端：右键菜单（语雀式分组：图标 + 文字 + 分隔线）+ 动作分发；悬停快捷图标已删除",
           all(k in js for k in ("openItemMenu", "closeItemMenu", "runItemAction", "exportItemById",
@@ -133,7 +133,7 @@ def main():
                                  '.md-toc.is-tabbed[data-toctab="files"] .toc-files')), "")
     check("样式：页签栏全宽白底（.detail-tabs width:100% + --tabs-pad 对齐正文左缘）",
           '.detail-tabs{width:100%' in css and '--tabs-pad' in css and '.detail-inner.detail-head' in css, "")
-    check("v0.15.0：折叠 / 展开信息区按钮放在标题后面（#btnInfoFold.tabs-fold 在 #detailHead 的标题行 .doc-title-row 内、h1#docTitle 之后、信息区 #detailInfo 之前；#detailTabs 不再含折叠按钮）；点击 → toggleInfoFold 切换 #detail.info-folded 只隐藏 / 显示 #detailInfo（标题始终保留）；文案在「折叠信息区 / 展开信息区」间切换；折叠状态存 localStorage gx_info_fold 刷新后保持",
+    check("v0.16.0：折叠 / 展开信息区按钮放在标题后面（#btnInfoFold.tabs-fold 在 #detailHead 的标题行 .doc-title-row 内、h1#docTitle 之后、信息区 #detailInfo 之前；#detailTabs 不再含折叠按钮）；点击 → toggleInfoFold 切换 #detail.info-folded 只隐藏 / 显示 #detailInfo（标题始终保留）；文案在「折叠信息区 / 展开信息区」间切换；折叠状态存 localStorage gx_info_fold 刷新后保持",
           all(k in js for k in ('id="btnInfoFold"', "tabs-fold", "折叠信息区", "展开信息区", "function toggleInfoFold", "function syncInfoFold",
                                 "info-folded", "doc-title-row", 'class="detail-info" id="detailInfo"', "aria-expanded", "aria-controls=\"detailInfo\"",
                                 "gx_info_fold", "syncInfoFold();", "$('#btnInfoFold').onclick"))
