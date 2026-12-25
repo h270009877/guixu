@@ -2035,9 +2035,9 @@ body{color:var(--ink);font-size:13.5px}
 .sec-badge.lv-confidential{background:linear-gradient(135deg,#7A4A22,#4A2C12); color:#fff; border-color:transparent; box-shadow:0 3px 8px rgba(74,44,18,.22)}
 .sec-badge.sm{height:17px; padding:0 6px; font-size:9.5px}
 
-/* 详情页：白名单标记模块下方的「保密级别」模块 */
-.detail-inner > .sec-row{display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:8px; padding:9px 11px; border:1px solid var(--line); border-radius:12px; background:linear-gradient(135deg,#FDFBF7 0%,#FFFFFF 58%); transition:border-color .14s ease, box-shadow .14s ease}
-.detail-inner > .sec-row:hover{border-color:#E7D9BF; box-shadow:0 4px 14px rgba(122,74,34,.06)}
+/* 详情页：白名单标记模块下方的「保密级别」模块（v0.16.1 修正：v0.14.1 起 sec-row 位于 #detailInfo 内，不再是 .detail-inner 的直接子元素，改用后代选择器，横排 = 图标 | 标题·说明 | 四个级别按钮） */
+.detail-inner .sec-row{display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:8px; padding:9px 11px; border:1px solid var(--line); border-radius:12px; background:linear-gradient(135deg,#FDFBF7 0%,#FFFFFF 58%); transition:border-color .14s ease, box-shadow .14s ease}
+.detail-inner .sec-row:hover{border-color:#E7D9BF; box-shadow:0 4px 14px rgba(122,74,34,.06)}
 .sec-ic{flex:none; width:26px; height:26px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; background:#F7F0E2; color:#9A6429}
 .sec-ic .ic{width:14px; height:14px}
 .sec-tx{flex:1; min-width:200px}
