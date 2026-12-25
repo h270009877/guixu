@@ -1,7 +1,8 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 界面修正（2026-12-25，v0.13.8）：**网页采集条目正文顶部不再显示「来源 / 站点 / 抓取时间」灰底引用块；编辑区最外圈不再出现黑色框（用户一张批注截图：蓝叉划掉顶部灰底来源块，红字「编辑区不要最外的黑色选择状态，去除来源（上方灰底白字）不再显示」，蓝框「不要这种边界框」）** —— ① 来源块：`mdToHtml` 的引用块分支跳过采集自动写入的固定格式（`来源：` 开头 + `站点：` + `抓取时间：`，≤400 字），普通 `> 引用` 照常渲染；保存正文时该块随之从正文.md 去掉（来源信息仍保留在条目元数据 `source.url / site / captured_at`、详情头部「来源」与正文底部「来源链接」）。② 编辑区黑框：虽然 v0.13.5 已给 `#mdArticle` 挂 `.md-edit` 去掉 `:focus` 的 outline，但 `:focus-visible` 等其它聚焦状态或旧缓存仍可能画整圈外框；`app.css` 末尾新增强规则 `#mdArticle, #mdArticle:focus, #mdArticle:focus-visible, #mdArticle:focus-within, .md.md-edit, .md.md-edit:focus, .md.md-edit:focus-visible, .md.md-edit:focus-within{outline:none !important;border:0 !important;box-shadow:none !important}`，任何状态都不给编辑区画外框，点正文 = 直接落光标。`index.html` 与 8 套测试版本号升 0.13.8（强制刷新旧缓存资源）；`test_body_workbench.py` 41 → 42 项、`test_md_render.js` 21 → 23 项。记录见决策记录「v0.13.8 正文去来源块 + 编辑区无黑框」。
+> 界面修正（2026-12-25，v0.13.9）：**详情页签栏最右侧新增「折叠信息区 / 展开信息区」按钮，点击即可把上方信息区（标题、分类·主题·来源·字数、标签、存放位置、白名单、保密级别、一句话总结）整块收起或展开（用户一张批注截图：蓝框圈住上方信息区，红字「点击后可以折叠与展开上面的信息区」+ 箭头指向页签栏右端蓝框「展开/折叠信息区」）** —— `renderDetail` 在 `#detailTabs` 五个页签之后追加 `#btnInfoFold.tabs-fold`（`margin-left:auto` 贴右、胶囊圆角、箭头随状态翻转）；点击 `toggleInfoFold()` 给 `#detail` 切 `.info-folded`（`#detailHead` 隐藏、页签栏上移贴顶，按钮变浅绿并改为「展开信息区」）；折叠偏好存 `localStorage.gx_info_fold`，换条目 / 刷新页面后保持。
+> 上一版（v0.13.8）：**网页采集条目正文顶部不再显示「来源 / 站点 / 抓取时间」灰底引用块；编辑区最外圈不再出现黑色框（用户一张批注截图：蓝叉划掉顶部灰底来源块，红字「编辑区不要最外的黑色选择状态，去除来源（上方灰底白字）不再显示」，蓝框「不要这种边界框」）** —— ① 来源块：`mdToHtml` 的引用块分支跳过采集自动写入的固定格式（`来源：` 开头 + `站点：` + `抓取时间：`，≤400 字），普通 `> 引用` 照常渲染；保存正文时该块随之从正文.md 去掉（来源信息仍保留在条目元数据 `source.url / site / captured_at`、详情头部「来源」与正文底部「来源链接」）。② 编辑区黑框：虽然 v0.13.5 已给 `#mdArticle` 挂 `.md-edit` 去掉 `:focus` 的 outline，但 `:focus-visible` 等其它聚焦状态或旧缓存仍可能画整圈外框；`app.css` 末尾新增强规则 `#mdArticle, #mdArticle:focus, #mdArticle:focus-visible, #mdArticle:focus-within, .md.md-edit, .md.md-edit:focus, .md.md-edit:focus-visible, .md.md-edit:focus-within{outline:none !important;border:0 !important;box-shadow:none !important}`，任何状态都不给编辑区画外框，点正文 = 直接落光标。`index.html` 与 8 套测试版本号升 0.13.8（强制刷新旧缓存资源）；`test_body_workbench.py` 41 → 42 项、`test_md_render.js` 21 → 23 项。记录见决策记录「v0.13.8 正文去来源块 + 编辑区无黑框」。
 > 上一版（v0.13.7）：**独立办公文件「正文」里的文档底色改成白色，与中间工作区一致（用户批注截图：蓝箭头指向文档四周的灰色底，蓝字「底色为白色，与中间工作区颜色一致，不要特殊标示」）** —— 独立办公文件打开后编辑器嵌入正文（v0.13.4），文档编辑器原本沿用「灰色画布 + 白色纸张卡片（820px 居中、1px 边框、投影、54/70px 内边距）」样式，在白色工作区里像一张单独摆放的纸，四周露出一圈 `#F1F0EC` 灰色。`office.css` 末尾新增 v0.13.7 段：嵌入态 `.oe.is-embed` / `.oe-main` / `.doc-scroll` 全部改 `#fff`，`.doc-paper` 去掉 `max-width:820px` / 边框 / 圆角 / 投影 / 大内边距（只留左右各 6px 给正文块 `.db-in` 的 `margin:0 -6px` 负边距，避免横向滚动条）；`app.css` 里 `#tabBody.of-only .body-stage` 底色也由 `#FAF9F6` 改 `#fff`。全屏编辑器（非嵌入旧入口）纸张样式不变。纯样式改动（`office.css` / `app.css`），JS 与后端零改动；`index.html` 与 8 套测试版本号升 0.13.7；`test_body_workbench.py` 40 → 41 项。记录见决策记录「v0.13.7 文档正文底色与工作区一致」。
 > 上一版（v0.13.6）：**扩展弹窗模块列表：标题下方小字改成「内容统计」+ 每个模块行加「瞄准」定位小图标（用户批注截图）** —— 批注 ①（蓝框圈住模块行标题下的小字，箭头指向右侧列表）：蓝字「标题下方小字显示内容统计：如：图2张，文字3333字，PDF1件，等」→ `modulesHtml` 每行标题下改为 `itemStats(it)` 统计：`图 N 张 · 文字 N 字 · PDF N 件`，并按模块类型补 `表格 N 行` / `共 N 项` / `链接 N 个` / `视频 / 音频 / 嵌入 N 个`；原始内容摘要（含「默认排除」）移到该行的悬停提示，不再直接显示。批注 ②（红框圈住模块行右侧，蓝字）：「每个标题后建议加个瞄准小图标，点击后，左侧页面自动跳到对应标题的位置，另外可以在页面对应位置外侧添加不断闪烁的蓝光来强调突出显示」→ 每行最右加 `.v5loc-btn`（瞄准镜 SVG，`data-loc=模块 id`），点它不切换采用 / 排除：`locateOnPage(mid)` 通过 `chrome.scripting.executeScript` 注入 `gxLocateModule(selector, title, summary)` → 平滑滚动到该元素（屏幕中间）→ 在元素外侧 8px 画一圈 1 秒一闪的蓝色光圈（`border 2px #2F7BFF` + `box-shadow` 呼吸动画 `gxLocBlink`）+ 左上角蓝色模块名标签，9 秒后自动消失；同名选择器命中多个元素（如很多段落都叫 `.translated`）时，按模块摘要里的文字 / 链接 / alt 在候选里挑对得上的那个，对不上才用第一个可见元素；页面里找不到时行内提示「页面上没有找到这个区域…」，被点的行与图标短暂变蓝。纯扩展改动（`popup.js` / `popup.css`），后端零改动；`index.html` 与 8 套测试版本号升 0.13.6；`test_plugin.py` 152 → 157 项。记录见决策记录「v0.13.6 插件模块行内容统计 + 瞄准定位闪烁蓝框」。
 > 上一版（v0.13.5）：**正文「点哪改哪」两处修正 + 扩展弹窗底部按钮拆分（两张批注）** —— ① 用户批注截图（网页采集条目「原创餐饮品牌设计｜滇味美学直接拿捏」正文，蓝字：「错了，中间点击后是一个整体，无法直接编辑；我要的是：点击后像 WORD 一样想改哪里改哪里」）：根因是 v0.13.0 起 `BodyEdit.mount` 漏给 `#mdArticle` 挂 `.md-edit` 类，`.md.md-edit:focus{outline:none}` 不生效，点正文就出现 Chrome 默认 `:focus-visible` 整圈 2px 黑框（像整篇被选中成一个整体）；图片 `figure.md-figure` 是 `contenteditable=false` 死区，点图片既不移光标也不能换图。修复：`mount` 加 `md-edit` 类、`destroy` 移除 `md-edit` / `is-ro`（整篇黑框消失，光标色 / 选区色 / 表格最小列宽生效）；编辑态图片成为可选中的「图片对象」—— 点图片即选中（只框图片 `img`，绿色 2px 外框），浮条「替换图片 / 说明文字 / 删除」，选中后 Delete / Backspace 删图、Esc 取消、撤销/重做快照不保存高亮类；点正文左右留白 / 底部空白也能落光标（放到纵向最近一段末尾）。② 扩展弹窗「归墟 · 网页采集」未命中规则视图（红框圈住原二合一长按钮，蓝框两个按钮，红字「将长按钮拆分成两个功能两个按钮」，蓝字「取消勾选『同时保存为站点规则』→ 按钮变为『仅本次抓取（不存规则）』」）：底部改为「取消 | 保存规则 | 抓取入库」，取消勾选后右按钮变「仅本次抓取（不存规则）」；后端新增 `POST /api/v1/plugin/rules`（`plugin_capture.plugin_save_rule`，只存规则不抓取不入库，日志 `plugin_save_rule`），点「保存规则」后进入「站点规则已保存」回执（可直接点「抓取入库」按当前勾选采集，不再重复写规则）。`index.html` 与 8 套测试版本号升 0.13.5；`test_body_workbench.py` 37 → 40 项、`test_plugin.py` 140 → 152 项。记录见决策记录「v0.13.5 正文点哪改哪 + 插件保存规则拆分」。
@@ -48,7 +49,8 @@
 | M6.17 | v0.13.5 | 历史 | **正文「点哪改哪」修正 + 插件弹窗「保存规则 / 抓取入库」拆分（用户两张批注）**：`BodyEdit.mount` 给 `#mdArticle` 挂 `.md-edit`（v0.13.0 漏挂 → 点正文出现整篇黑框；`.md.md-edit:focus{outline:none}` 生效），`destroy` 移除 `md-edit` / `is-ro`；图片变可选对象：`selectFig / positionFigBar / onFigBarClick / editFigAlt / deleteFig / clearFigSel`，浮条 `.fig-bar`「替换图片 / 说明文字 / 删除」、`#beFigFile` 替换图（≤2 MB data URL，作废 `data-md-raw`）、选中后 Delete / Backspace 删图、Esc 取消、`commitHistoryNow` 快照去掉 `.is-sel`、`onInput` 打字即退出选中；`onMainDown` 点正文留白落光标到最近一段末尾；`onReposition` 滚动 / 缩放跟随；`app.css` 末尾 `.fig-bar` / `.md-figure.is-sel img{outline:2px solid #2E4642}`；扩展 `popup.js` 未命中视图底部「保存规则」+「抓取入库」（取消勾选「同时保存为站点规则」→「仅本次抓取（不存规则）」），`saveRuleOnly` → `POST /api/v1/plugin/rules`（`plugin_capture.plugin_save_rule`，只存规则不入库，日志 `plugin_save_rule`），新视图 `rulesaved`（`ruleSavedHtml / bindRuleSaved`：抓取入库 / 完成）；`app.py` `_PLUGIN_EXT_PATHS` 加 `/api/v1/plugin/rules`；`test_body_workbench.py` 37 → 40 项、`test_plugin.py` 140 → 152 项；`index.html` 与 8 套测试版本号升 0.13.5 |
 | M6.18 | v0.13.6 | 历史 | **扩展弹窗模块列表：内容统计 + 瞄准定位（用户一张批注截图）**：`itemStats(it)` 把标题下方小字改成统计（`图 N 张 · 文字 N 字 · PDF N 件` + 表格行数 / 项数 / 链接数 / 视频·音频·嵌入数；原始摘要与「默认排除」移到悬停提示）；每行最右加 `.v5loc-btn` 瞄准小图标，点它不切换采用 / 排除，`locateOnPage(mid)` 调 `chrome.scripting.executeScript` 注入 `gxLocateModule(selector, title, summary)`：平滑滚动到对应元素 + 元素外侧 8px 闪烁蓝光（`gxLocBlink` 1s 呼吸）+ 模块名蓝标签，9 秒自动消失；同选择器多元素按摘要文字 / 链接 / alt 匹配，找不到行内提示；`popup.css` 末尾加 `.v5loc-btn` / `.v5st-reg.is-loc` / `gxlocpulse`；`test_plugin.py` 152 → 157 项（+5 条静态断言），`index.html` 与 8 套测试版本号升 0.13.6 |
 | M6.19 | v0.13.7 | 历史 | **文档正文底色与中间工作区一致（用户一张批注截图）**：嵌入态 `.oe.is-embed` / `.oe-main` / `.doc-scroll` 背景 `#fff`，`.doc-paper` 去 `max-width` / 边框 / 圆角 / 投影 / 大内边距（`padding:0 6px 70px` 防 `.db-in` 负边距横向溢出），`app.css` `#tabBody.of-only .body-stage{background:#fff}`；全屏编辑器不变；纯样式改动（`office.css` / `app.css`）；`test_body_workbench.py` 40 → 41 项，`index.html` 与 8 套测试版本号升 0.13.7 |
-| M6.20 | v0.13.8 | 本提交 | **正文不再显示采集来源灰底引用块 + 编辑区最外圈无黑框（用户一张批注截图）**：`mdToHtml` 引用块分支过滤掉自动来源块（`来源：` + `站点：` + `抓取时间：`，≤400 字），普通引用保留；保存正文后该块从正文.md 去掉（来源仍在元数据 / 详情头部 / 底部来源链接）；`app.css` 末尾加强规则 `#mdArticle / .md.md-edit` 及 `:focus / :focus-visible / :focus-within` 一律 `outline:none !important;border:0 !important;box-shadow:none !important`；`test_body_workbench.py` 41 → 42 项、`test_md_render.js` 21 → 23 项，`index.html` 与 8 套测试版本号升 0.13.8 |
+| M6.20 | v0.13.8 | 历史 | **正文不再显示采集来源灰底引用块 + 编辑区最外圈无黑框（用户一张批注截图）**：`mdToHtml` 引用块分支过滤掉自动来源块（`来源：` + `站点：` + `抓取时间：`，≤400 字），普通引用保留；保存正文后该块从正文.md 去掉（来源仍在元数据 / 详情头部 / 底部来源链接）；`app.css` 末尾加强规则 `#mdArticle / .md.md-edit` 及 `:focus / :focus-visible / :focus-within` 一律 `outline:none !important;border:0 !important;box-shadow:none !important`；`test_body_workbench.py` 41 → 42 项、`test_md_render.js` 21 → 23 项，`index.html` 与 8 套测试版本号升 0.13.8 |
+| M6.21 | v0.13.9 | 本提交 | **详情信息区可折叠 / 展开（用户一张批注截图）**：`#detailTabs` 最右新增 `#btnInfoFold.tabs-fold`「折叠信息区 / 展开信息区」按钮（`margin-left:auto` 贴右、胶囊圆角、`aria-expanded` 控制箭头翻转、折叠态按钮变浅绿）；`syncInfoFold()` / `toggleInfoFold()` 切换 `#detail.info-folded`（`#detailHead` 隐藏、页签栏 `margin-top:12px` 贴顶，按钮文案在「折叠信息区 / 展开信息区」间切换）；偏好存 `localStorage.gx_info_fold`（跨条目 / 刷新保持）；`test_item_ops.py` 100 → 102 项，全量 18 套 1392 项 + 渲染 23 项 |
 
 ## 目录
 
@@ -82,7 +84,7 @@
 │  │                       body-edit.js（v0.13.0 正文工作台 · 图文编辑模式：蓝工具栏 / 菜单 ▾ / 所见即所得 ↔ Markdown；v0.13.3 起已删「插入 ▾」；v0.13.5 图片选中浮条 替换图片 / 说明文字 / 删除）
 │  │                       vendor/simple-mind-map/（MIT 开源思维导图库 simple-mind-map 0.14.0-fix.3：JS / CSS / LICENSE / NOTICE.md）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons；v0.13.6 模块行内容统计 + 瞄准定位闪烁蓝框）
-│  └─ tests/               18 套自动化测试（共 1390 项断言 + 前端渲染脚本 23 项）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               18 套自动化测试（共 1392 项断言 + 前端渲染脚本 23 项）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -143,7 +145,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_plugin.py         # 157 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2 + v0.13.6 模块统计 / 定位蓝框
 ./.venv/Scripts/python.exe tests/test_audit_fixes.py    # 29 项：2026-12-25 审计回归（确认令牌并发只放行一次 / 规则库损坏容错 / 原子写与临时文件清理 / 句柄关闭 / 规则单次读盘）
 ./.venv/Scripts/python.exe tests/test_offline_media.py  # 29 项：正文图片 / 视频 / 音频本地化 + 附件读取接口（200/MIME/Range 206/穿越与 XSS 拒绝）+ 导出内嵌 + 前端渲染
-./.venv/Scripts/python.exe tests/test_item_ops.py       # 100 项：条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建弹窗（v0.11.0 正文办公块，v0.12.0 扩为七类）+ 附件下载安全与白名单 + 附件「点文件名用本机默认程序打开」接口（200 / 400 / 404 / 500 open_failed / GUXU_OPEN_NOOP）+ 正文右侧栏大纲与附件模块 + 附件行下载按钮 + 页签栏全宽 + 50% 阈值标签 + 办公编辑器挂载点
+./.venv/Scripts/python.exe tests/test_item_ops.py       # 102 项：条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建弹窗（v0.11.0 正文办公块，v0.12.0 扩为七类）+ 附件下载安全与白名单 + 附件「点文件名用本机默认程序打开」接口（200 / 400 / 404 / 500 open_failed / GUXU_OPEN_NOOP）+ 正文右侧栏大纲与附件模块 + 附件行下载按钮 + 页签栏全宽 + 50% 阈值标签 + 办公编辑器挂载点 + v0.13.9 页签栏右端「折叠信息区 / 展开信息区」按钮（#btnInfoFold / .tabs-fold / #detail.info-folded / localStorage gx_info_fold）
 ./.venv/Scripts/python.exe tests/test_office.py        # 116 项：v0.10.0 新建办公文件五类（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：创建 / 打开 / 保存往返 / 外部软件改写后读回 / 冲突与锁定 / 回滚 / 旧条目兜底 / 许可证与静态断言
 ./.venv/Scripts/python.exe tests/test_office_blocks.py # 80 项：v0.11.0 知识文档正文内办公块（文档 / 表格 / 画图 / 数据表 / PPT；v0.12.0 静态断言同步七类）：新建块不改条目数 / 原件落本文附件 / 五类保存往返与外部库重读 / 外部改写读回 / 冲突 409 / 损坏 422 / 缺失 404 / 超限 413 / 锁定只读 / 回滚 / 删除块 / 复制知识文档副本独立 / 旧独立接口兼容
 ./.venv/Scripts/python.exe tests/test_office_mind_chart.py # 55 项：v0.12.0 正文办公块新增图表（.xlsx 原生图表）/ 思维导图（.xmind 双格式）：vendor 与许可证校验和 + 静态断言 + 创建 / 打开 / 保存往返 / 标题文件名同步 / 外部改写读回 / 损坏 422 / 极限清洗 / 锁定只读 / 副本独立 / 删除 / 旧接口兼容
@@ -151,7 +153,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 node tests/test_md_render.js                             # 23 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越 / 来源引用块过滤）
 ```
 
-共 18 套 1390 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 23 项，全部使用临时数据目录、默认不联网。
+共 18 套 1392 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 23 项，全部使用临时数据目录、默认不联网。
 
 ## 正文工作台（v0.13.0）
 
@@ -233,6 +235,38 @@ node tests/test_md_render.js                             # 23 项：正文 Markd
 **验证**
 - `test_body_workbench.py` 36 → 37 项（新增静态断言：`app.js` 含 `of && window.OfficeUI` / `box.classList.add('of-only')` / `_officeFail` / 「正在打开编辑器…」 / 「编辑器打开失败：请检查该文件是否损坏」 / `if (!embedOn && !fail && !skipMount)` / `if (!st) state._officeFail = state.item.id`，且 `id="ofHero"`、`btnOpenOffice` 不再存在；`office-core.js` 含 `const stand = !!(st.embed && !st.blockId)` / `bk.hidden = stand` / `if (st.embed && !st.blockId) return;` 与「保存并离开」文案；`app.css` 含 `#tabBody.of-only{padding-top:0}`）；8 套测试版本号升 0.13.4；全量 18 套 1368 项 + `test_md_render.js` 21 项全过。
 - 无头 Chrome 150 + CDP（1440×900，临时服务 8766 + 临时数据副本，`验收截图_v0.13.4/` 01–05）：打开条目「333」→ 自动进入嵌入文档编辑器（`#bodyStage .oe.is-embed`、`#bodyBar #docTb.in-bar`、`barClass=body-bar has-office`、`barH=48`），`#ofHero` / `#btnOpenOffice` / `#mdWrap` 均不存在，`#tabBody.of-only`，`OfficeUI.isEmbedOpen()=true (kind=doc)`，11 个 `contenteditable=true` 块（标题 / 正文 / 表格单元格）、舞台矩形 `left 130 / top 175 / 678×477`；把光标点进正文块末尾输入「直接编辑-01」→ 状态「● 未保存」→ 点「保存」→ 状态「已保存」、后端 `GET /items/kb_20261225_0012/office` 版本 3 → 4 且 model 含新文字；按 Esc → 编辑器仍打开、`#oeTailBack` 仍隐藏；切到「总结」→ 编辑器收起（`embedOpen=false`、蓝栏隐藏）→ 切回「正文」→ 自动重新进入编辑器（`inBar=true`、无 `ofHero`）；打开别的条目「22」→ 是普通图文编辑（`hasBodyTb=true`、`ofOnly=false`）→ 再打开「333」→ 自动进入编辑器且内容含已保存的「直接编辑-01」；改分类触发 `renderDetail()` → 编辑器保持（`embedOpen=true`、`editors=1`、`inBar/tail` 齐全）；控制台仅既有 `/favicon.ico` 404，无 JS 异常。
+
+## 信息区可折叠 / 展开（v0.13.9）
+
+**用户批注（一张截图）**
+
+网页采集条目「晏纳天然矿泉水包装设计_青轶设计-站酷ZCOOL」的「正文」页签：
+
+1. 蓝框圈住标题下方的整块信息区（类型 · 分类 · 主题 · 来源 · 导入时间 · 字数分块、标签、存放位置 / 条目 ID、白名单、保密级别、一句话总结）；
+2. 红字「**点击后可以折叠与展开上面的信息区**」+ 红色箭头指向页签栏最右侧的蓝框按钮「**展开/折叠信息区**」。
+
+**改了什么**
+
+- **按钮（`app/web/app.js` → `renderDetail`）**：`#detailTabs` 五个页签（总结 / 正文 / 结构化数据 JSON / 版本 / 操作日志）之后追加
+  `<button class="tabs-fold" id="btnInfoFold" aria-controls="detailHead" aria-expanded="…"><span class="tf-tx">折叠信息区</span><svg class="ic"><use href="#i-chevron-down"></use></svg></button>`；
+  每次渲染详情后调 `syncInfoFold()` 并按当前折叠状态设置文案 / 箭头，绑定 `$('#btnInfoFold').onclick = () => toggleInfoFold()`（与 `.dtab` 页签点击互不影响，任何页签下都能折叠 / 展开）。
+- **状态与行为（`app.js` 新增 `infoFoldState / syncInfoFold / toggleInfoFold`）**：
+  - 信息区 = `#detailHead`（`.detail-inner.detail-head`，含标题 `h1#docTitle` 到一句话总结 `#sumBarSlot`）；
+  - 折叠：`#detail` 挂 `.info-folded` → `#detailHead{display:none}`，页签栏 `margin-top:24px → 12px` 紧贴顶栏，按钮文案「折叠信息区」↔「展开信息区」、`aria-expanded` true ↔ false、`title` 同步说明；
+  - 偏好存 `localStorage.gx_info_fold`（`1` = 折叠）：切换条目、刷新页面后保持；折叠后正文 / 页签 / 蓝工具栏 / 右侧大纲与附件的位置计算（`syncTabsPad()` 写 `--tabs-top / --bar-top`）照常工作，滚动时页签栏与蓝工具栏仍紧贴顶栏吸顶。
+- **样式（`app/web/app.css` 末尾 v0.13.9 段）**：
+  - `.workspace > .detail-pane .detail-tabs .tabs-fold{position:sticky; right:0; margin-left:auto; …}` 贴右、圆角胶囊、26px 高、12px 字；`:hover` 边框加深；`:focus-visible` 2px 墨绿描边；
+  - `.tabs-fold .ic{transition:transform .18s ease}` + `.tabs-fold[aria-expanded="true"] .ic{transform:rotate(180deg)}`（展开时箭头朝上 = 点击收起，折叠时朝下 = 点击展开）；
+  - `#detail.info-folded .detail-head{display:none}`、`#detail.info-folded .detail-tabs{margin-top:12px}`、`#detail.info-folded .tabs-fold{color:#2E4642; border-color:#BFD2CC; background:#F1F7F5}`（折叠态按钮浅绿提示可展开）。
+- **版本**：`index.html` 全部 `?v=` 与副标题升 `0.13.9`；8 套测试版本号同步（旧标签页刷新即拿到新 JS / CSS）。
+- **测试**：`test_item_ops.py` 100 → 102 项（新增 2 条 v0.13.9 静态断言：按钮在 `#detailTabs` 内且位于 `#bodyBar` 之前、`toggleInfoFold / syncInfoFold / info-folded / gx_info_fold` 逻辑齐全；`.tabs-fold` 贴右 / 箭头翻转 / `#detail.info-folded` 隐藏 `#detail-head` 与页签栏上移样式存在）；全量 18 套 1392 项 + `test_md_render.js` 23 项全过。
+
+**实测**（无头 Chrome 150 + CDP，1440×900；临时服务 8766 + 临时数据副本；条目 `kb_20261225_0001`「晏纳天然矿泉水包装设计_青轶设计-站酷ZCOOL」；截图 `验收截图_v0.13.9/` 01–04）
+
+- 展开态（01）：按钮「折叠信息区」紧贴页签栏右端（与页签同一水平中线，距面板右缘 26px = 正文左内边距），`aria-expanded=true`，`#detailHead` 显示、高 384px。
+- 点击折叠（02）：`#detail` 类变为 `info-folded`，`#detailHead` 计算样式 `display:none`；按钮变浅绿「展开信息区」`aria-expanded=false`；页签栏上移到顶栏下方 12px；`localStorage.gx_info_fold=1`。
+- 折叠态滚到正文中部（03）：页签栏与蓝工具栏（图文工具条）照常吸顶，信息区保持收起（截图确认）。
+- 刷新后重新打开同一条目（04 前校验）：仍为折叠态（按钮「展开信息区」，`#detailHead` 隐藏，`gx_info_fold=1`），偏好生效；再点一次恢复展开（04）：`#detailHead` 复原高 384px、标题「晏纳天然矿泉水包装设计_青轶设计-站酷ZCOOL」在、按钮回到「折叠信息区」、`gx_info_fold=0`；控制台无 JS 异常。
 
 ## 正文去掉来源引用块与编辑区黑框（v0.13.8）
 

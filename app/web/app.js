@@ -993,6 +993,7 @@ function renderDetail() {
     </div>
     <div class="detail-tabs" id="detailTabs" role="tablist">
       ${tabs.map(([k, label, extra]) => `<button class="dtab${k === tab ? ' active' : ''}" type="button" role="tab" data-tab="${k}">${label}${extra}</button>`).join('')}
+      <button class="tabs-fold" id="btnInfoFold" type="button" aria-controls="detailHead" aria-expanded="true"><span class="tf-tx">折叠信息区</span><svg class="ic"><use href="#i-chevron-down"></use></svg></button>
     </div>
     <div class="body-bar" id="bodyBar" hidden></div>
     <div class="detail-inner detail-body" id="detailBody">
@@ -1001,6 +1002,8 @@ function renderDetail() {
     </div>`;
   paintSumBar();
   renderTabBody();
+  syncInfoFold();
+  if ($('#btnInfoFold')) $('#btnInfoFold').onclick = () => toggleInfoFold();
   syncTabsPad();
   if (keepEmbed && window.OfficeUI && OfficeUI.reattachEmbed) {
     if (!OfficeUI.reattachEmbed()) {
@@ -1212,6 +1215,32 @@ function syncTabsPad() {
   } else {
     tabs.style.setProperty('--tabs-pad', padPx);
   }
+}
+/* v0.13.9（用户批注：页签栏右侧加「展开 / 折叠信息区」按钮，点击折叠或展开上方信息区）：
+   信息区 = #detailHead（标题、分类·主题·来源·字数、标签、存放位置、白名单、保密级别、一句话总结）；
+   折叠状态记在 localStorage（所有条目共用同一偏好，刷新后保持）；折叠时 #detail 挂 .info-folded，按钮文案在「折叠信息区 / 展开信息区」间切换 */
+function infoFoldState() {
+  if (typeof state.infoFold !== 'boolean') {
+    let f = false;
+    try { f = localStorage.getItem('gx_info_fold') === '1'; } catch (e) { /* ignore */ }
+    state.infoFold = f;
+  }
+  return state.infoFold;
+}
+function syncInfoFold() {
+  const det = $('#detail'), btn = $('#btnInfoFold');
+  const fold = infoFoldState();
+  if (det) det.classList.toggle('info-folded', !!fold);
+  if (!btn) return;
+  btn.setAttribute('aria-expanded', fold ? 'false' : 'true');
+  btn.title = fold ? '展开上方信息区（标题、分类标签、白名单、保密级别、一句话总结）' : '折叠上方信息区（标题、分类标签、白名单、保密级别、一句话总结）';
+  const tx = btn.querySelector('.tf-tx'); if (tx) tx.textContent = fold ? '展开信息区' : '折叠信息区';
+}
+function toggleInfoFold() {
+  state.infoFold = !infoFoldState();
+  try { localStorage.setItem('gx_info_fold', state.infoFold ? '1' : '0'); } catch (e) { /* ignore */ }
+  syncInfoFold();
+  syncTabsPad();
 }
 function sizeSideToc() {
   const toc = $('#mdToc'), pane = $('#detailPane');

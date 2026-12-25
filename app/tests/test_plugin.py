@@ -178,7 +178,7 @@ def main():
         idx_html = c.get("/").text
         app_js = open(os.path.join(APP, "web", "app.js"), encoding="utf-8").read()
         app_css = open(os.path.join(APP, "web", "app.css"), encoding="utf-8").read()
-        check("首页版本 v0.13.8", "v0.13.8" in idx_html and "v0.8.0" not in idx_html, idx_html[:160])
+        check("首页版本 v0.13.9", "v0.13.9" in idx_html and "v0.8.0" not in idx_html, idx_html[:160])
         check("app.js 含插件配对 / 设备撤销 / 规则管理入口",
               all(k in app_js for k in ('id="pairGen"', 'id="pairOut"', 'id="devList"', 'id="ruleMgr"',
                                         "/plugin/pair-code", "/plugin/devices", "/plugin/devices/",
@@ -233,29 +233,29 @@ def main():
         check("background 只处理徽标消息与页面加载清徽标",
               "gx-badge" in bg_js and "setBadgeText" in bg_js and "onUpdated" in bg_js, "")
 
-        # ---------- 0.6) v0.13.8：模块行内容统计 + 瞄准定位（闪烁蓝框） ----------
+        # ---------- 0.6) v0.13.9：模块行内容统计 + 瞄准定位（闪烁蓝框） ----------
         pop_css = open(os.path.join(EXT, "popup.css"), encoding="utf-8").read()
         i_stats = pop_js.find("function itemStats")
         i_loc = pop_js.find("function gxLocateModule")
-        check("popup v0.13.8：模块行标题下方小字改为内容统计（itemStats：图 N 张 · 文字 N 字 · PDF N 件…），原始摘要移到悬停提示",
+        check("popup v0.13.9：模块行标题下方小字改为内容统计（itemStats：图 N 张 · 文字 N 字 · PDF N 件…），原始摘要移到悬停提示",
               i_stats > 0 and all(k in pop_js for k in ("function itemStats", 'class="v5st-stats"', "itemStats(it)",
                                                         "`图 ${imgs} 张`", "`文字 ${chars} 字`", "`PDF ${Math.max(1, count)} 件`",
                                                         "`共 ${count} 项`", "`视频 ${Math.max(1, count)} 个`")), "")
-        check("popup v0.13.8：每个模块行右侧加「瞄准」定位小图标（.v5loc-btn / data-loc），点它只定位不切换采用 / 排除",
+        check("popup v0.13.9：每个模块行右侧加「瞄准」定位小图标（.v5loc-btn / data-loc），点它只定位不切换采用 / 排除",
               all(k in pop_js for k in ('class="v5loc-btn"', 'data-loc="${esc(it.id)}"', "function locateOnPage",
                                         "const locBtn", "locateOnPage(locBtn.getAttribute('data-loc'))"))
               and 0 < pop_js.find("const locBtn") < pop_js.find("const hit = btn || row;")
               and pop_js.find("const hit = btn || row;") > i_stats, "")
-        check("popup v0.13.8：定位注入页面脚本 —— 滚动到对应元素（smooth / center）+ 外侧 1 秒一闪蓝框（gxLocBlink）+ 模块名标签 + 9 秒自动消失",
+        check("popup v0.13.9：定位注入页面脚本 —— 滚动到对应元素（smooth / center）+ 外侧 1 秒一闪蓝框（gxLocBlink）+ 模块名标签 + 9 秒自动消失",
               i_loc > i_stats > 0 and all(k in pop_js for k in ("function gxLocateModule", "scrollIntoView", "behavior: 'smooth'",
                                                                 "block: 'center'", "gxLocBlink", "@keyframes gxLocBlink", "gx-locate-on", "data-label",
                                                                 "gxLocBlink 1s ease-in-out infinite", "9000", "func: gxLocateModule",
                                                                 "[it.selector, it.title || '', it.summary || '']")), "")
-        check("popup v0.13.8：选择器命中多个元素时按模块摘要（文字 / 链接 / alt）挑对应元素，找不到才退回第一个可见元素",
+        check("popup v0.13.9：选择器命中多个元素时按模块摘要（文字 / 链接 / alt）挑对应元素，找不到才退回第一个可见元素",
               "const visible = list.filter" in pop_js and "const toks = clean.split(' · ')" in pop_js
               and "txt.indexOf(t) >= 0" in pop_js and "href.indexOf(t) >= 0" in pop_js and "alt.indexOf(t) >= 0" in pop_js
               and "if (!pool.length) return { ok: false, reason: 'not_found' }" in pop_js, "")
-        check("popup.css v0.13.8：瞄准按钮（悬停蓝 / 点击闪烁）/ 定位行蓝框样式",
+        check("popup.css v0.13.9：瞄准按钮（悬停蓝 / 点击闪烁）/ 定位行蓝框样式",
               all(k in pop_css for k in (".v5loc-btn {", ".v5loc-btn:hover", ".v5loc-btn.is-on", ".v5st-reg.is-loc",
                                          "@keyframes gxlocpulse", "span.v5st-stats")), "")
 
@@ -845,8 +845,8 @@ def main():
         }, headers=h(token1))
         check("文档直采 on_duplicate=new → 仍新建一条（201）", r.status_code == 201 and (r.json().get("item") or {}).get("id") != dit.get("id"), r.text[:200])
 
-        # ---------- 11.5) v0.13.8：只保存规则（POST /plugin/rules），不抓取不入库 ----------
-        check("popup v0.13.8：未命中规则时底部拆成「保存规则」+「抓取入库」两个按钮，取消勾选后变为「仅本次抓取（不存规则）」",
+        # ---------- 11.5) v0.13.9：只保存规则（POST /plugin/rules），不抓取不入库 ----------
+        check("popup v0.13.9：未命中规则时底部拆成「保存规则」+「抓取入库」两个按钮，取消勾选后变为「仅本次抓取（不存规则）」",
               all(k in pop_js for k in ('id="modSaveRule"', '>保存规则<', '抓取入库', '仅本次抓取（不存规则）',
                                         'function saveRuleOnly', 'function ruleSavedHtml', "gxApi('/rules'",
                                         'case \'rulesaved\''))

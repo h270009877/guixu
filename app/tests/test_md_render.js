@@ -41,7 +41,7 @@ check('heading', h.includes('<h2>标题</h2>'), h);
 check('list img', h.includes('<li>项一 <strong>粗</strong></li>') && h.includes('<img class="md-inline-img" src="' + imgA + '"'), h);
 check('table', h.includes('<th>A</th>') && h.includes('<td>2</td>'), h);
 check('quote', h.includes('<blockquote><p>引用</p></blockquote>'), h);
-/* v0.13.8：采集自动写入正文开头的「来源…站点…抓取时间…」引用块不再渲染；普通引用不受影响 */
+/* v0.13.9：采集自动写入正文开头的「来源…站点…抓取时间…」引用块不再渲染；普通引用不受影响 */
 h = ctx.mdToHtml('> 来源：https://docs.python.org/zh-cn/3/tutorial/introduction.html  \n> 站点：Python documentation · 抓取时间：2026-12-25T02:55:55+08:00  \n\n# 3. Python 速览\n\n> 普通引用', ID);
 check('source meta quote hidden', !h.includes('抓取时间') && !h.includes('来源：') && h.includes('<h2>3. Python 速览</h2>'), h);
 check('normal quote kept', h.includes('<blockquote><p>普通引用</p></blockquote>'), h);
