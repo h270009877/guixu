@@ -104,15 +104,25 @@ def duplicate_item(core, item_id):
             shutil.copytree(src_att, dst_att, dirs_exist_ok=True)
         except OSError:
             pass
-        # 办公文件：清单里的 office 指针一并复制（副本沿用原附件文件名，仍可正常打开 / 保存）
+        # 旧独立办公文件：清单里的 office 指针一并复制（副本沿用原附件文件名，仍可正常打开 / 保存）
         try:
-            src_office = (read_json(os.path.join(src_folder, "清单.json"), {}) or {}).get("office")
+            src_mf = read_json(os.path.join(src_folder, "清单.json"), {}) or {}
+            dst_mf_path = os.path.join(dst_folder, "清单.json")
+            nm = read_json(dst_mf_path, {}) or {}
+            changed = False
+            src_office = src_mf.get("office")
             if isinstance(src_office, dict) and src_office.get("file"):
                 rel = str(src_office["file"]).replace("\\", "/")
                 if os.path.isfile(os.path.join(dst_folder, *rel.split("/"))):
-                    nm = read_json(os.path.join(dst_folder, "清单.json"), {}) or {}
                     nm["office"] = dict(src_office)
-                    write_json_atomic(os.path.join(dst_folder, "清单.json"), nm)
+                    changed = True
+            # v0.11.0：正文内办公块（body 里的 <!--office-block:…--> 标记随正文复制，块清单与原件一并复制）
+            src_blocks = src_mf.get("office_blocks")
+            if isinstance(src_blocks, list) and src_blocks:
+                nm["office_blocks"] = [dict(b) for b in src_blocks if isinstance(b, dict)]
+                changed = True
+            if changed:
+                write_json_atomic(dst_mf_path, nm)
         except (OSError, ValueError, ApiError):
             pass
     core.log("item_duplicate", f"复制条目：「{src.get('title', item_id)}」→「{new.get('title', '')}」",

@@ -905,9 +905,13 @@
         listEl.innerHTML = html;
       }
       function syncHeader() {
-        const of = (O.state && O.state.office) || {};
+        const st = O.state || {};
+        const of = st.office || {};
         const sub = document.getElementById('oeSub');
-        if (sub) sub.textContent = '第 ' + (active + 1) + ' / ' + model.slides.length + ' 页 · ' + (of.label || 'PPT 演示') + ' · ' + (of.mime || '') + ' · 与 WPS / Microsoft Office 兼容';
+        if (!sub) return;
+        // v0.11.0：知识文档正文内办公块 —— 顶栏保留「正文办公块 · 属于知识文档「…」」归属信息
+        const pre = st.blockId ? ('正文办公块 · 属于知识文档「' + (st.ownerTitle || st.itemId) + '」 · ') : '';
+        sub.textContent = pre + '第 ' + (active + 1) + ' / ' + model.slides.length + ' 页 · ' + (of.label || 'PPT 演示') + ' · ' + (of.mime || '') + ' · 与 WPS / Microsoft Office 兼容';
       }
       function syncNotes() { const s = slide(); if (notesEl && document.activeElement !== notesEl) notesEl.value = s ? (s.notes || '') : ''; }
       function renderAll() { cnv.fit(); cnv.render(); renderThumbs(); syncHeader(); syncNotes(); syncTools(cnv.getSelected()); }

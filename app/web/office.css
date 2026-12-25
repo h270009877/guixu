@@ -299,3 +299,30 @@
   .pp-side{width:150px}
   .oe-name small{display:none}
 }
+
+/* ---------- v0.11.0：知识文档正文内的办公块（正文插入条 + 内嵌卡片） ---------- */
+.of-ins{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:10px 12px;margin-bottom:14px;border:1px dashed #C9D5D0;border-radius:11px;background:#F7FAF9}
+.of-ins-lb{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:650;color:#2E4642;white-space:nowrap}
+.of-ins-lb .ic{width:15px;height:15px}
+.of-ins-tip{flex:1;min-width:160px;font-size:12px;color:#7B7A72}
+.of-ins-acts{display:flex;flex-wrap:wrap;gap:6px}
+.of-ins-acts .btn{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;font-size:12.5px}
+.of-ins-acts .btn .ic{width:14px;height:14px}
+.of-ins-acts .btn:disabled{opacity:.45;cursor:not-allowed}
+.of-block{display:flex;align-items:flex-start;gap:12px;margin:16px 0;padding:13px 14px;border:1px solid #DCE4E0;border-radius:13px;background:linear-gradient(135deg,#F6FAF8,#FFFFFF 62%);box-shadow:0 1px 2px rgba(20,20,18,.04)}
+.of-block .ofb-ic{flex:none;width:40px;height:40px;border-radius:11px;background:#2E4642;color:#fff;display:flex;align-items:center;justify-content:center}
+.of-block .ofb-ic .ic{width:21px;height:21px}
+.of-block.k-draw .ofb-ic{background:#9A6A1F}
+.of-block.k-ppt .ofb-ic{background:#A14B38}
+.of-block.k-table .ofb-ic{background:#3B5FA8}
+.of-block .ofb-main{flex:1;min-width:0}
+.of-block .ofb-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin-bottom:3px}
+.of-block .ofb-title{font-size:14.5px;font-weight:650;color:#1F1F1D}
+.of-block .ofb-kind{font-size:11px;padding:1px 7px;border-radius:20px;background:#EEF3F1;color:#2E4642;white-space:nowrap}
+.of-block .ofb-desc{font-size:13px;line-height:1.65;color:#4C4B46;margin:0 0 5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.of-block .ofb-meta{font-size:11.5px;color:#8A8981}
+.of-block .ofb-acts{flex:none;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:86px}
+.of-block .ofb-acts .btn{white-space:nowrap;text-align:center;text-decoration:none}
+.of-block.of-block-missing{border-color:#E7D6B8;background:#FBF7EE}
+.of-block.of-block-missing .ofb-ic{background:#9A7A3F}
+@media(max-width:900px){.of-block{flex-wrap:wrap}.of-block .ofb-acts{flex-direction:row;flex-wrap:wrap;width:100%}}

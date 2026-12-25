@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.10.0 · 条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建办公文件（旧四类接口保留）+ 正文大纲 回归测试。
+"""归墟 v0.11.0 · 条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建办公文件（旧四类接口保留）+ 正文大纲 回归测试。
 
 不连接运行中的服务与互联网：使用临时数据目录 + 测试客户端（TestClient）逐项验证
   锁定：manifest.locked 落盘（不改 正文.md 与其 content_hash）、重复锁定幂等、条目事件追加 lock/unlock、
@@ -61,11 +61,11 @@ def main():
     css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
 
     # ---------- 0) 前端静态断言 ----------
-    check("首页：静态资源版本 v=0.10.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
-          all(k in idx for k in ('href="/app.css?v=0.10.0"', 'src="/app.js?v=0.10.0"', 'id="btnNewFile"',
+    check("首页：静态资源版本 v=0.11.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
+          all(k in idx for k in ('href="/app.css?v=0.11.0"', 'src="/app.js?v=0.11.0"', 'id="btnNewFile"',
                                  'id="i-lock"', 'id="i-unlock"',
-                                 'href="/office.css?v=0.10.0"', 'src="/office-core.js?v=0.10.0"',
-                                 'src="/office-grid.js?v=0.10.0"', 'src="/office-canvas.js?v=0.10.0"',
+                                 'href="/office.css?v=0.11.0"', 'src="/office-core.js?v=0.11.0"',
+                                 'src="/office-grid.js?v=0.11.0"', 'src="/office-canvas.js?v=0.11.0"',
                                  'id="i-undo"', 'id="i-redo"', 'id="i-pen"')), "")
     check("前端：右键菜单（语雀式分组：图标 + 文字 + 分隔线）+ 动作分发；悬停快捷图标已删除",
           all(k in js for k in ("openItemMenu", "closeItemMenu", "runItemAction", "exportItemById",
@@ -76,18 +76,21 @@ def main():
     check("前端：锁定态的编辑拦截（详情 / 右键菜单）",
           all(k in js for k in ("item.locked", "btnUnlock", "lock-row", "已锁定，先解锁",
                                 "条目已锁定：请先解锁后再编辑", "条目已锁定：请先解锁后再删除")), "")
-    check("前端：新建文件弹窗（v0.10.0 五类：文档 / 表格 / 画图 / 数据表 / PPT + 提交 /items/new-file）",
-          all(k in js for k in ("NEWFILE_KINDS", "openNewFileModal", "data-nfk", "文档", "表格", "画图", "数据表", "PPT",
-                                "'/items/new-file'", "nfFmt", "nfDesc", "nfTitle", "nfCat", "nfTopic", "nfGo",
+    check("前端：正文内办公块（v0.11.0）：新建知识文档弹窗 + 在正文中插入五类办公块 + 卡片渲染 / 打开 / 删除",
+          all(k in js for k in ("NEWFILE_KINDS", "openNewDocModal", "openNewFileModal(kind, forItemId)", "data-nfk",
+                                "文档", "表格", "画图", "数据表", "PPT",
                                 "doc: { label: '文档', ext: '.docx'", "sheet: { label: '表格', ext: '.xlsx'",
                                 "draw: { label: '画图', ext: '.pptx'", "table: { label: '数据表', ext: '.xlsx'",
-                                "ppt: { label: 'PPT', ext: '.pptx'", "创建并开始编辑")), "")
+                                "ppt: { label: 'PPT', ext: '.pptx'", "插入并开始编辑", "创建并打开", "nfFmt", "nfDesc", "nfTitle", "nfGo",
+                                "/office-blocks'", "officeBlockCard", "OF_BLOCK_RE", "bindBodyOfficeActs", "ofIns",
+                                "data-ofk", "data-ofb", "OfficeUI.openBlock", "of-block"))
+          and "'/items/new-file'" not in js, "")
     check("前端：办公编辑器脚本（文档 / 表格 / 数据表 / 画图 / PPT 五类挂载点齐全）",
           all(k in open(os.path.join(web, "office-core.js"), encoding="utf-8").read() for k in ("OE.doc", "OfficeUI", "O.save", "O.undo", "O.ask"))
           and all(k in open(os.path.join(web, "office-grid.js"), encoding="utf-8").read() for k in ("OE.sheet", "OE.table", "evalFormula"))
           and all(k in open(os.path.join(web, "office-canvas.js"), encoding="utf-8").read() for k in ("OE.draw", "OE.ppt", "renderPageSvg", "enterPresent")), "")
-    check("样式：新建文件弹窗五类卡片 / 详情办公入口 / 编辑器外壳（office.css）",
-          all(k in open(os.path.join(web, "office.css"), encoding="utf-8").read() for k in (".nf-kinds", ".nf-kind", ".nf-desc-box", ".of-hero", ".oe-top", ".oe-tb",
+    check("样式：正文办公块插入条 / 办公块卡片 / 新建弹窗五类卡片 / 详情办公入口 / 编辑器外壳（office.css）",
+          all(k in open(os.path.join(web, "office.css"), encoding="utf-8").read() for k in (".nf-kinds", ".nf-kind", ".nf-desc-box", ".of-hero", ".of-ins", ".of-block", ".ofb-acts", ".oe-top", ".oe-tb",
                                 ".oe-doc", ".oe-sheet", ".oe-dt", ".oe-draw", ".oe-ppt", ".cv-page", ".pp-thumb", ".pp-present")), "")
     check("前端：右侧栏大纲（生成 / 点击跳转 / 滚动高亮 / 可收起）+ 附件模块（贴底 / 无附件显示「无」）",
           all(k in js for k in ("paintOutline", "scrollToHeading", "updateTocActive", "bindTocScroll",

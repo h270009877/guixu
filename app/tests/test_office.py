@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.10.0 · 新建办公文件（五类：文档 / 表格 / 画图 / 数据表 / PPT）集成测试。
+"""归墟 v0.11.0 · 新建办公文件（五类：文档 / 表格 / 画图 / 数据表 / PPT）集成测试。
 
 不连接运行中的服务与互联网：临时数据目录 + 测试客户端（TestClient）逐项验证
   1) 新建：doc / sheet / draw / table / ppt 五类 201，附件生成 OOXML 原件，清单 office 指针、事件 office_create、日志；
@@ -217,15 +217,15 @@ def main():
         ogs = open(os.path.join(WEB, "office-grid.js"), encoding="utf-8").read()
         oca = open(os.path.join(WEB, "office-canvas.js"), encoding="utf-8").read()
         ocss = open(os.path.join(WEB, "office.css"), encoding="utf-8").read()
-        check("首页：v0.10.0 + 办公样式与三份编辑器脚本（core / grid / canvas）按顺序引入",
-              all(k in idx for k in ('href="/office.css?v=0.10.0"', 'src="/office-core.js?v=0.10.0"',
-                                     'src="/office-grid.js?v=0.10.0"', 'src="/office-canvas.js?v=0.10.0"',
+        check("首页：v0.11.0 + 办公样式与三份编辑器脚本（core / grid / canvas）按顺序引入",
+              all(k in idx for k in ('href="/office.css?v=0.11.0"', 'src="/office-core.js?v=0.11.0"',
+                                     'src="/office-grid.js?v=0.11.0"', 'src="/office-canvas.js?v=0.11.0"',
                                      'id="i-pen"', 'id="i-undo"', 'id="i-redo"'))
               and idx.index("/office-core.js") < idx.index("/office-grid.js") < idx.index("/office-canvas.js"), "")
         check("新建弹窗五类：文档 / 表格 / 画图 / 数据表 / PPT（kind = doc/sheet/draw/table/ppt）",
               all(k in js for k in ("doc: { label: '文档', ext: '.docx'", "sheet: { label: '表格', ext: '.xlsx'",
                                     "draw: { label: '画图', ext: '.pptx'", "table: { label: '数据表', ext: '.xlsx'",
-                                    "ppt: { label: 'PPT', ext: '.pptx'", "id=\"nfGo\"", "创建并开始编辑", "nfFmt", "nfDesc"))
+                                    "ppt: { label: 'PPT', ext: '.pptx'", "id=\"nfGo\"", "插入并开始编辑", "nfFmt", "nfDesc", "openNewDocModal", "office-blocks"))
               and "kind: 'pptx'" not in js, "")
         check("office-core.js：外壳 + 保存 / 撤销 / 重做 / 对话框 + 文档编辑器（OE.doc）",
               all(k in ocs for k in ("window.OfficeUI", "OE.doc", "O.save", "O.undo", "O.redo", "O.snap", "O.ask",

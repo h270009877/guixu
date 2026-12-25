@@ -61,7 +61,15 @@
     badgeEl.className = 'oe-badge k-' + k;
     badgeEl.innerHTML = `<svg class="ic"><use href="#${ICON[k] || 'i-doc'}"></use></svg>`;
     titleEl.textContent = st.title || of.filename || '未命名';
-    subEl.textContent = `${of.label || ''} · ${of.mime || ''} · 与 WPS / Microsoft Office 兼容`;
+    subEl.textContent = st.blockId
+      ? `正文办公块 · 属于知识文档「${st.ownerTitle || st.itemId}」 · ${of.label || ''} · ${of.mime || ''} · 与 WPS / Microsoft Office 兼容`
+      : `${of.label || ''} · ${of.mime || ''} · 与 WPS / Microsoft Office 兼容`;
+    if (lockEl) {
+      const ltx = lockEl.querySelector('span');
+      if (ltx) ltx.textContent = st.blockId
+        ? '所属知识文档已锁定：当前为只读模式，可查看和下载原件；解锁后才能保存修改。'
+        : '条目已锁定：当前为只读模式，可查看和下载原件；解锁后才能保存修改。';
+    }
     let href = '#'; try { href = attHref({ id: st.itemId }, { rel: of.file }); } catch (e) { /* ignore */ }
     dlEl.href = href; dlEl.setAttribute('download', of.filename || '');
     lockEl.hidden = !st.readonly;
@@ -140,16 +148,44 @@
   O.afterChange = function () { const st = O.state; if (!st || st.readonly) return; st.dirty = true; syncState(); if (st.editor && st.editor.onDirty) st.editor.onDirty(); };
 
   /* ---------- 打开 / 保存 / 关闭 ---------- */
-  O.open = async function (itemId) {
-    ensureShell();
-    if (O.state && O.state.itemId === itemId) return;
-    if (O.state) { const wasDirty = O.state.dirty; O.state.dirty = false; await closeNow(); if (wasDirty) { /* 已由调用方确认 */ } }
+  async function mountOffice(d, itemId, blockId) {
+    const kind = d.office && d.office.kind;
+    const spec = OE[kind];
+    if (!spec) { mainEl.innerHTML = '<div class="oe-loading">该类型暂不支持内嵌编辑：' + esc(kind || '未知') + '</div>'; toast('暂不支持该办公类型'); return; }
+    O.state = { itemId, blockId: blockId || null, kind, office: d.office,
+      title: d.title || (d.office && d.office.filename) || '', ownerTitle: d.owner_title || '',
+      version: d.version, itemVersion: d.item_version != null ? d.item_version : null, fileSig: d.file_sig,
+      readonly: !!d.readonly, model: d.model, editor: null, dirty: false, saving: false, undo: [], redo: [], pop: null };
+    setHeader(); syncState();
+    mainEl.innerHTML = '';
+    const host = document.createElement('div'); host.className = 'oe-host'; host.style.cssText = 'height:100%;min-height:0';
+    mainEl.appendChild(host);
+    try {
+      O.state.editor = spec.mount(host, { model: clone(d.model), readonly: !!d.readonly, itemId, blockId: blockId || null, O });
+    } catch (e) {
+      console.error('[office] mount failed', e);
+      mainEl.innerHTML = '<div class="oe-loading">编辑器初始化失败：' + esc(e && e.message || e) + '</div>';
+      return;
+    }
+    setHeader(); syncState();
+    setTimeout(() => { try { O.state && O.state.editor && O.state.editor.focus && O.state.editor.focus(); } catch (e) { /* ignore */ } }, 20);
+  }
+
+  function prepShell(msg) {
     shell.hidden = false;
     errEl.innerHTML = '';
     lockEl.hidden = true;
     stateEl.textContent = '读取中…';
     titleEl.textContent = '正在读取…'; subEl.textContent = ''; dlEl.href = '#';
-    mainEl.innerHTML = '<div class="oe-loading">正在读取办公原件（' + esc(itemId) + '）…</div>';
+    mainEl.innerHTML = '<div class="oe-loading">' + esc(msg) + '</div>';
+  }
+
+  /* 打开旧式独立办公文件条目（v0.10.0 兼容；v0.11.0 起界面主入口是「知识文档正文内的办公块」） */
+  O.open = async function (itemId) {
+    ensureShell();
+    if (O.state && O.state.itemId === itemId && !O.state.blockId) return;
+    if (O.state) { O.state.dirty = false; await closeNow(); }
+    prepShell('正在读取办公原件（' + itemId + '）…');
     let d;
     try {
       d = await api('/items/' + encodeURIComponent(itemId) + '/office', { timeout: 30000 });
@@ -158,24 +194,25 @@
       toast(e.message || '打开失败');
       return;
     }
-    const kind = d.office && d.office.kind;
-    const spec = OE[kind];
-    if (!spec) { mainEl.innerHTML = '<div class="oe-loading">该类型暂不支持内嵌编辑：' + esc(kind || '未知') + '</div>'; toast('暂不支持该办公类型'); return; }
-    O.state = { itemId, kind, office: d.office, title: d.title || (d.office && d.office.filename) || '', version: d.version,
-      fileSig: d.file_sig, readonly: !!d.readonly, model: d.model, editor: null, dirty: false, saving: false, undo: [], redo: [], pop: null };
-    setHeader(); syncState();
-    mainEl.innerHTML = '';
-    const host = document.createElement('div'); host.className = 'oe-host'; host.style.cssText = 'height:100%;min-height:0';
-    mainEl.appendChild(host);
+    await mountOffice(d, itemId, null);
+  };
+
+  /* 打开知识文档正文里的办公块（v0.11.0）：itemId = 所属知识文档，blockId = 块标识 */
+  O.openBlock = async function (itemId, blockId) {
+    ensureShell();
+    if (!itemId || !blockId) return;
+    if (O.state && O.state.itemId === itemId && O.state.blockId === blockId) return;
+    if (O.state) { O.state.dirty = false; await closeNow(); }
+    prepShell('正在读取正文里的办公块…');
+    let d;
     try {
-      O.state.editor = spec.mount(host, { model: clone(d.model), readonly: !!d.readonly, itemId, O });
+      d = await api('/items/' + encodeURIComponent(itemId) + '/office-blocks/' + encodeURIComponent(blockId), { timeout: 30000 });
     } catch (e) {
-      console.error('[office] mount failed', e);
-      mainEl.innerHTML = '<div class="oe-loading">编辑器初始化失败：' + esc(e && e.message || e) + '</div>';
+      shell.hidden = true;
+      toast(e.message || '打开失败');
       return;
     }
-    setHeader(); syncState();
-    setTimeout(() => { try { O.state && O.state.editor && O.state.editor.focus && O.state.editor.focus(); } catch (e) { /* ignore */ } }, 20);
+    await mountOffice(d, itemId, blockId);
   };
 
   O.save = async function () {
@@ -187,11 +224,18 @@
     st.saving = true; syncState();
     const btn = shell.querySelector('#oeSave'); if (btn) btn.disabled = true;
     try {
-      const d = await api('/items/' + encodeURIComponent(st.itemId) + '/office', { method: 'PUT', timeout: 60000,
+      const isBlock = !!st.blockId;
+      const url = isBlock
+        ? '/items/' + encodeURIComponent(st.itemId) + '/office-blocks/' + encodeURIComponent(st.blockId)
+        : '/items/' + encodeURIComponent(st.itemId) + '/office';
+      const d = await api(url, { method: 'PUT', timeout: 60000,
         body: JSON.stringify({ model, expected_version: st.version, file_sig: st.fileSig }) });
       if (O.state !== st) return true;
       st.saving = false; st.dirty = false;
-      st.version = d.version; st.fileSig = d.file_sig; st.office = d.office; st.title = d.item.title; st.model = d.model;
+      st.version = d.version; st.fileSig = d.file_sig; st.office = d.office; st.model = d.model;
+      st.title = d.title || (isBlock ? st.title : (d.item && d.item.title) || st.title);
+      if (d.owner_title != null) st.ownerTitle = d.owner_title || st.ownerTitle;
+      if (d.item_version != null) st.itemVersion = d.item_version;
       st.undo = []; st.redo = [];
       if (btn) btn.disabled = false;
       try { st.editor.setModel(clone(d.model), { afterSave: true }); } catch (e) { console.error(e); }
@@ -217,9 +261,9 @@
   O.reload = function () {
     const st = O.state; if (!st) return;
     const doIt = async () => {
-      const id = st.itemId; O.state = null;
+      const itemId = st.itemId, blockId = st.blockId; O.state = null;
       if (shell) shell.hidden = true;
-      await O.open(id);
+      if (blockId) await O.openBlock(itemId, blockId); else await O.open(itemId);
     };
     if (st.dirty) O.ask('重新读取原件', '当前有未保存的修改，重新读取会丢失这些修改。确定继续？', '放弃修改并重新读取', '取消', doIt);
     else doIt();

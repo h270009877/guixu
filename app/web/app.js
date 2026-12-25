@@ -391,12 +391,14 @@ async function runItemAction(act, id) {
     });
   }
 }
-/* ---------- 新建文件（v0.10.0 五类：文档 .docx / 表格 .xlsx / 画图 .pptx 画布 / 数据表 .xlsx / PPT .pptx） ---------- */
+/* ---------- 正文办公块（v0.11.0）：知识文档是「圈」，办公块（文档 / 表格 / 画图 / 数据表 / PPT）只长在圈的正文里 ----------
+   在知识文档正文中新建办公块 = 在本文正文插入一块可编辑的办公内容：不新建独立条目，不改这篇知识文档的类型、标题、分类与主题；
+   保存时生成标准 Office 原件（.docx / .xlsx / .pptx）放在这篇知识文档自己的 附件/ 目录，WPS / Microsoft Office 可直接打开。 */
 const NEWFILE_KINDS = {
   doc: { label: '文档', ext: '.docx', icon: 'i-doc', fmt: 'Word 文档（.docx）',
     desc: '像写笔记一样编辑：标题、段落、加粗 / 斜体 / 下划线 / 删除线 / 颜色、对齐、列表、引用、表格、图片、分隔线。保存为标准 .docx，WPS 文字 / Microsoft Word 可直接打开、继续编辑并保存。' },
   sheet: { label: '表格', ext: '.xlsx', icon: 'i-table', fmt: 'Excel 工作簿（.xlsx）',
-    desc: '类 Excel 在线表格：多工作表、字体 / 颜色 / 填充 / 边框 / 对齐、合并单元格、数字格式（数值 / 货币 / 百分比 / 日期）、冻结首行、常用公式（SUM、AVERAGE、MIN、MAX、COUNT、IF…）。保存为标准 .xlsx。' },
+    desc: '类 Excel 在线表格：多工作表、字体 / 颜色 / 填充 / 边框 / 对齐、合并单元格、数字格式（数值 / 货币 / 百分比 / 日期）、冻结首行、常用公式（SUM、AVERAGE、MIN、MAX、COUNT、IF…）。保存为标准 .xlsx，WPS 表格 / Microsoft Excel 可直接打开。' },
   draw: { label: '画图', ext: '.pptx', icon: 'i-pen', fmt: '单页 PowerPoint 画布（.pptx）',
     desc: '语雀式白板画图：矩形 / 圆角矩形 / 椭圆 / 菱形、文本框、直线 / 箭头、自由画笔、图片，可拖动、缩放、改色、调层级。保存为单页 16:9 .pptx 画布，WPS 演示 / Microsoft PowerPoint 可打开并继续编辑每个图形。' },
   table: { label: '数据表', ext: '.xlsx', icon: 'i-table', fmt: 'Excel 数据表（.xlsx）',
@@ -404,17 +406,41 @@ const NEWFILE_KINDS = {
   ppt: { label: 'PPT', ext: '.pptx', icon: 'i-slides', fmt: 'PowerPoint 演示文稿（.pptx）',
     desc: '多页幻灯片：标题页 / 标题和内容 / 两栏 / 仅标题 / 空白版式，左侧缩略图管理（新建、复制、删除、上下移动），画布上编辑文字与形状、背景色、备注，一键全屏放映。保存为标准 .pptx。' }
 };
-function openNewFileModal(kind) {
+
+/* 新建知识文档（普通归墟知识文档 = 圈）：办公块统一在知识文档正文里插入，不再从列表直接生成独立的 Office 条目 */
+function openNewDocModal() {
+  modal(`<h2>新建知识文档 <span class="muted" style="margin-left:0">先建好这篇知识文档，再在正文里插入办公块</span></h2>
+    <div class="field"><label class="lb" for="ndTitle">标题（必填）</label><input id="ndTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘" autocomplete="off"></div>
+    <div class="grid2"><div class="field"><label class="lb" for="ndCat">分类（可空，默认未分类）</label><input id="ndCat" maxlength="20" placeholder="如：项目资料" autocomplete="off"></div>
+    <div class="field"><label class="lb" for="ndTopic">主题（默认 通用）</label><input id="ndTopic" maxlength="30" value="通用" autocomplete="off"></div></div>
+    <div class="hint">建好后是一篇普通的归墟知识文档。打开它，在正文上方点「＋ 文档 / 表格 / 画图 / 数据表 / PPT」，办公块就长在这篇知识文档的正文里 —— 属于这篇文档、存放在它自己的 <code>附件/</code> 目录，保存为标准 Office 文件（.docx / .xlsx / .pptx），WPS / Microsoft Office 可直接打开编辑。新建知识文档本身不会生成独立的 Office 条目。</div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="ndGo" type="button">创建并打开</button></div>`, 'nf-modal');
+  $('#ndGo').onclick = () => once($('#ndGo'), async () => {
+    const title = ($('#ndTitle').value || '').trim();
+    if (!title) { toast('请先填写知识文档标题'); $('#ndTitle').focus(); return; }
+    try {
+      const d = await api('/items', { method: 'POST', timeout: 30000, body: JSON.stringify({ title, body: '', category: ($('#ndCat').value || '').trim(), topic: ($('#ndTopic').value || '').trim() || '通用' }) });
+      closeModal();
+      await refreshItems(); await loadLibs();
+      toast(`已新建知识文档：「${d.item.title}」`);
+      await openItem(d.item.id);
+    } catch (e) { toast(e.message); }
+  });
+  const t = $('#ndTitle'); if (t) t.focus();
+}
+
+/* 在知识文档正文中新建办公块：forItemId = 所属知识文档；没有知识文档上下文时不创建独立 Office 条目，转为新建知识文档 */
+function openNewFileModal(kind, forItemId) {
+  if (!forItemId) { openNewDocModal(); return; }
   const k0 = NEWFILE_KINDS[kind] ? kind : 'doc';
   state._nfKind = k0;
-  modal(`<h2>新建文件 <span class="muted" style="margin-left:0">选择要创建的办公文件类型</span></h2>
-    <div class="nf-kinds" role="tablist" aria-label="新建文件类型">${Object.keys(NEWFILE_KINDS).map(key => `<button type="button" class="nf-kind${key === k0 ? ' on' : ''}" data-nfk="${key}" aria-pressed="${key === k0}"><svg class="ic"><use href="#${NEWFILE_KINDS[key].icon}"></use></svg><b>${esc(NEWFILE_KINDS[key].label)}</b><i>${esc(NEWFILE_KINDS[key].ext)}</i></button>`).join('')}</div>
+  const owner = (state.item && state.item.id === forItemId) ? state.item : null;
+  modal(`<h2>在正文中新建办公块 <span class="muted" style="margin-left:0">插入到知识文档「${esc(owner ? owner.title : '')}」的正文里</span></h2>
+    <div class="nf-kinds" role="tablist" aria-label="办公块类型">${Object.keys(NEWFILE_KINDS).map(key => `<button type="button" class="nf-kind${key === k0 ? ' on' : ''}" data-nfk="${key}" aria-pressed="${key === k0}"><svg class="ic"><use href="#${NEWFILE_KINDS[key].icon}"></use></svg><b>${esc(NEWFILE_KINDS[key].label)}</b><i>${esc(NEWFILE_KINDS[key].ext)}</i></button>`).join('')}</div>
     <div class="nf-desc-box"><b id="nfFmt"></b><p class="nf-desc" id="nfDesc"></p></div>
-    <div class="field"><label class="lb" for="nfTitle">文件标题（必填）</label><input id="nfTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘报告" autocomplete="off"></div>
-    <div class="grid2"><div class="field"><label class="lb" for="nfCat">分类（可空，默认未分类）</label><input id="nfCat" maxlength="20" placeholder="如：项目资料" autocomplete="off"></div>
-    <div class="field"><label class="lb" for="nfTopic">主题（默认 通用）</label><input id="nfTopic" maxlength="30" value="通用" autocomplete="off"></div></div>
-    <div class="hint">创建后会直接进入归墟编辑器，像语雀一样所见即所得；保存时写入标准 Office 文件（.docx / .xlsx / .pptx）放在条目的 <code>附件/</code> 目录，可随时下载或用 WPS / Microsoft Office 打开。所有文件只保存在本机，不联网。</div>
-    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="nfGo" type="button">创建并开始编辑</button></div>`, 'nf-modal');
+    <div class="field"><label class="lb" for="nfTitle">办公块标题（必填）</label><input id="nfTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘报告" autocomplete="off"></div>
+    <div class="hint">这块办公内容会长在这篇知识文档的<b>正文里</b>（正文末尾出现一张卡片，可随时打开编辑或下载）：它属于这篇知识文档、不新建独立条目，也不改这篇文档的标题、分类与主题；保存时写成标准 Office 文件（.docx / .xlsx / .pptx）放在本文自己的 <code>附件/</code> 目录，WPS / Microsoft Office 可直接打开。</div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="nfGo" type="button">插入并开始编辑</button></div>`, 'nf-modal');
   const setKind = (key) => {
     state._nfKind = key; const K = NEWFILE_KINDS[key];
     document.querySelectorAll('.nf-kind').forEach(b => { const on = b.dataset.nfk === key; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
@@ -424,15 +450,16 @@ function openNewFileModal(kind) {
   document.querySelectorAll('.nf-kind').forEach(b => b.onclick = () => setKind(b.dataset.nfk));
   setKind(k0);
   $('#nfGo').onclick = () => once($('#nfGo'), async () => {
-    const kind = state._nfKind || k0;
+    const kk = state._nfKind || k0;
     const title = ($('#nfTitle').value || '').trim();
-    if (!title) { toast('请先填写文件标题'); $('#nfTitle').focus(); return; }
+    if (!title) { toast('请先填写办公块标题'); $('#nfTitle').focus(); return; }
     try {
-      const d = await api('/items/new-file', { method: 'POST', timeout: 30000, body: JSON.stringify({ kind, title, category: ($('#nfCat').value || '').trim(), topic: ($('#nfTopic').value || '').trim() || '通用' }) });
+      const d = await api('/items/' + encodeURIComponent(forItemId) + '/office-blocks', { method: 'POST', timeout: 30000, body: JSON.stringify({ kind: kk, title }) });
       closeModal();
-      await refreshItems(); await loadLibs();
-      toast(`已新建 ${NEWFILE_KINDS[kind].label}：「${d.item.title}」`);
-      await openItem(d.item.id);
+      if (d.item) { state.item = d.item; state.detailTab = 'body'; renderDetail(); }
+      await refreshItems();
+      toast(`已在正文插入${NEWFILE_KINDS[kk].label}块：「${d.block.title}」`);
+      if (window.OfficeUI && window.OfficeUI.openBlock) setTimeout(() => window.OfficeUI.openBlock(forItemId, d.block.id), 60);
     } catch (e) { toast(e.message); }
   });
   const t = $('#nfTitle'); if (t) t.focus();
@@ -532,12 +559,40 @@ function mdInline(t, itemId) {
   return s.replace(/\u0000(\d+)\u0000/g, (m, n) => '<code>' + esc(codes[Number(n)]) + '</code>');
 }
 
-function mdToHtml(md, itemId) {
+/* 正文里的办公块：正文.md 中单独一行 <!--office-block:blk_xxx--> → 渲染为内嵌办公块卡片（属于当前知识文档） */
+const OF_BLOCK_RE = /^\s*<!--\s*office-block:(blk_[a-z0-9]+)\s*-->\s*$/;
+function officeBlockCard(bid, itemId, b) {
+  if (!b) {
+    return `<div class="of-block of-block-missing" data-bid="${esc(bid)}"><div class="ofb-ic"><svg class="ic"><use href="#i-doc"></use></svg></div><div class="ofb-main"><div class="ofb-top"><b class="ofb-title">办公块数据缺失</b></div><div class="ofb-desc">正文里有这块办公内容的占位标记，但本文的办公块清单里找不到它（可能被外部程序改动过清单）。</div></div></div>`;
+  }
+  const K = NEWFILE_KINDS[b.kind] || {};
+  const ic = K.icon || 'i-doc';
+  const locked = !!(state.item && state.item.id === itemId && state.item.locked);
+  const label = b.label || K.label || '办公块';
+  const ext = b.ext || K.ext || '';
+  const pv = String(b.preview || '').trim() || '（空白，打开编辑器开始编辑）';
+  const href = attHref({ id: itemId }, { rel: b.file || '' });
+  return `<div class="of-block k-${esc(b.kind || 'doc')}" data-bid="${esc(b.id)}" data-kind="${esc(b.kind || '')}">` +
+    `<div class="ofb-ic"><svg class="ic"><use href="#${esc(ic)}"></use></svg></div>` +
+    `<div class="ofb-main"><div class="ofb-top"><b class="ofb-title">${esc(b.title || b.filename || '未命名')}</b><span class="ofb-kind">${esc(label)} · ${esc(ext)}</span></div>` +
+    `<div class="ofb-desc">${esc(pv)}</div>` +
+    `<div class="ofb-meta">${esc(b.filename || '')} · ${esc(fmtSize(b.size || 0))}${b.saved ? ' · 保存于 ' + esc(fmtTime(b.saved)) : ''} · 标准 Office 原件（${esc(ext)}），WPS / Office 可打开</div></div>` +
+    `<div class="ofb-acts"><button class="btn btn-soft sm" type="button" data-ofb="open" data-bid="${esc(b.id)}">${locked ? '只读打开' : '打开编辑'}</button>` +
+    `<a class="btn sm" href="${esc(href)}" download title="下载这块办公内容的标准 Office 原件">下载</a>` +
+    `<button class="btn btn-ghost sm" type="button" data-ofb="del" data-bid="${esc(b.id)}"${locked ? ' disabled title="已锁定：请先解锁"' : ''}>删除</button></div></div>`;
+}
+
+function mdToHtml(md, itemId, blocks) {
+  let blkMap = null;
+  if (Array.isArray(blocks)) { blkMap = {}; blocks.forEach(b => { if (b && b.id) blkMap[b.id] = b; }); }
+  else if (typeof state !== 'undefined' && state.item && state.item.id === itemId) { blkMap = {}; (state.item.office_blocks || []).forEach(b => { if (b && b.id) blkMap[b.id] = b; }); }
   const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
   const out = []; let i = 0; const para = [];
   const flushP = () => { if (para.length) { out.push('<p>' + mdInline(para.join(' '), itemId) + '</p>'); para.length = 0; } };
   while (i < lines.length) {
     const ln = lines[i];
+    const bm = ln.match(OF_BLOCK_RE);
+    if (bm) { flushP(); out.push(officeBlockCard(bm[1], itemId, blkMap ? (blkMap[bm[1]] || null) : null)); i++; continue; }
     if (/^```/.test(ln)) { flushP(); const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; } i++; out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>'); continue; }
     if (/^\s*$/.test(ln)) { flushP(); i++; continue; }
     if (/^#{1,4}\s+/.test(ln)) { flushP(); const lvl = Math.max(2, Math.min(4, ln.match(/^#+/)[0].length)); const tx = ln.replace(/^#{1,4}\s+/, ''); out.push('<h' + lvl + '>' + mdInline(tx, itemId) + '</h' + lvl + '>'); i++; continue; }
@@ -561,6 +616,36 @@ function mdToHtml(md, itemId) {
   }
   flushP();
   return out.join('\n');
+}
+
+/* 知识文档正文内办公块的点击事件：打开编辑（全屏编辑器块模式）/ 删除（二次确认）/ 引用复制 */
+function bindBodyOfficeActs(it) {
+  if (!it) return;
+  const art = $('#mdArticle');
+  if (art) {
+    art.querySelectorAll('[data-ofb="open"]').forEach(b => { b.onclick = () => {
+      const bid = b.dataset.bid;
+      if (window.OfficeUI && window.OfficeUI.openBlock) window.OfficeUI.openBlock(it.id, bid);
+      else toast('编辑器未加载，请刷新页面后重试');
+    }; });
+    art.querySelectorAll('[data-ofb="del"]').forEach(b => { b.onclick = () => {
+      const bid = b.dataset.bid;
+      const blk = (it.office_blocks || []).find(x => x.id === bid) || {};
+      confirmBox('删除办公块', `确定删除正文里的${blk.label || '办公块'}「${blk.title || ''}」吗？\n会从本文正文移除这张卡片，并删除它在附件里的办公原件（${blk.filename || blk.ext || ''}）。\n只影响这一块办公内容，知识文档本身保留。`, '删除', async () => {
+        try {
+          const d = await api('/items/' + encodeURIComponent(it.id) + '/office-blocks/' + encodeURIComponent(bid), { method: 'DELETE' });
+          if (d.item) { state.item = d.item; state.detailTab = 'body'; renderDetail(); }
+          await refreshItems();
+          toast('已删除办公块');
+        } catch (e) { toast(e.message); }
+      });
+    }; });
+  }
+  const ins = $('#ofIns');
+  if (ins) ins.querySelectorAll('[data-ofk]').forEach(b => { b.onclick = () => {
+    if (it.locked) { toast('条目已锁定：请先解锁'); return; }
+    openNewFileModal(b.dataset.ofk, it.id);
+  }; });
 }
 const SUM_ST = { draft: ['draft', '草稿'], confirmed: ['ok', '已确认'], stale: ['stale', '已过期'], failed: ['fail', '失败'] };
 const REL_TEXT = { prerequisite: '前置依据', complement: '互补', contrast: '可对照', same_topic: '同主题', related: '相关' };
@@ -756,7 +841,13 @@ function renderTabBody() {
       const oic = (TYPES[of.type] || TYPES.doc).icon;
       inner += `<div class="of-hero" id="ofHero"><div class="of-hero-ic"><svg class="ic"><use href="#${oic}"></use></svg></div><div class="of-hero-tx"><b>${esc(of.label)} · ${esc(of.mime || '')}</b><span>${esc(of.filename)} · ${esc(fmtSize(of.size))} · 在归墟编辑器里修改，保存后自动写回这份 Office 原件</span></div><div class="of-hero-acts"><button class="btn primary" id="btnOpenOffice" type="button">${it.locked ? '只读打开' : '打开编辑器'}</button><a class="btn" href="${esc(attHref(it, { rel: of.file }))}" download>下载原件</a></div></div>`;
     }
-    inner += '<article class="md" id="mdArticle">' + mdToHtml(it.body || '', it.id) + '</article>';
+    if (!of) {
+      const lk = !!it.locked;
+      inner += `<div class="of-ins" id="ofIns"><span class="of-ins-lb"><svg class="ic"><use href="#i-sparkle"></use></svg>正文内办公块</span><span class="of-ins-tip">办公块只长在这篇知识文档的正文里：属于本文，不新建独立文件</span><span class="of-ins-acts">` +
+        Object.keys(NEWFILE_KINDS).map(k => `<button class="btn btn-soft sm" type="button" data-ofk="${k}"${lk ? ' disabled title="条目已锁定：请先解锁"' : ''} title="在正文末尾插入一个${esc(NEWFILE_KINDS[k].label)}块（${esc(NEWFILE_KINDS[k].ext)}）"><svg class="ic"><use href="#${NEWFILE_KINDS[k].icon}"></use></svg>＋ ${esc(NEWFILE_KINDS[k].label)}</button>`).join('') +
+        `</span></div>`;
+    }
+    inner += '<article class="md" id="mdArticle">' + mdToHtml(it.body || '', it.id, it.office_blocks || []) + '</article>';
     // 正文底部的附件下载条：窄屏（≤1460，右侧栏隐藏）时可见；宽屏由右侧「附件」模块展示
     if (flist.length) {
       const files = flist.map(f => `<a class="doc-file" href="${esc(attHref(it, f))}" download title="下载 ${esc(f.name)}"><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="df-name">${esc(f.name)}</span><i>${esc(fmtSize(f.size))}</i></a>`).join('');
@@ -770,6 +861,7 @@ function renderTabBody() {
     inner += '</div><aside class="md-toc" id="mdToc" aria-label="正文大纲与附件" hidden></aside></div>';
     box.innerHTML = inner;
     const ob = $('#btnOpenOffice'); if (ob) ob.onclick = () => { if (window.OfficeUI) window.OfficeUI.open(it.id); };
+    bindBodyOfficeActs(it);
     paintOutline();
     return;
   }
@@ -1389,7 +1481,7 @@ function openImportModal() {
     ? '<div class="warn-box">当前是敏感库：禁止任何出网抓取，请先切换到通用库再导入（本地新建 / 粘贴文本不受影响）。</div>'
     : (outbound ? '' : '<div class="warn-box" id="impGate">「出站网络请求」总开关当前为关闭状态。请先单独开启总开关（点右侧按钮只开启开关，不会自动开始抓取；开启后才会访问外部地址，可随时在设置里关闭；敏感库始终禁止出站）。<button class="btn small" id="impGateOn" type="button">开启出站网络请求</button></div>');
   modal(`<h2>导入网页 / 文档 <span class="muted" style="margin-left:0">先嗅探页面结构 → 确认采集范围 → 抓取入库</span></h2>
-    <div class="hint" style="margin:0 0 8px">不抓网页？<button class="link-mini" type="button" id="impNew">新建空白条目</button> · <button class="link-mini" type="button" id="impNewFile">新建文件（Word / Excel / 数据表 / 图表）</button> · <button class="link-mini" type="button" id="impNote">文本入库（剪贴板摘录 / AI 问答结果）</button></div>
+    <div class="hint" style="margin:0 0 8px">不抓网页？<button class="link-mini" type="button" id="impNew">新建空白条目</button> · <button class="link-mini" type="button" id="impNewFile">新建知识文档（正文里可插入文档 / 表格 / 画图 / 数据表 / PPT 办公块）</button> · <button class="link-mini" type="button" id="impNote">文本入库（剪贴板摘录 / AI 问答结果）</button></div>
     <div class="field"><label class="lb" for="impUrls">链接（一行一条，最多 30 条；多行按批量队列顺序抓取）</label>
       <textarea id="impUrls" class="imp-urls" placeholder="https://…&#10;https://…/report.pdf" spellcheck="false"></textarea></div>
     <div class="sniff-bar">
@@ -1417,7 +1509,7 @@ function openImportModal() {
       <button class="btn primary" id="impRuleGo" type="button" hidden ${sensitive ? 'disabled' : ''}>✓ 录入规则库并抓取</button>
     </div>`, 'imp-modal');
   if ($('#impNew')) $('#impNew').onclick = () => { closeModal(); openNewModal(); };
-  if ($('#impNewFile')) $('#impNewFile').onclick = () => { closeModal(); openNewFileModal(); };
+  if ($('#impNewFile')) $('#impNewFile').onclick = () => { closeModal(); openNewDocModal(); };
   if ($('#impNote')) $('#impNote').onclick = () => { closeModal(); openNoteModal(); };
   const urlInput = $('#impUrls'); if (urlInput) urlInput.focus();
   const readUrls = () => ($('#impUrls').value || '').split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
@@ -3439,7 +3531,7 @@ function bind() {
   $('#btnSettingsTop').onclick = openSettingsModal;
   /* 列表栏：新建 / 文本入库 / 排序 */
   if ($('#btnNew')) $('#btnNew').onclick = openNewModal;
-  if ($('#btnNewFile')) $('#btnNewFile').onclick = () => openNewFileModal();
+  if ($('#btnNewFile')) $('#btnNewFile').onclick = () => openNewDocModal();
   if ($('#btnNote2')) $('#btnNote2').onclick = () => openNoteModal();
   if ($('#btnNote')) $('#btnNote').onclick = () => openNoteModal();
   $('#sortSel').onchange = e => { state.sort = e.target.value || 'updated'; applyItemFilter(); renderList(); };

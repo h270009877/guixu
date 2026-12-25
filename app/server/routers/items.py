@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 
 from core import ApiError, Core
 from deps import get_core
-from services import item_ops, notes, office_create, office_service
+from services import item_ops, notes, office_blocks, office_create, office_service
 from services.office_common import KINDS
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
@@ -60,10 +60,11 @@ def _safe_attachment(core, item_id, rel_path):
 
 
 def _enrich(core, it):
-    """统一补齐锁定状态 / 附件清单 / 办公文件摘要。"""
+    """统一补齐锁定状态 / 附件清单 / 旧独立办公条目摘要 / 正文内办公块清单（v0.11.0）。"""
     item_ops.attach_lock(core, it)
     item_ops.attach_files(core, it)
     office_service.attach_office(core, it)
+    office_blocks.attach_blocks(core, it)
     return it
 
 
@@ -138,6 +139,41 @@ def save_office(item_id: str, payload: dict | None = Body(default=None), core: C
     """保存办公文件：模型 → 重建 OOXML 原件（原子替换）→ 更新条目标题 / 正文预览 / 版本。锁定条目返回 409。"""
     with core.lock:
         out = office_service.save_office(core, item_id, payload or {})
+        _enrich(core, out["item"])
+        return {"ok": True, **out}
+
+
+# ---------- v0.11.0：知识文档正文内的办公块（办公内容长在知识文档的正文里，不新建独立条目） ----------
+@router.post("/{item_id}/office-blocks", status_code=201)
+def create_office_block(item_id: str, payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """在知识文档正文末尾插入一块办公内容（doc / sheet / draw / table / ppt）：生成 OOXML 原件放进本文 附件/。"""
+    with core.lock:
+        out = office_blocks.create_block(core, item_id, payload or {})
+        _enrich(core, out["item"])
+        return {"ok": True, **out}
+
+
+@router.get("/{item_id}/office-blocks/{block_id}")
+def get_office_block(item_id: str, block_id: str, core: Core = Depends(get_core)):
+    """打开正文里的办公块：解析本文 附件/ 里该块的原件，返回编辑器模型 + 块版本 + 文件指纹。"""
+    with core.lock:
+        return {"ok": True, **office_blocks.load_block(core, item_id, block_id)}
+
+
+@router.put("/{item_id}/office-blocks/{block_id}")
+def save_office_block(item_id: str, block_id: str, payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """保存正文里的办公块：模型 → 重建该块原件（原子替换）→ 更新块摘要与知识文档版本。锁定条目返回 409。"""
+    with core.lock:
+        out = office_blocks.save_block(core, item_id, block_id, payload or {})
+        _enrich(core, out["item"])
+        return {"ok": True, **out}
+
+
+@router.delete("/{item_id}/office-blocks/{block_id}")
+def delete_office_block(item_id: str, block_id: str, core: Core = Depends(get_core)):
+    """删除正文里的办公块：从正文移除卡片标记、删除本文附件里的原件、清单移除；知识文档本身保留。"""
+    with core.lock:
+        out = office_blocks.delete_block(core, item_id, block_id)
         _enrich(core, out["item"])
         return {"ok": True, **out}
 
