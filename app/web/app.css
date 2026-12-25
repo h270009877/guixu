@@ -3084,3 +3084,6 @@ body{color:var(--ink);font-size:13.5px}
 .fig-bar button:hover{background:#F1F4F3;color:#22392F}
 .fig-bar button.danger{color:#A24A3A}
 .fig-bar button.danger:hover{background:#F8ECE8}
+
+/* v0.13.7：独立办公文件正文即编辑器时，舞台底色与中间工作区一致（白色，去掉原 #FAF9F6 暖灰） */
+.detail-inner.detail-body > #tabBody.of-only .body-stage{background:#fff}

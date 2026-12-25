@@ -104,16 +104,16 @@ def main():
         ocs = rd_text(os.path.join(WEB, "office-core.js"))
         ocss = rd_text(os.path.join(WEB, "office.css"))
         router_src = rd_text(os.path.join(SERVER, "routers", "items.py"))
-        check("首页：v0.13.6 + 七份脚本 / 样式带版本参数（v0.13 新增 body-edit.js 图文编辑模式）",
-              all(k in idx for k in ('v0.13.6', 'href="/app.css?v=0.13.6"', 'src="/app.js?v=0.13.6"',
-                                     'href="/office.css?v=0.13.6"', 'src="/office-core.js?v=0.13.6"',
-                                     'src="/office-grid.js?v=0.13.6"', 'src="/office-canvas.js?v=0.13.6"',
-                                     'src="/office-chart.js?v=0.13.6"', 'src="/office-mind.js?v=0.13.6"',
-                                     'src="/body-edit.js?v=0.13.6"',
+        check("首页：v0.13.7 + 七份脚本 / 样式带版本参数（v0.13 新增 body-edit.js 图文编辑模式）",
+              all(k in idx for k in ('v0.13.7', 'href="/app.css?v=0.13.7"', 'src="/app.js?v=0.13.7"',
+                                     'href="/office.css?v=0.13.7"', 'src="/office-core.js?v=0.13.7"',
+                                     'src="/office-grid.js?v=0.13.7"', 'src="/office-canvas.js?v=0.13.7"',
+                                     'src="/office-chart.js?v=0.13.7"', 'src="/office-mind.js?v=0.13.7"',
+                                     'src="/body-edit.js?v=0.13.7"',
                                      'id="newFileDd"', 'id="newFilePop"',
-                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.13.6"'))
+                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.13.7"'))
               and idx.index("/office-mind.js") < idx.index("/body-edit.js"), "")
-        check("app.js：列表栏「＋」弹出菜单（第一项新建知识文档 + 七类独立办公文件 /items/new-file）+ 新建知识文档弹窗 + 正文插入办公块（/office-blocks）+ 卡片渲染与事件绑定（v0.13.6 改走嵌入工作台）",
+        check("app.js：列表栏「＋」弹出菜单（第一项新建知识文档 + 七类独立办公文件 /items/new-file）+ 新建知识文档弹窗 + 正文插入办公块（/office-blocks）+ 卡片渲染与事件绑定（v0.13.7 改走嵌入工作台）",
               all(k in js for k in ("openNewDocModal", "openNewFileModal(kind, forItemId)", "插入并开始编辑", "创建并打开",
                                     "buildNewFilePop", "openNewFilePop", "toggleNewFilePop", "closeNewFilePop", "onNewFilePick",
                                     "data-nnew", "新建知识文档", "新建独立办公文件", "'/items/new-file'",
@@ -121,11 +121,11 @@ def main():
                                     "data-ofb", "OfficeUI.openBlock", "of-block", "只读打开",
                                     "bodyBar", "bodyStage", "BodyEdit", "openBlockEditor", "insertOfficeBlock", "onBodyMenu", "mountBodyEdit"))
               and "ofIns" not in js and "data-ofk" not in js, "")
-        check("office-core.js：块模式 openBlock / 保存走 /office-blocks/ / 顶部标注所属知识文档 / 重新读取 / v0.13.6 嵌入蓝工具栏",
+        check("office-core.js：块模式 openBlock / 保存走 /office-blocks/ / 顶部标注所属知识文档 / 重新读取 / v0.13.7 嵌入蓝工具栏",
               all(k in ocs for k in ("O.openBlock", "/office-blocks/", "正文办公块", "属于知识文档", "ownerTitle",
                                      "blockId", "O.reload", "mountOffice",
                                      "enterEmbed", "leaveEmbed", "buildTail", "oe-tail", "O.isEmbedOpen", "O.detachEmbed", "O.reattachEmbed", "O.closeEmbed")), "")
-        check("office.css：内嵌卡片 .of-block（类型色 / 操作列 / 缺失态）+ v0.13.6 嵌入外壳 .oe.is-embed / .oe-tail / .body-bar.has-office；旧插入条 .of-ins 已移除",
+        check("office.css：内嵌卡片 .of-block（类型色 / 操作列 / 缺失态）+ v0.13.7 嵌入外壳 .oe.is-embed / .oe-tail / .body-bar.has-office；旧插入条 .of-ins 已移除",
               all(k in ocss for k in (".of-block", ".ofb-ic", ".ofb-main", ".ofb-acts",
                                       ".of-block.k-draw", ".of-block.k-ppt", ".of-block.k-table", ".of-block.k-mind", ".of-block.k-chart",
                                       ".of-block-missing", ".oe.is-embed", ".oe-tail", ".body-bar.has-office"))

@@ -406,3 +406,9 @@
 .body-bar.has-office .mm-tip{display:none}
 .body-bar.has-office .dt-search{margin-left:auto}
 .body-bar.has-office .oe-tail .ic{flex:none}
+
+/* ---------- v0.13.7：正文嵌入文档编辑器时底色与中间工作区一致（白色，去掉灰底 / 纸张卡片边框阴影） ---------- */
+.oe.is-embed,.oe.is-embed .oe-main{background:#fff}
+.oe.is-embed .doc-scroll{background:#fff;padding:0 0 64px}
+/* 左右各留 6px：正文块 .db-in 有 margin:0 -6px 的负边距，留白避免出现横向滚动条 */
+.oe.is-embed .doc-paper{max-width:none;min-height:0;margin:0;padding:0 6px 70px;background:#fff;border:0;border-radius:0;box-shadow:none}
