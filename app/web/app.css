@@ -1972,7 +1972,10 @@ body{color:var(--ink);font-size:13.5px}
 .v5st-counts .is-use{background:#FBF4E6; color:#7A4A22}
 .v5st-counts .is-drop{background:#F1F2F6; color:#6B7079}
 .v5st-regs{display:flex; flex-direction:column; gap:5px}
-.v5st-reg{display:flex; align-items:center; gap:9px; padding:7px 9px; border:1px solid #ECEEF4; border-radius:12px; background:#fff; transition:border-color .12s, background .12s}
+.v5st-reg{display:flex; align-items:center; gap:9px; padding:7px 9px; border:1px solid #ECEEF4; border-radius:12px; background:#fff; cursor:pointer; transition:border-color .12s, background .12s}
+.v5st-reg:hover{border-color:#D7DCE6; background:#FAFBFD}
+.v5st-reg.is-use:hover{border-color:#E3C79B; background:#FCF8F1}
+.v5st-reg code{cursor:text}
 .v5st-reg.is-use{border-color:#EFDDBF; background:#FDFBF7}
 .v5reg-tog{flex:none; width:46px; height:24px; border-radius:999px; border:1px solid #E1E4EC; background:#F1F2F6; color:#6B7079; font-size:10.5px; font-weight:700; font-family:inherit; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0; transition:background .12s, color .12s, border-color .12s}
 .v5reg-tog.is-use{border-color:transparent; background:var(--v5-gold-grad); color:#fff; box-shadow:0 3px 8px rgba(122,74,34,.18)}

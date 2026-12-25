@@ -1017,7 +1017,7 @@ function openImportModal() {
       <label class="chk"><input type="checkbox" id="impLocalize" checked> 正文图片 / 视频本地化到 <code>附件/assets/</code></label>
       <label class="chk"><input type="checkbox" id="impSplit"> 混合内容按 <code>##</code> 章节拆为元素</label>
     </div>
-    <div class="hint">只访问你提交的地址，不递归跟链、不登录、不绕过付费墙，遵守 robots.txt；同 URL 已入库时会提示是否仍要新建；单页最多本地化 12 张图片，失败图片保留原链接、不阻断入库；图片 / 拆分选项仅对 HTML 网页生效。抓取与入库全程记入软件日志。新条目默认为「公开」密级（抓取内容不做合规重构）。</div>
+    <div class="hint">只访问你提交的地址，不递归跟链、不登录、不绕过付费墙，遵守 robots.txt；同 URL 已入库时会提示是否仍要新建；单页最多本地化 200 张图片、8 个视频 / 音频，失败保留原链接、不阻断入库；图片 / 拆分选项仅对 HTML 网页生效。抓取与入库全程记入软件日志。新条目默认为「公开」密级（抓取内容不做合规重构）。</div>
     ${gate}
     <div class="imp-msg" id="impMsg"></div>
     <div id="sniffBox" class="sniff-box" hidden></div>
@@ -1077,8 +1077,8 @@ function openImportModal() {
     const modRow = it => {
       const att = it.attachment || null;
       const attTag = att ? `<span class="sniff-att" title="${esc(att.url || '')}">内嵌 ${esc(att.label || att.ext || '附件')}</span>` : '';
-      return `<div class="v5st-reg ${it.keep ? 'is-use' : 'is-drop'}" data-mid="${esc(it.id)}">
-        <button type="button" class="v5reg-tog ${it.keep ? 'is-use' : ''}" data-mid="${esc(it.id)}" title="切换采用 / 排除">${it.keep ? '采用' : '排除'}</button>
+      return `<div class="v5st-reg ${it.keep ? 'is-use' : 'is-drop'}" data-mid="${esc(it.id)}" data-keep="${it.keep ? '1' : '0'}" title="点击卡片或左侧按钮：在「采用」与「排除」之间切换">
+        <button type="button" class="v5reg-tog ${it.keep ? 'is-use' : ''}" data-mid="${esc(it.id)}" aria-pressed="${it.keep ? 'true' : 'false'}" title="${it.keep ? '当前：采用（点击改为排除）' : '当前：排除（点击改为采用）'}">${it.keep ? '采用' : '排除'}</button>
         <div class="v5st-reg-tx"><b>${esc(it.title)}${attTag}</b><span title="${esc(it.reason || '')}">${esc(it.summary || it.reason || '')}</span></div>
         <code title="页面内定位选择器 · ${esc(it.kind_label || it.kind)}">${esc(it.selector || '')}</code>
       </div>`;
@@ -1087,7 +1087,7 @@ function openImportModal() {
     const modHtml = `<div class="sniff-sec">检测到新页面结构 <span class="muted">${mods.structure_key ? '结构指纹 ' + esc(mods.structure_key) + ' · ' : ''}可逐项调整采用 / 排除</span></div>
       ${ruleLine}
       <div class="v5st-callout"><svg class="ic"><use href="#i-shield"></use></svg><span>已对这个页面做<b>结构分析</b>：识别出 <b>${items.length}</b> 个区域，其中 <b id="stCountUse">${keptN}</b> 个含有效内容、<b id="stCountDrop">${items.length - keptN}</b> 个为无关区域（导航 / 栏目 / 广告 / 互动回复等）。录入规则后，再次探测到相同结构会自动排除无关区域、只保留有用内容。</span></div>
-      <div class="v5st-head"><b>结构分析结果 · 可逐项调整采用 / 排除</b>
+      <div class="v5st-head"><b>结构分析结果 · 点击卡片或按钮切换采用 / 排除</b>
         <div class="v5st-counts"><span class="is-use">采用 <b id="stCountUse2">${keptN}</b></span><span class="is-drop">排除 <b id="stCountDrop2">${items.length - keptN}</b></span></div>
       </div>
       <div class="sniff-modbar">
@@ -1169,11 +1169,17 @@ function openImportModal() {
     const box = $('#sniffBox');
     if (box) box.querySelectorAll('.v5st-reg').forEach(el => {
       const mid = el.getAttribute('data-mid');
-      const it = items.find(x => x.id === mid);
+      const it = items.find(x => String(x.id) === String(mid));
       const on = !!(it && it.keep);
       el.classList.toggle('is-use', on); el.classList.toggle('is-drop', !on);
+      el.setAttribute('data-keep', on ? '1' : '0');
       const btn = el.querySelector('.v5reg-tog');
-      if (btn) { btn.classList.toggle('is-use', on); btn.textContent = on ? '采用' : '排除'; }
+      if (btn) {
+        btn.classList.toggle('is-use', on);
+        btn.textContent = on ? '采用' : '排除';
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.title = on ? '当前：采用（点击改为排除）' : '当前：排除（点击改为采用）';
+      }
     });
     const ni = $('#snRuleName');
     if (ni && !ni.dataset.touched) ni.value = suggestName(kept);
@@ -1183,10 +1189,13 @@ function openImportModal() {
     box.onclick = (ev) => {
       const t = ev.target;
       const btn = t && t.closest ? t.closest('.v5reg-tog') : null;
-      if (!btn || !box.contains(btn)) return;
-      const mid = btn.getAttribute('data-mid');
+      const row = (!btn && t && t.closest) ? t.closest('.v5st-reg') : null;
+      const hit = btn || row;
+      if (!hit || !box.contains(hit)) return;
+      if (!btn && t.closest && t.closest('code')) return; /* 点选择器代码不切换，方便复制 */
+      const mid = hit.getAttribute('data-mid');
       const items = ((sniffRes && sniffRes.modules) || {}).items || [];
-      const it = items.find(x => x.id === mid); if (!it) return;
+      const it = items.find(x => String(x.id) === String(mid)); if (!it) return;
       it.keep = !it.keep;
       syncModUI();
     };
