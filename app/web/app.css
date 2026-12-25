@@ -2787,3 +2787,117 @@ body{color:var(--ink);font-size:13.5px}
 .modal .v5aip-slot{padding:0}
 .modal .v5aip-slot.empty{padding:0}
 .modal .v5aip-slot.full{padding:10px 8px 8px}
+
+/* ═══════════════════════════════════════════════════════════════
+   v0.9.1 界面优化（2026-12-25 用户截图反馈）：
+   ① 左侧导航区间距收紧（参考语雀：行高 32 / 间距 1px / 分隔线更轻）
+   ② 知识列表项紧凑：标题单行省略（取消两行）、行距更小、间距更小
+   ③ 列表项悬停快捷图标（导出 / 复制 / 锁定 / 删除）+ 右键菜单
+   ④ 详情「正文」页签右侧大纲定位（参考语雀：点击跳转 + 滚动高亮 + 可收起）
+   ⑤ 新建文件弹窗（Word / Excel / 数据表 / 图表）
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── ① 左侧导航区间距 ── */
+.app > .sidebar{padding:14px 10px 12px !important}
+.v5-nhead{margin:1px 4px 12px !important}
+.v5n-import{height:36px; margin:0 0 8px; border-radius:11px}
+.sidebar > nav#sideNav{gap:1px !important}
+.v5n-item{height:32px !important; gap:8px !important; padding:0 9px 0 11px !important; border-radius:9px !important; font-size:12.5px}
+.v5n-item .ic{width:15px !important; height:15px !important}
+.v5n-item.on::after{top:8px; bottom:8px}
+.v5n-sep{margin:6px 6px}
+.v5n-grp{padding:2px 10px 2px}
+.v5n-cat{height:28px; gap:6px; padding:0 9px 0 20px; font-size:12px}
+.v5-nfoot{padding-top:8px; gap:6px !important}
+@media (max-width:1440px){
+  .v5n-item{width:42px !important; height:38px !important; gap:0 !important; padding:0 !important; justify-content:center !important; border-radius:12px !important}
+}
+
+/* ── ② 列表项紧凑：标题单行、间距更小 ── */
+.list-scroll{padding:6px 8px 10px}
+.list-pane .list-row{margin-bottom:1px}
+.list-pane .list-item{padding:7px 10px 6px 34px !important; margin-bottom:0; border-radius:8px}
+.list-pane .list-item.active::before{top:8px; bottom:8px}
+.list-pane .li-top{align-items:center; gap:7px}
+.list-pane .li-title{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.45; font-size:13px; padding-right:2px}
+.list-pane .li-snippet{margin:3px 0 4px; font-size:12px; line-height:1.5}
+.list-pane .li-meta{margin-top:2px; gap:5px; flex-wrap:nowrap; overflow:hidden}
+.list-pane .li-meta .li-tag{flex:none; max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:1px 6px}
+.list-pane .li-date{flex:none; margin-left:auto; font-size:10.5px}
+.list-pane .li-check{top:7px !important; left:8px !important}
+
+/* ── ③ 悬停快捷操作 + 右键菜单 ── */
+.li-acts{position:absolute; top:6px; right:7px; z-index:4; display:none; align-items:center; gap:1px; padding:2px; border:1px solid #ECEEF4; border-radius:9px; background:#fff; box-shadow:0 3px 10px rgba(22,28,52,.12)}
+.list-row:hover .li-acts, .list-row:focus-within .li-acts, .list-row.menu-open .li-acts{display:flex}
+.li-act{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border:0; border-radius:6px; background:transparent; color:#5B6069; transition:background .12s, color .12s}
+.li-act .ic{width:13px; height:13px}
+.li-act:hover{background:#F1F2F6; color:#121316}
+.li-act.on{color:#96702F; background:#FBF5EA}
+.li-act.danger:hover{background:#F8EBE7; color:#A94C3B}
+.li-lock{display:inline-flex; align-items:center; gap:2px; flex:none; font-size:10.5px; font-weight:700; line-height:1.5; color:#7A4A22; background:#F6EEDC; border-radius:999px; padding:1px 6px; white-space:nowrap}
+.li-lock .ic{width:9px; height:9px}
+.ctx-menu{position:fixed; z-index:120; min-width:214px; padding:5px; border:1px solid #ECEEF4; border-radius:12px; background:#fff; box-shadow:0 16px 40px rgba(22,28,52,.18), 0 2px 6px rgba(22,28,52,.08)}
+.ctx-item{display:flex; align-items:center; gap:8px; width:100%; height:32px; padding:0 9px; border:0; border-radius:8px; background:transparent; font-size:12.5px; font-weight:600; color:#3A3D45; text-align:left; white-space:nowrap}
+.ctx-item:hover{background:#F3F4F8; color:#121316}
+.ctx-item .ic{width:14px; height:14px; color:#7C818C}
+.ctx-item .ctx-hint{margin-left:auto; padding-left:14px; font-size:10.5px; font-weight:500; color:#9CA0AA}
+.ctx-item.danger{color:#A94C3B}
+.ctx-item.danger .ic{color:#A94C3B}
+.ctx-item.danger:hover{background:#F8EBE7}
+.ctx-item.is-dis{opacity:.5; cursor:not-allowed}
+.ctx-item.is-dis:hover{background:transparent; color:#3A3D45}
+.ctx-sep{height:1px; margin:4px 6px; background:#EDEFF4}
+
+/* 详情页锁定提示条 */
+.lock-row{display:flex; align-items:center; gap:9px; margin-top:10px; padding:9px 12px; border:1px solid #E6DAC6; border-radius:10px; background:#FBF5EA; font-size:12px; color:#6F4E1C}
+.lock-badge{display:inline-flex; align-items:center; gap:4px; flex:none; font-weight:700; color:#7A4A22}
+.lock-badge .ic{width:13px; height:13px}
+.lock-txt{flex:1; min-width:0; line-height:1.6}
+.doc-title, .doc-meta, .tag-row{transition:opacity .12s}
+.detail-inner.locked-view .tag-input{opacity:.5}
+
+/* ── ④ 正文大纲（右侧定位目录，参考语雀） ── */
+.detail-inner.has-toc{max-width:1064px}
+.md-wrap{display:flex; align-items:flex-start; gap:32px}
+.md-main{flex:1; min-width:0}
+.md-toc{position:sticky; top:104px; flex:none; width:196px; max-height:calc(100vh - 200px); overflow-y:auto; padding:2px 0 4px 14px; border-left:1px solid var(--line); scrollbar-width:thin}
+.md-toc[hidden]{display:none}
+.toc-head{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px}
+.toc-lb{font-size:12px; font-weight:700; letter-spacing:.08em; color:#121316}
+.toc-toggle{display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border:0; border-radius:6px; background:transparent; color:#9CA0AA}
+.toc-toggle:hover{background:#F1F2F6; color:#121316}
+.toc-toggle .ic{width:12px; height:12px; transform:rotate(90deg); transition:transform .15s}
+.md-toc.is-collapsed{width:36px; padding-left:8px; border-left-color:transparent}
+.md-toc.is-collapsed .toc-lb, .md-toc.is-collapsed .toc-list{display:none}
+.md-toc.is-collapsed .toc-toggle .ic{transform:none}
+.toc-list{display:flex; flex-direction:column; gap:1px}
+.toc-item{display:block; width:100%; padding:4px 8px; border:0; border-radius:6px; background:transparent; font-size:12px; line-height:1.5; color:#7C818C; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background .12s, color .12s}
+.toc-item:hover{background:#F1F2F6; color:#121316}
+.toc-item.lv1{padding-left:18px; font-size:11.5px}
+.toc-item.lv2{padding-left:28px; font-size:11.5px}
+.toc-item.on{background:#F6EEDC; color:#7A4A22; font-weight:700}
+.md-heading{scroll-margin-top:120px}
+@media (max-width:1460px){
+  .detail-inner.has-toc{max-width:780px}
+  .md-wrap{display:block}
+  .md-toc{display:none}
+}
+
+/* ── ⑤ 新建文件弹窗 + 正文附件文件条 ── */
+.nf-kinds{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:6px 0 8px}
+.nf-kind{display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:9px 10px; border:1px solid #ECEEF4; border-radius:10px; background:#FBFBFD; color:#5B6069; text-align:left; transition:border-color .12s, background .12s, box-shadow .12s}
+.nf-kind .ic{width:15px; height:15px; color:#7C818C}
+.nf-kind b{font-size:12px; font-weight:700; color:#3A3D45; white-space:nowrap}
+.nf-kind i{font-style:normal; font-size:10.5px; color:#9CA0AA; font-family:var(--font-mono)}
+.nf-kind:hover{border-color:#D9DEE6}
+.nf-kind.on{border-color:#141518; background:#fff; box-shadow:0 4px 10px rgba(22,28,52,.10)}
+.nf-kind.on b{color:#121316}
+.modal .nf-desc{margin:0 0 10px; font-size:12px; line-height:1.7; color:#7C818C}
+.modal.nf-modal{width:min(640px, calc(100vw - 48px))}
+.doc-files{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:14px; padding-top:12px; border-top:1px dashed var(--line)}
+.df-lb{font-size:11px; font-weight:700; letter-spacing:.06em; color:var(--ink-3); margin-right:2px}
+.doc-file{display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 10px; border:1px solid var(--line); border-radius:999px; background:#fff; font-size:12px; font-weight:600; color:var(--ink-2); text-decoration:none; max-width:100%}
+.doc-file:hover{border-color:#E3CB9F; color:#7A4A22; background:#FBF5EA}
+.doc-file .ic{width:13px; height:13px; flex:none}
+.doc-file .df-name{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.doc-file i{font-style:normal; font-size:10.5px; font-weight:500; color:#9CA0AA; flex:none}

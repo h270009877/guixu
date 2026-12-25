@@ -1,0 +1,438 @@
+# -*- coding: utf-8 -*-
+"""归墟 v0.9.1 · 条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建办公文件 + 正文大纲 回归测试。
+
+不连接运行中的服务与互联网：使用临时数据目录 + 测试客户端（TestClient）逐项验证
+  锁定：manifest.locked 落盘（不改 正文.md 与其 content_hash）、重复锁定幂等、条目事件追加 lock/unlock、
+       锁定后 PATCH 409 item_locked、DELETE 409 item_locked、解锁后恢复可编辑；
+  复制：标题加「（副本）」，保留 类型 / 分类 / 主题 / 标签 / 正文 / 附件，不复制锁定状态，原条目不受影响；
+  移入回收站：整夹移动到 <库>/99_回收站/<原名>__deleted_<时间戳>，摘索引、列表与 get 不再返回、
+       reindex 不会把回收站条目重新索引、_path_of 找不到、回收站内条目事件追加 delete 且哈希链完好；
+  新建办公文件：docx / xlsx（含内嵌 PNG 图表，chart=false 可关）/ csv（UTF-8 BOM）/ chart（PNG），
+       关键 OOXML 结构（[Content_Types].xml、word/document.xml、xl/workbook.xml、
+       xl/drawings/drawing1.xml、xl/media/image1.png）；附件下载接口
+       GET /items/{id}/file/附件/...：正确 MIME + attachment + nosniff；
+       目录穿越 / 非 附件 目录 / 非白名单后缀 一律 404；attachments 清单只列白名单文件；
+  前端静态断言：静态资源版本、右键菜单 / 悬停按钮 / 新建文件弹窗 / 正文大纲关键标识。
+
+运行：app/.venv/Scripts/python app/tests/test_item_ops.py
+"""
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SERVER = os.path.normpath(os.path.join(HERE, "..", "server"))
+sys.path.insert(0, SERVER)
+
+from fastapi.testclient import TestClient              # noqa: E402
+
+from app import create_app                             # noqa: E402
+from config import RuntimeConfig                       # noqa: E402
+from core import Core                                  # noqa: E402
+from services import item_ops, office_create          # noqa: E402
+
+PASS, FAIL = [], []
+
+
+def check(name, cond, extra=""):
+    (PASS if cond else FAIL).append(name)
+    print(("PASS " if cond else "FAIL ") + name + (("  -> " + str(extra)[:300]) if (extra and not cond) else ""))
+
+
+def ecode(r):
+    try:
+        return (r.json().get("error") or {}).get("code")
+    except Exception:
+        return None
+
+
+def actions_of(events):
+    return [e.get("action") for e in (events or [])]
+
+
+def main():
+    web = os.path.normpath(os.path.join(SERVER, "..", "web"))
+    idx = open(os.path.join(web, "index.html"), encoding="utf-8").read()
+    js = open(os.path.join(web, "app.js"), encoding="utf-8").read()
+    css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
+
+    # ---------- 0) 前端静态断言 ----------
+    check("首页：静态资源版本 v=0.9.1 + 新建文件按钮 + 锁 / 解锁图标",
+          all(k in idx for k in ('href="/app.css?v=0.9.1"', 'src="/app.js?v=0.9.1"', 'id="btnNewFile"',
+                                 'id="i-lock"', 'id="i-unlock"')), "")
+    check("前端：条目悬停快捷按钮 + 右键菜单 + 动作分发",
+          all(k in js for k in ('data-liact="export"', 'data-liact="duplicate"', 'data-liact="lock"',
+                                'data-liact="delete"', "openItemMenu", "closeItemMenu", "runItemAction",
+                                "runListAction", "exportItemById", "'/duplicate'", "'/lock'",
+                                "contextmenu", "ctx-menu", "复制为新条目", "导出 Markdown", "移入回收站")), "")
+    check("前端：锁定态的编辑拦截（列表 / 详情 / 右键菜单）",
+          all(k in js for k in ("item.locked", "btnUnlock", "lock-row", "已锁定，先解锁",
+                                "条目已锁定：请先解锁后再编辑", "条目已锁定：请先解锁后再删除")), "")
+    check("前端：新建文件弹窗（四种类型 + 提交 /items/new-file + 图表开关）",
+          all(k in js for k in ("NEWFILE_KINDS", "openNewFileModal", "data-nfk", "Word 图文文档",
+                                "Excel 表格", "CSV 数据表", "'/items/new-file'", "nfChart", ".docx", ".xlsx", ".csv",
+                                "impNewFile")), "")
+    check("前端：正文页签右侧大纲（生成 / 点击跳转 / 滚动高亮 / 可收起）+ 附件文件下载条",
+          all(k in js for k in ("paintOutline", "scrollToHeading", "updateTocActive", "bindTocScroll",
+                                "md-toc", "toc-item", "has-toc", "gx_toc_collapsed", "doc-files",
+                                "doc-file", "/file/", "MD_ASSET_PREFIX")), "")
+    check("样式：右键菜单 / 悬停按钮 / 大纲 / 新建文件弹窗 / 锁定提示段",
+          all(k in css for k in (".ctx-menu", ".ctx-item", ".li-acts", ".li-act", ".li-lock",
+                                 ".md-toc", ".md-wrap", ".toc-item", ".md-heading", ".doc-files",
+                                 ".nf-kinds", ".nf-kind", ".lock-row", ".lock-badge")), "")
+    check("样式：列表紧凑化（单行省略 + 悬停 / 聚焦 / 菜单打开时显示快捷按钮）",
+          all(k in css for k in (".li-title", "text-overflow: ellipsis", ".list-row:hover",
+                                 ".list-row:focus-within", ".list-row.menu-open")), "")
+    check("app.js 关键函数未被意外删除（renderDetail / renderTabBody / renderList 仍在）",
+          all(k in js for k in ("function renderList", "function renderDetail", "function renderTabBody")), "")
+
+    data = tempfile.mkdtemp(prefix="gx_itemops_test_")
+    core = None
+    try:
+        core = Core(data)
+        lib = core.create_library("条目操作测试库")
+        lib_id = lib["library_id"]
+        core.switch_library(lib_id)
+        app = create_app(core, RuntimeConfig())
+        c = TestClient(app, base_url="http://127.0.0.1")
+
+        # ---------- 1) 基础条目 + 锁定 ----------
+        r = c.post("/api/v1/items", json={"title": "锁定测试条目", "body": "# 锁定测试\n\n## 一\n\n正文 A\n\n## 二\n\n正文 B\n",
+                                          "category": "测试", "topic": "快捷操作", "tags": ["锁定", "回归"]})
+        it1 = (r.json() or {}).get("item") or {}
+        id1 = it1.get("id", "")
+        check("创建基础条目 201 且带 locked=false / attachments=[]",
+              r.status_code == 201 and bool(id1) and it1.get("locked") is False and it1.get("locked_at") is None
+              and it1.get("attachments") == [], (r.status_code, r.text[:200]))
+
+        folder1 = core._path_of(id1)
+        md_before = open(os.path.join(folder1, "正文.md"), "rb").read()
+        hash_before = (core.get_item(id1) or {}).get("content_hash")
+
+        r = c.post(f"/api/v1/items/{id1}/lock", json={})
+        check("锁定接口缺 locked 字段 -> 400 bad_request", r.status_code == 400 and ecode(r) == "bad_request", (r.status_code, r.text[:160]))
+
+        r = c.post(f"/api/v1/items/{id1}/lock", json={"locked": True})
+        j = r.json() if r.status_code == 200 else {}
+        check("锁定条目 200 -> locked=true 且带 locked_at",
+              r.status_code == 200 and (j.get("item") or {}).get("locked") is True
+              and bool((j.get("item") or {}).get("locked_at")), (r.status_code, r.text[:200]))
+        check("锁定后 正文.md 字节不变、content_hash 不变",
+              open(os.path.join(folder1, "正文.md"), "rb").read() == md_before
+              and (core.get_item(id1) or {}).get("content_hash") == hash_before, "")
+        mf = json.load(open(os.path.join(folder1, "清单.json"), encoding="utf-8"))
+        check("锁定状态落在 清单.json 的 locked / locked_at（不改正文 frontmatter）",
+              mf.get("locked") is True and bool(mf.get("locked_at")) and "locked:" not in md_before.decode("utf-8").split("---")[1], mf.get("locked"))
+
+        r = c.post(f"/api/v1/items/{id1}/lock", json={"locked": True})
+        evs = c.get(f"/api/v1/items/{id1}/events").json().get("events") or []
+        check("重复锁定幂等：仍 200 且只追加一次 lock 事件",
+              r.status_code == 200 and actions_of(evs).count("lock") == 1 and "lock" in actions_of(evs), actions_of(evs))
+        check("条目事件哈希链在 lock 之后依然完好", core._chain_ok(core._events(folder1)[0]) is True, "")
+
+        r = c.get(f"/api/v1/items/{id1}")
+        check("GET 详情返回 locked=true", r.status_code == 200 and (r.json().get("item") or {}).get("locked") is True, r.text[:160])
+        rows = c.get("/api/v1/items").json().get("items") or []
+        row1 = next((x for x in rows if x.get("id") == id1), None)
+        check("GET 列表每项带 locked 字段且本条目为 true", row1 is not None and row1.get("locked") is True, row1)
+
+        r = c.patch(f"/api/v1/items/{id1}", json={"title": "被锁后改名"})
+        check("锁定后 PATCH 编辑 -> 409 item_locked", r.status_code == 409 and ecode(r) == "item_locked", (r.status_code, r.text[:160]))
+        r = c.patch(f"/api/v1/items/{id1}", json={"body": "被锁后改正文"})
+        check("锁定后 PATCH 正文 -> 409 item_locked", r.status_code == 409 and ecode(r) == "item_locked", (r.status_code, r.text[:160]))
+        r = c.delete(f"/api/v1/items/{id1}")
+        check("锁定后 DELETE -> 409 item_locked", r.status_code == 409 and ecode(r) == "item_locked", (r.status_code, r.text[:160]))
+        check("被拒的删除 / 编辑未改动条目（标题与目录仍在）",
+              core.get_item(id1).get("title") == "锁定测试条目" and os.path.isdir(folder1), "")
+
+        # 锁定不影响导出
+        r = c.get(f"/api/v1/items/{id1}/export", params={"format": "md"})
+        check("锁定不影响导出 Markdown（200 且含标题）", r.status_code == 200 and "锁定测试条目" in r.text, (r.status_code, r.text[:120]))
+
+        r = c.post(f"/api/v1/items/{id1}/lock", json={"locked": False})
+        j = r.json() if r.status_code == 200 else {}
+        evs = c.get(f"/api/v1/items/{id1}/events").json().get("events") or []
+        check("解锁 200 -> locked=false / locked_at=null 且事件追加 unlock",
+              r.status_code == 200 and (j.get("item") or {}).get("locked") is False
+              and (j.get("item") or {}).get("locked_at") is None and "unlock" in actions_of(evs), (r.status_code, actions_of(evs)))
+        logs = [x.get("action") for x in core.logs(300)]
+        check("软件日志记录 item_lock / item_unlock",
+              "item_lock" in logs and "item_unlock" in logs, logs[:20])
+
+        r = c.patch(f"/api/v1/items/{id1}", json={"title": "锁定测试条目（已解锁改名）"})
+        check("解锁后 PATCH 恢复正常 200", r.status_code == 200 and (r.json().get("item") or {}).get("title") == "锁定测试条目（已解锁改名）",
+              (r.status_code, r.text[:160]))
+        # 锁回去，供后面验证「复制不继承锁定」
+        r = c.post(f"/api/v1/items/{id1}/lock", json={"locked": True})
+        check("再次锁定 200", r.status_code == 200 and (r.json().get("item") or {}).get("locked") is True, r.status_code)
+
+        # ---------- 2) 新建办公文件：四种类型 ----------
+        r = c.post("/api/v1/items/new-file", json={"kind": "docx", "title": "季度复盘报告",
+                                                    "content": "第一段正文内容\n# 小标题\n第二段正文内容",
+                                                    "category": "报告", "topic": "复盘", "tags": ["报告", "季度"]})
+        d = (r.json() or {}).get("item") or {}
+        id_doc = d.get("id", "")
+        att_doc = d.get("attachments") or []
+        check("新建 Word 文档 201：type=doc、附件列表含 .docx、locked=false",
+              r.status_code == 201 and bool(id_doc) and d.get("type") == "doc" and d.get("locked") is False
+              and any(a.get("name", "").endswith(".docx") and a.get("rel", "").startswith("附件/") for a in att_doc),
+              (r.status_code, r.text[:260]))
+        doc_name = next((a["name"] for a in att_doc if a["name"].endswith(".docx")), "")
+        check("Word 文档正文包含标题与段落，且引用了附件路径",
+              ("# 季度复盘报告" in (d.get("body") or "")) and ("第一段正文内容" in (d.get("body") or ""))
+              and ("附件/" + doc_name) in (d.get("body") or ""), (d.get("body") or "")[:160])
+        r = c.get(f"/api/v1/items/{id_doc}/file/附件/{doc_name}")
+        raw_doc = r.content
+        zf = zipfile.ZipFile(io.BytesIO(raw_doc))
+        names = zf.namelist()
+        doc_xml = zf.read("word/document.xml").decode("utf-8") if "word/document.xml" in names else ""
+        check("下载 .docx：200 / 正确 MIME / attachment / nosniff / Cache-Control",
+              r.status_code == 200
+              and r.headers.get("content-type", "").startswith("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+              and "attachment" in r.headers.get("content-disposition", "").lower()
+              and r.headers.get("x-content-type-options") == "nosniff"
+              and "private" in r.headers.get("cache-control", ""), dict(r.headers))
+        check("docx 包结构：OOXML 必需部件齐全 + 标题/小标题/正文写入 document.xml",
+              all(n in names for n in ("[Content_Types].xml", "_rels/.rels", "word/document.xml",
+                                       "word/_rels/document.xml.rels", "word/styles.xml"))
+              and "季度复盘报告" in doc_xml and "小标题" in doc_xml and "第一段正文内容" in doc_xml
+              and 'w:pStyle w:val="Heading1"' in doc_xml, names)
+
+        r = c.post("/api/v1/items/new-file", json={"kind": "xlsx", "title": "曝光点击统计",
+                                                    "content": "月份,曝光,点击\n1月,1200,86\n2月,1850,132\n3月,1600,118",
+                                                    "category": "报告", "topic": "数据"})
+        x = (r.json() or {}).get("item") or {}
+        id_xls = x.get("id", "")
+        xls_name = next((a["name"] for a in (x.get("attachments") or []) if a["name"].endswith(".xlsx")), "")
+        check("新建 Excel 表格 201：type=xlsx、附件含 .xlsx", r.status_code == 201 and x.get("type") == "xlsx" and bool(xls_name),
+              (r.status_code, r.text[:220]))
+        r = c.get(f"/api/v1/items/{id_xls}/file/附件/{xls_name}")
+        raw_xls = r.content
+        zx = zipfile.ZipFile(io.BytesIO(raw_xls))
+        xn = zx.namelist()
+        sheet1 = zx.read("xl/worksheets/sheet1.xml").decode("utf-8") if "xl/worksheets/sheet1.xml" in xn else ""
+        png_x = zx.read("xl/media/image1.png") if "xl/media/image1.png" in xn else b""
+        check("下载 .xlsx：200 + 正确 MIME",
+              r.status_code == 200 and r.headers.get("content-type", "").startswith(
+                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), (r.status_code, dict(r.headers)))
+        check("xlsx 包结构：workbook / styles / sheet1 / 内嵌柱状图 drawing + media/image1.png",
+              all(n in xn for n in ("[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/styles.xml",
+                                    "xl/worksheets/sheet1.xml", "xl/worksheets/_rels/sheet1.xml.rels",
+                                    "xl/drawings/drawing1.xml", "xl/drawings/_rels/drawing1.xml.rels",
+                                    "xl/media/image1.png"))
+              and png_x[:8] == b"\x89PNG\r\n\x1a\n" and "r:embed" in zx.read("xl/drawings/drawing1.xml").decode("utf-8"),
+              xn)
+        check("xlsx 表格内容：表头与数据写入 sheet1，表头样式加粗（s=1）",
+              all(k in sheet1 for k in ("月份", "曝光", "点击", "2月", "1850")) and 's="1"' in sheet1, sheet1[:200])
+        check("xlsx 正文含 Markdown 预览表", "| 月份 | 曝光 | 点击 |" in (x.get("body") or ""), (x.get("body") or "")[:160])
+
+        r = c.post("/api/v1/items/new-file", json={"kind": "xlsx", "title": "无图表表格", "content": "A,B\n1,2", "topic": "数据", "chart": False})
+        x2 = (r.json() or {}).get("item") or {}
+        x2_name = next((a["name"] for a in (x2.get("attachments") or []) if a["name"].endswith(".xlsx")), "")
+        raw2 = c.get(f"/api/v1/items/{x2.get('id')}/file/附件/{x2_name}").content
+        n2 = zipfile.ZipFile(io.BytesIO(raw2)).namelist()
+        check("Excel 关闭图表开关（chart=false）时不生成 drawing 与 media",
+              r.status_code == 201 and "xl/media/image1.png" not in n2 and "xl/drawings/drawing1.xml" not in n2
+              and "xl/worksheets/sheet1.xml" in n2, n2)
+
+        r = c.post("/api/v1/items/new-file", json={"kind": "csv", "title": "客户名单", "content": "姓名,城市,等级\n张三,佛山,重点\n李四,广州,普通",
+                                                    "topic": "客户"})
+        v = (r.json() or {}).get("item") or {}
+        id_csv = v.get("id", "")
+        csv_name = next((a["name"] for a in (v.get("attachments") or []) if a["name"].endswith(".csv")), "")
+        check("新建 CSV 数据表 201：type=csv、附件含 .csv", r.status_code == 201 and v.get("type") == "csv" and bool(csv_name),
+              (r.status_code, r.text[:220]))
+        r = c.get(f"/api/v1/items/{id_csv}/file/附件/{csv_name}")
+        raw_csv = r.content
+        check("下载 .csv：text/csv + UTF-8 BOM + CRLF + 数据完整",
+              r.status_code == 200 and r.headers.get("content-type", "").startswith("text/csv")
+              and raw_csv.startswith(b"\xef\xbb\xbf") and b"\r\n" in raw_csv
+              and "张三,佛山,重点" in raw_csv.decode("utf-8-sig"), (r.status_code, raw_csv[:60]))
+
+        r = c.post("/api/v1/items/new-file", json={"kind": "chart", "title": "月度销量图", "content": "1月,1200\n2月,1850\n3月,1600\n4月,2400",
+                                                    "topic": "图表"})
+        ch = (r.json() or {}).get("item") or {}
+        id_chart = ch.get("id", "")
+        ch_name = next((a["name"] for a in (ch.get("attachments") or []) if a["name"].endswith(".png")), "")
+        check("新建图表 201：type=chart、附件为 .png、正文内嵌本地图片引用",
+              r.status_code == 201 and ch.get("type") == "chart" and bool(ch_name)
+              and ("![月度销量图" in (ch.get("body") or "")) and ("附件/" + ch_name) in (ch.get("body") or "")
+              and "1月：1200" in (ch.get("body") or ""), (r.status_code, r.text[:240]))
+        r = c.get(f"/api/v1/items/{id_chart}/file/附件/{ch_name}")
+        raw_png = r.content
+        check("下载 .png 图表：image/png + PNG 文件头 + 合法尺寸（IHDR 640×360）",
+              r.status_code == 200 and r.headers.get("content-type", "").startswith("image/png")
+              and raw_png[:8] == b"\x89PNG\r\n\x1a\n" and png_x[:8] == b"\x89PNG\r\n\x1a\n"
+              and raw_png[12:16] == b"IHDR" and int.from_bytes(raw_png[16:20], "big") == 640,
+              (r.status_code, raw_png[:24]))
+        r = c.get(f"/api/v1/items/{id_chart}/asset/附件/{ch_name}")
+        check("图表附件也可通过 /asset 预览接口显示（image/png）",
+              r.status_code == 200 and r.headers.get("content-type", "").startswith("image/png"), (r.status_code, r.headers.get("content-type")))
+
+        # 参数校验与文件名清洗
+        r = c.post("/api/v1/items/new-file", json={"kind": "pdf", "title": "x"})
+        check("新建文件 kind 非法 -> 400 bad_kind", r.status_code == 400 and ecode(r) == "bad_kind", (r.status_code, r.text[:140]))
+        r = c.post("/api/v1/items/new-file", json={"kind": "docx", "title": "   "})
+        check("新建文件标题为空 -> 400 title_required", r.status_code == 400 and ecode(r) == "title_required", (r.status_code, r.text[:140]))
+        r = c.post("/api/v1/items/new-file", json={"kind": "csv", "title": "报告/测试:版*?.csv", "content": "A,B\n1,2", "topic": "数据"})
+        sf = (r.json() or {}).get("item") or {}
+        sf_att = (sf.get("attachments") or [{}])[0].get("name", "")
+        check("文件名清洗：去掉 / : * ? 等非法字符且后缀仍为 .csv",
+              r.status_code == 201 and sf_att.endswith(".csv") and not any(ch in sf_att for ch in '/\\:*?"<>|'), sf_att)
+        r = c.post("/api/v1/items/new-file", json={"kind": "csv", "title": "空内容回退默认表", "content": "", "topic": "数据"})
+        dv = (r.json() or {}).get("item") or {}
+        dv_name = next((a["name"] for a in (dv.get("attachments") or []) if a["name"].endswith(".csv")), "")
+        dv_raw = c.get(f"/api/v1/items/{dv.get('id')}/file/附件/{dv_name}").content.decode("utf-8-sig")
+        check("CSV 空内容回退默认示例表（非空、含表头）", r.status_code == 201 and len(dv_raw.splitlines()) >= 2, dv_raw[:80])
+
+        dl = [x.get("action") for x in core.logs(400)]
+        check("软件日志记录 office_create，且新建条目事件含 office_create",
+              "office_create" in dl and "office_create" in actions_of(c.get(f"/api/v1/items/{id_doc}/events").json().get("events")), dl[:12])
+
+        # 直接校验解析器限额（防超大粘贴）
+        h, rows = office_create.parse_delimited("\n".join(f"r{i},{i}" for i in range(400)))
+        hh, _rr = office_create.parse_delimited("a,b," + ",".join(str(i) for i in range(60)))
+        check("parse_delimited 限额：数据行最多 200（含表头共 201 行）、列最多 26",
+              h == ["r0", "0"] and len(rows) == 200 and len(hh) == 26, (len(rows), len(hh)))
+
+        # ---------- 3) 复制条目 ----------
+        r = c.post(f"/api/v1/items/{id_doc}/lock", json={"locked": True})
+        check("复制前先把 Word 文档条目锁定（用于验证副本不继承锁定）",
+              r.status_code == 200 and (r.json().get("item") or {}).get("locked") is True, r.status_code)
+        r = c.post(f"/api/v1/items/{id_doc}/duplicate")
+        dup = (r.json() or {}).get("item") or {}
+        id_dup = dup.get("id", "")
+        dup_att = [a.get("name") for a in (dup.get("attachments") or [])]
+        src = core.get_item(id_doc)
+        check("复制条目 201：新 id、标题加「（副本）」、不继承锁定、类型/分类/主题/标签保留",
+              r.status_code == 201 and bool(id_dup) and id_dup != id_doc
+              and dup.get("title") == "季度复盘报告（副本）" and dup.get("locked") is False
+              and dup.get("type") == "doc" and dup.get("category") == "报告" and dup.get("topic") == "复盘"
+              and dup.get("tags") == ["报告", "季度"], (r.status_code, r.text[:300]))
+        check("复制条目：正文相同 + 附件一并复制且字节一致",
+              dup.get("body") == src.get("body") and dup_att == [doc_name]
+              and c.get(f"/api/v1/items/{id_dup}/file/附件/{doc_name}").content == raw_doc
+              and os.path.isfile(os.path.join(core._path_of(id_dup), "附件", doc_name)), (dup_att, doc_name))
+        check("复制后原条目仍为锁定状态、不受影响",
+              item_ops.is_locked(core, id_doc) is True and core.get_item(id_doc).get("title") == "季度复盘报告", "")
+        r2 = c.patch(f"/api/v1/items/{id_dup}", json={"title": "副本可直接编辑"})
+        check("副本未锁定 -> 可 PATCH 200", r2.status_code == 200 and (r2.json().get("item") or {}).get("title") == "副本可直接编辑",
+              (r2.status_code, r2.text[:160]))
+        dup_ev = actions_of(c.get(f"/api/v1/items/{id_dup}/events").json().get("events"))
+        check("副本条目事件含 create 与 duplicate（记录来源 from）",
+              "create" in dup_ev and "duplicate" in dup_ev, dup_ev)
+        ev_dup = c.get(f"/api/v1/items/{id_dup}/events").json().get("events") or []
+        dup_det = next((e.get("detail") for e in ev_dup if e.get("action") == "duplicate"), {})
+        check("duplicate 事件 detail.from 指向原条目", (dup_det or {}).get("from") == id_doc, dup_det)
+        logs = [x.get("action") for x in core.logs(500)]
+        check("软件日志记录 item_duplicate", "item_duplicate" in logs, logs[:15])
+
+        # ---------- 4) 移入回收站 ----------
+        folder_dup = core._path_of(id_dup)
+        r = c.delete(f"/api/v1/items/{id_dup}")
+        res = r.json() if r.status_code == 200 else {}
+        rel_trash = res.get("trashed_to", "")
+        check("删除（未锁定）200：返回 item_id/title/trashed_to（位于 99_回收站，带 __deleted_ 时间戳）",
+              r.status_code == 200 and res.get("ok") is True and res.get("item_id") == id_dup
+              and res.get("title") == "副本可直接编辑"
+              and "/99_回收站/" in rel_trash and "__deleted_" in rel_trash, (r.status_code, r.text[:260]))
+        trash_abs = os.path.join(core.root, *rel_trash.split("/"))
+        check("回收站目录存在且含 正文.md / 清单.json / 操作日志.jsonl / 附件",
+              os.path.isdir(trash_abs) and all(os.path.exists(os.path.join(trash_abs, x)) for x in
+                                               ("正文.md", "清单.json", "操作日志.jsonl", "附件")), trash_abs)
+        check("原条目目录已不存在（整夹移动，非复制）", not os.path.exists(folder_dup), folder_dup)
+        r = c.get(f"/api/v1/items/{id_dup}")
+        check("删除后 GET 详情 -> 404", r.status_code == 404, r.status_code)
+        ids = [x.get("id") for x in (c.get("/api/v1/items").json().get("items") or [])]
+        check("删除后列表不再包含该条目（原条目仍在）", id_dup not in ids and id_doc in ids, ids)
+        try:
+            core._path_of(id_dup)
+            path_ok = False
+        except Exception as e:
+            path_ok = getattr(e, "status", None) == 404
+        check("删除后 core._path_of 找不到（404）", path_ok, "")
+        r = c.delete(f"/api/v1/items/{id_dup}")
+        check("重复删除已不存在的条目 -> 404", r.status_code == 404, r.status_code)
+
+        tevs = []
+        with open(os.path.join(trash_abs, "操作日志.jsonl"), "r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    tevs.append(json.loads(line))
+        check("回收站内条目事件追加 delete（detail.trashed 指向新位置）且哈希链完好",
+              actions_of(tevs)[-1] == "delete" and "__deleted_" in str((tevs[-1].get("detail") or {}).get("trashed", ""))
+              and core._chain_ok(tevs) is True, (actions_of(tevs), tevs[-1] if tevs else None))
+
+        core.reindex()
+        ids2 = [x.get("id") for x in (c.get("/api/v1/items").json().get("items") or [])]
+        check("reindex 不会把 99_回收站 里的条目重新索引进列表", id_dup not in ids2 and id_doc in ids2 and os.path.isdir(trash_abs), ids2)
+        check("reindex 后回收站内条目文件保持原样", os.path.isfile(os.path.join(trash_abs, "正文.md"))
+              and os.path.isfile(os.path.join(trash_abs, "附件", doc_name)), "")
+
+        lg = core.logs(500)
+        dlog = next((x for x in lg if x.get("action") == "item_delete"), None)
+        check("软件日志记录 item_delete（含 trashed_to）",
+              dlog is not None and (dlog.get("detail") or {}).get("trashed_to") == rel_trash, dlog)
+        hc = c.get("/api/v1/health").json()
+        check("健康检查：日志哈希链完好", hc.get("ok") is True and (hc.get("stats") or {}).get("log_chain", {}).get("ok") is True,
+              hc.get("stats"))
+
+        # ---------- 5) 附件下载接口的安全边界 ----------
+        r = c.get(f"/api/v1/items/{id_doc}/file/正文.md")
+        check("下载接口拒绝非 附件/ 目录（正文.md -> 404）", r.status_code == 404, r.status_code)
+        r = c.get(f"/api/v1/items/{id_doc}/file/附件/%2E%2E/清单.json")
+        check("下载接口拒绝目录穿越（附件/../清单.json -> 404）", r.status_code == 404, r.status_code)
+        r = c.get(f"/api/v1/items/{id_doc}/file/附件/..%5C..%5C清单.json")
+        check("下载接口拒绝反斜杠穿越（附件\\..\\..\\清单.json -> 404）", r.status_code == 404, r.status_code)
+        r = c.get(f"/api/v1/items/{id_doc}/file/附件/不存在.docx")
+        check("下载接口：不存在的附件 -> 404", r.status_code == 404, r.status_code)
+        r = c.get("/api/v1/items/kb_20990101_9999/file/附件/a.docx")
+        check("下载接口：不存在的条目 -> 404", r.status_code == 404, r.status_code)
+
+        att_dir = os.path.join(core._path_of(id_doc), "附件")
+        with open(os.path.join(att_dir, "evil.html"), "w", encoding="utf-8") as f:
+            f.write("<script>alert(1)</script>")
+        with open(os.path.join(att_dir, "notes.txt"), "w", encoding="utf-8") as f:
+            f.write("hello")
+        r = c.get(f"/api/v1/items/{id_doc}/file/附件/evil.html")
+        check("下载接口拒绝白名单外后缀（evil.html -> 404，防同源脚本）", r.status_code == 404, r.status_code)
+        r = c.get(f"/api/v1/items/{id_doc}/file/附件/notes.txt")
+        check("白名单内 .txt 可下载（text/plain + nosniff）",
+              r.status_code == 200 and r.headers.get("content-type", "").startswith("text/plain")
+              and r.headers.get("x-content-type-options") == "nosniff" and r.text == "hello", (r.status_code, r.headers.get("content-type")))
+        got = c.get(f"/api/v1/items/{id_doc}").json().get("item") or {}
+        gnames = [a.get("name") for a in (got.get("attachments") or [])]
+        check("attachments 清单只列白名单文件（.txt / .docx 在列，evil.html 不在列），且带 size/ext",
+              "notes.txt" in gnames and doc_name in gnames and "evil.html" not in gnames
+              and all(isinstance(a.get("size"), int) and a.get("size") > 0 and a.get("ext") for a in got.get("attachments") or []),
+              gnames)
+        r = c.get(f"/api/v1/items/{id_doc}/asset/附件/evil.html")
+        check("/asset 预览接口同样拒绝非媒体类型（evil.html -> 404）", r.status_code == 404, r.status_code)
+
+        # 导出 / 移除后仍正常：导出图文笔记不因附件字段出错
+        r = c.get(f"/api/v1/items/{id_doc}/note", params={"format": "html"})
+        check("带附件条目导出图文笔记仍 200", r.status_code == 200 and "季度复盘报告" in r.text, (r.status_code, r.text[:120]))
+
+    finally:
+        if core is not None:
+            try:
+                core.close()
+            except Exception:
+                pass
+        shutil.rmtree(data, ignore_errors=True)
+
+    total = len(PASS) + len(FAIL)
+    print(f"\n合计 PASS {len(PASS)} / FAIL {len(FAIL)}（共 {total} 项）")
+    if FAIL:
+        print("失败项：")
+        for x in FAIL:
+            print("  - " + x)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

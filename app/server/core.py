@@ -790,6 +790,9 @@ class Core:
             if not os.path.isdir(ldir):
                 continue
             for dp, dns, fns in os.walk(ldir):
+                if "99_回收站" in dp.replace("\\", "/").split("/"):
+                    dns[:] = []            # 回收站里的条目不再进索引（移入回收站 = 摘索引 + 移夹）
+                    continue
                 if "正文.md" in fns:
                     p = os.path.join(dp, "正文.md")
                     try:
@@ -807,6 +810,9 @@ class Core:
         if row:
             return os.path.join(self.root, *row[0].split("/"))
         for dp, dns, fns in os.walk(os.path.join(self.root, "知识库")):
+            if "99_回收站" in dp.replace("\\", "/").split("/"):
+                dns[:] = []
+                continue
             if os.path.basename(dp).endswith("__" + item_id) and "正文.md" in fns:
                 return dp
         raise ApiError("item_not_found", "条目不存在", 404)

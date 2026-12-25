@@ -4,6 +4,7 @@
 > 当前：**v0.9.0（M1–M6 + 页面结构嗅探器 + 页面模块清单 / 站点规则库 + 浏览器采集插件 / 规则管理）** —— FastAPI 本地服务 + 原生 JS 界面 + Chrome/Edge 轻量采集插件；覆盖「浏览器采集 / 结构嗅探 → 模块勾选 → 采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
 > 实测（2026-12-25）：已用真实数据跑通全链路——文本入库、合规校验/重构/新建、总结页闭环、DeepSeek 真实分析（台账 1 条）、图文笔记与知识包导出、嗅探规则 + 按模块抓取、PDF/TXT 文档抓取、白名单保护、备份/校验（最新 `2026-12-25_v0003`，86 文件）；电商视觉知识库 10 条 · 4 条已确认总结。记录见决策记录「v0.9.0 全链路真实数据实测」。
 > 修正（2026-12-25）：「关键词图谱」页按原型 v5.0「关键词关系谱」1:1 重做（标题/说明、关键词输入 + 四档范围、试试标签、显示上限、星形放射画布（中心关键词 + 文件节点、仅标签命中为虚线）、适应/重新布局/导出 SVG·PNG、缩放、状态条、空态与悬停提示），数据走 `GET /api/v1/graph?keyword=…` 本地计算。记录见决策记录「v0.9.0 关键词图谱按原型 v5.0 修正」。
+> 界面优化（2026-12-25，前端 v0.9.1）：列表条目紧凑化（标题单行省略、悬停出现导出 / 复制 / 锁定 / 删除快捷按钮）、条目右键菜单（打开 / 重命名·编辑 / 复制为新条目 / 导出 Markdown / 导出图文笔记 / 锁定 / 删除移入回收站）、新建文件（Word 图文文档 / Excel 表格含柱状图 / CSV 数据表 / 图表 PNG，零依赖生成并存入条目 `附件/`）、正文页签右侧大纲（点击跳转 + 滚动高亮 + 可收起）、侧栏导航行距收紧。记录见决策记录「v0.9.1 界面优化」。
 > 路线、差异盘点与验收记录见 `00_策划与规范/归墟知识库_开发计划与v0.2迭代清单_v1.0.md`。
 
 ## 里程碑
@@ -43,7 +44,7 @@
 │  │                       notes（文本入库/图文笔记）· backup（备份中心）· kbpack（知识包）
 │  ├─ web/                 前端（index.html + app.css + app.js + logo.png，原生 JS 无构建；界面 v5 对齐）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
-│  └─ tests/               12 套自动化测试（共 954 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               13 套自动化测试（共 1031 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -70,6 +71,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 
 **常用入口**
 - **界面外壳（v0.9.0 按原型 v5.0 运行时结构 1:1 复刻）**：`app.css` 直接注入原型编译后的完整样式表（208 KB），`index.html` 按原型 DOM 重写（内嵌 41 个 SVG 图标 sprite）；淡灰蓝底 + 圆角窗口 + 侧栏（Logo「归墟 / 本地知识库」、黑色「导入资料」、导航含计数、分类入口、底部金棕进度条存储卡与本地账户）+ 顶栏大标题 `#v5Title`、胶囊搜索、库切换与「本地模式 · 无云端」；工作台 `.hm-*`（3 张统计卡 / 最近更新 / 概况黑卡覆盖率环 / 智能分析 / 类型分布）、列表 `.list-row` + `.li-check` 多选、详情 `.detail-inner` 五页签（总结 / 正文 / 结构化数据 JSON / 版本 / 操作日志）与多选页签栏 `#v5TabBar`。「新建条目 / 文本入库」入口在「导入资料」弹窗顶部链接（与原型一致不再占用列表栏按钮）；新增只读接口 `GET /api/v1/items/{id}/events`。
+- **条目快捷操作与新建文件（v0.9.1）**：列表条目悬停右上出现 4 个快捷按钮（导出 Markdown / 复制 / 锁定 / 删除），右键菜单：打开、重命名·编辑、复制为新条目（标题加「（副本）」并复制附件，不继承锁定）、导出 Markdown、导出图文笔记（HTML）、锁定条目（写入 `清单.json` 的 `locked` / `locked_at`，不改正文；锁定后禁止编辑 / 重命名 / 删除，复制与导出不受影响）、删除（移入回收站 = 整夹移到 `<库>/99_回收站/<原名>__deleted_<时间戳>/` 并摘索引，`reindex` 不重新索引回收站）。列表栏「＋」/ 导入资料弹窗顶部「新建文件」：Word 图文文档（.docx）、Excel 表格（.xlsx，可内嵌柱状图图片）、CSV 数据表（UTF-8 BOM）、图表（PNG 柱状图），零依赖（zipfile + 手写 XML）生成，原件存条目 `附件/`，详情「正文」页签「附件文件」条可下载；正文页签右侧新增「大纲」（h2–h4 标题；点击跳转、滚动高亮、可收起并记住折叠状态）。
 - **文本入库**（导入资料弹窗顶部「文本入库」链接）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
 - **导入资料**（左侧栏黑色按钮）：链接 →（可选）**先「嗅探页面结构」→ 弹出「检测到新页面结构」→ 原型 v5「结构分析结果 · 可逐项调整采用 / 排除」卡片**：逐区域显示「采用 / 排除」胶囊按钮（点一下切换，整张卡片也可点）、区域名（正文内容区 / 正文配图 / 作者与发布时间 / 顶部菜单栏 / 底部互动回复区 / 页脚版权区…）、摘要与页面定位选择器，配采用 / 排除计数与全选 / 恢复默认（内嵌 PDF / Markdown 内容块默认采用；**页面全部区域都列出**：正文容器之外的首屏横幅 / 相关推荐 / 侧栏 / 广告位等也各成一个模块，默认排除；命中站点规则时仍列出全部模块并按规则选好状态）结构预览图与区块明细收在「技术详情」折叠里）→ 按勾选抓取（`module_ids`，只入库勾中的模块）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。嗅探后可改规则名并选择：**取消**（不抓取）、**仅本次跳过**（按当前勾选抓取、不存规则）、**✓ 录入规则库并抓取**（先存/更新站点规则再抓取；同结构页面下次嗅探自动套用）。
 - **智能分析**（顶栏「智能分析」/ 列表多选后的「智能分析」/ 左侧栏）：按原型 v5.0 还原「分析项目」文件占位池（默认 6 格、满 6 个自动增行；所选知识库条目以 `.md / .pdf / .html / .json` 占位，支持拖入或点击空占位框添加外部文件——仅记录文件名与大小、不读取真实内容、不随请求发送；可逐格移出）与「分析方向」多行输入 → 从当前库勾选候选（与占位池双向同步，排除受保护 / 敏感 / 私密 / 机密）→ 上下文包 → 确认卡 → 确认发送 → 台账。
@@ -96,10 +98,11 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_plugin.py         # 140 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2
 ./.venv/Scripts/python.exe tests/test_audit_fixes.py    # 29 项：2026-12-25 审计回归（确认令牌并发只放行一次 / 规则库损坏容错 / 原子写与临时文件清理 / 句柄关闭 / 规则单次读盘）
 ./.venv/Scripts/python.exe tests/test_offline_media.py  # 29 项：正文图片 / 视频 / 音频本地化 + 附件读取接口（200/MIME/Range 206/穿越与 XSS 拒绝）+ 导出内嵌 + 前端渲染
+./.venv/Scripts/python.exe tests/test_item_ops.py       # 77 项：v0.9.1 条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建 Word·Excel·CSV·图表 + 附件下载安全 + 正文大纲
 node tests/test_md_render.js                             # 21 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越）
 ```
 
-共 12 套 954 项断言（`smoke_test.py` 76 + 上述 11 套）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+共 13 套 1031 项断言（`smoke_test.py` 76 + 上述 12 套）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
 
 ## 页面结构嗅探器（v0.8.0，采集前置）
 
@@ -162,7 +165,7 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 ## 接口（v0.9.0，前缀 `/api/v1`）
 
 - 基础：`GET /health`、`GET|POST /libraries`、`POST /libraries/current`、`POST /libraries/{id}/egress`
-- 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`
+- 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`；**`POST /items/new-file`**（v0.9.1 新建办公文件：`kind=docx|xlsx|csv|chart`，返回带 `attachments` 的条目）、**`POST /items/{id}/lock`**（`locked=true|false`）、**`POST /items/{id}/duplicate`**、**`DELETE /items/{id}`**（移入回收站，锁定条目 409 `item_locked`）、**`GET /items/{id}/file/{rel_path}`**（`附件/` 白名单文件下载）
 - 保护与治理：`GET /logs`、`GET /logs/verify`、`GET|PATCH /settings`
 - 采集：`POST /capture/web`（支持 `sniff_id`、`module_ids`）、`POST /capture/web/batch`、**`POST /capture/note`**（M6，剪贴板/AI 问答入库）
 - 结构嗅探（v0.8）：**`POST /sniff`**（返回 `modules` / `rule`）、**`GET /sniff/history`**、**`GET /sniff/{sniff_id}`**、**`POST /sniff/rules`**（M6.6，录入 / 更新站点规则：`sniff_id` + `name` + `adopted` / `excluded`，自动命名「[网站名]-[提取模块]」，同站点同结构覆盖更新）、**`GET /sniff/rules?site=&q=`**、**`PATCH /sniff/rules/{rule_id}`**（`name` / `enabled`）、**`DELETE /sniff/rules/{rule_id}`**（v0.9.0 规则管理）

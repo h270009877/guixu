@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 
 from core import ApiError, Core
 from deps import get_core
-from services import notes
+from services import item_ops, notes, office_create
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
 
@@ -20,13 +20,44 @@ _ASSET_MIME = {
     ".wav": "audio/wav", ".ogg": "audio/ogg", ".flac": "audio/flac",
 }
 
+# 「附件文件」下载白名单（新建的办公文件 + 常见文档）：只按附件下载，不在浏览器内联渲染
+_FILE_MIME = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".csv": "text/csv; charset=utf-8", ".md": "text/markdown; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8", ".json": "application/json",
+    ".pdf": "application/pdf", ".zip": "application/zip",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+}
+
+
+def _safe_attachment(core, item_id, rel_path):
+    """把 rel_path 解析为 附件/ 下的真实文件；拒绝目录穿越与非白名单后缀。"""
+    rel = (rel_path or "").replace("\\", "/")
+    parts = [p for p in rel.split("/") if p]
+    if (not parts or parts[0] != "附件" or len(parts) < 2 or "\x00" in rel or ":" in rel
+            or any(p in (".", "..") for p in parts)):
+        raise ApiError("not_found", "文件不存在", 404)
+    ctype = _FILE_MIME.get(os.path.splitext(parts[-1])[1].lower())
+    if not ctype:
+        raise ApiError("not_found", "文件不存在", 404)
+    with core.lock:
+        folder = core._path_of(item_id)
+    base = os.path.realpath(os.path.join(folder, "附件"))
+    full = os.path.realpath(os.path.join(base, *parts[1:]))
+    if not full.startswith(base + os.sep) or not os.path.isfile(full):
+        raise ApiError("not_found", "文件不存在", 404)
+    return full, ctype, parts[-1]
+
 
 @router.get("")
 def list_items(library_id: str | None = Query(default=None), tag: str | None = Query(default=None),
                security_level: str | None = Query(default=None), core: Core = Depends(get_core)):
     with core.lock:
-        return {"items": core.list_items(library_id, tag=tag, security_level=security_level),
-                "current_library_id": core.current_library()}
+        rows = core.list_items(library_id, tag=tag, security_level=security_level)
+        for it in rows:
+            item_ops.attach_lock(core, it)
+        return {"items": rows, "current_library_id": core.current_library()}
 
 
 @router.post("", status_code=201)
@@ -38,21 +69,68 @@ def create_item(payload: dict | None = Body(default=None), core: Core = Depends(
                               b.get("topic", ""), b.get("tags"), type=b.get("type"), source=b.get("source"),
                               security_level=b.get("security_level"), confirm_sensitive=bool(b.get("confirm_sensitive")),
                               compliance_report=b.get("compliance_report"))
+        item_ops.attach_lock(core, it)
+        item_ops.attach_files(core, it)
+        return {"ok": True, "item": it}
+
+
+@router.post("/new-file", status_code=201)
+def new_office_file(payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """新建办公文件条目：Word（.docx 图文报告）/ Excel（.xlsx 含简单柱状图）/ CSV 数据表 / 图表（PNG）。"""
+    b = payload or {}
+    with core.lock:
+        it = office_create.create_office_item(core, b)
+        item_ops.attach_lock(core, it)
+        item_ops.attach_files(core, it)
         return {"ok": True, "item": it}
 
 
 @router.get("/{item_id}")
 def get_item(item_id: str, core: Core = Depends(get_core)):
     with core.lock:
-        return {"item": core.get_item(item_id)}
+        it = core.get_item(item_id)
+        item_ops.attach_lock(core, it)
+        item_ops.attach_files(core, it)
+        return {"item": it}
 
 
 @router.patch("/{item_id}")
 def update_item(item_id: str, payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
     b = payload or {}
     with core.lock:
+        item_ops.ensure_unlocked(core, item_id, "编辑")
         it = core.update_item(item_id, b, b.get("expected_version"))
+        item_ops.attach_lock(core, it)
+        item_ops.attach_files(core, it)
         return {"ok": True, "item": it}
+
+
+@router.post("/{item_id}/lock")
+def lock_item(item_id: str, payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
+    """锁定 / 解锁条目（locked=true 锁定）：锁定后禁止编辑（PATCH）与移入回收站。"""
+    b = payload or {}
+    if "locked" not in b:
+        raise ApiError("bad_request", "缺少 locked 字段（true 锁定 / false 解锁）", 400)
+    with core.lock:
+        it = item_ops.set_locked(core, item_id, b.get("locked"))
+        item_ops.attach_files(core, it)
+        return {"ok": True, "item": it}
+
+
+@router.post("/{item_id}/duplicate", status_code=201)
+def duplicate_item(item_id: str, core: Core = Depends(get_core)):
+    """复制条目：标题加「（副本）」，正文 / 分类 / 主题 / 标签 / 类型 / 附件一并复制（不复制锁定状态）。"""
+    with core.lock:
+        it = item_ops.duplicate_item(core, item_id)
+        item_ops.attach_files(core, it)
+        return {"ok": True, "item": it}
+
+
+@router.delete("/{item_id}")
+def delete_item(item_id: str, core: Core = Depends(get_core)):
+    """移入回收站：整夹移动到 <库>/99_回收站/，摘除索引；锁定条目拒绝删除（409 item_locked）。"""
+    with core.lock:
+        return {"ok": True, **item_ops.delete_item(core, item_id)}
 
 
 @router.post("/{item_id}/whitelist")
@@ -120,3 +198,11 @@ def get_item_asset(item_id: str, rel_path: str, core: Core = Depends(get_core)):
     headers = {"Cache-Control": "private, max-age=86400", "Content-Disposition": "inline",
                "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox"}
     return FileResponse(full, media_type=ctype, headers=headers)
+
+
+@router.get("/{item_id}/file/{rel_path:path}")
+def get_item_file(item_id: str, rel_path: str, core: Core = Depends(get_core)):
+    """下载条目 附件/ 下的文件（新建的 Word / Excel / CSV / 图表等，按附件下载）。"""
+    full, ctype, name = _safe_attachment(core, item_id, rel_path)
+    headers = {"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"}
+    return FileResponse(full, media_type=ctype, filename=name, headers=headers)

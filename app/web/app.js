@@ -8,7 +8,11 @@ const TYPES = {
   note: { label: '笔记',     short: 'NOTE', icon: 'i-note' },
   web:  { label: '网页剪藏', short: 'WEB',  icon: 'i-globe' },
   pdf:  { label: 'PDF',      short: 'PDF',  icon: 'i-doc' },
-  json: { label: '结构化',   short: 'JSON', icon: 'i-code' }
+  json: { label: '结构化',   short: 'JSON', icon: 'i-code' },
+  doc:  { label: 'Word 文档', short: 'DOC',  icon: 'i-doc' },
+  xlsx: { label: 'Excel 表格', short: 'XLS', icon: 'i-table' },
+  csv:  { label: '数据表',   short: 'CSV',  icon: 'i-table' },
+  chart: { label: '图表',     short: 'CHART', icon: 'i-img' }
 };
 const CATS = ['设计规范', '提示词库', '项目资料', '客户与报价', '阅读剪藏', '未分类'];
 const SEC_DESC = {
@@ -17,7 +21,7 @@ const SEC_DESC = {
   private: '私密：自动归入敏感库（禁止导出与出网）；由公开/内部上调需弹窗确认。',
   confidential: '机密：最高保护级别；自动归入敏感库并自动加入受保护白名单（需弹窗确认）。'
 };
-const EV_LABEL = { create: '创建条目', edit: '编辑条目', read: '阅读', summary_generate: '生成总结页', summary_confirm: '确认/撤回总结', summary_edit: '编辑总结', summary_remove: '移除总结页', summary_stale: '总结过期', whitelist_set: '加入白名单', whitelist_clear: '移出白名单', security_change: '切换密级', delete: '移入回收站', restore: '还原', move: '移动' };
+const EV_LABEL = { create: '创建条目', edit: '编辑条目', read: '阅读', summary_generate: '生成总结页', summary_confirm: '确认/撤回总结', summary_edit: '编辑总结', summary_remove: '移除总结页', summary_stale: '总结过期', whitelist_set: '加入白名单', whitelist_clear: '移出白名单', security_change: '切换密级', delete: '移入回收站', restore: '还原', move: '移动', lock: '锁定条目', unlock: '解锁条目', duplicate: '复制条目', office_create: '新建办公文件' };
 const ACTIONS = {
   app_start: '启动', vault_open: '打开库', library_create: '新建库', library_switch: '切换库',
   library_egress_change: '出站策略', item_create: '新建条目', item_edit: '编辑条目', item_move: '移动条目', search: '检索',
@@ -37,7 +41,8 @@ const ACTIONS = {
   kbpack_export: '导出知识包', kbpack_import: '导入知识包',
   sniff_start: '嗅探开始', sniff_done: '嗅探完成', sniff_failed: '嗅探失败', sniff_rule_save: '嗅探规则录入',
   sniff_rule_update: '修改站点规则', sniff_rule_delete: '删除站点规则',
-  plugin_pair_code: '生成配对码', plugin_pair: '插件配对', plugin_revoke: '撤销插件', plugin_capture: '插件采集'
+  plugin_pair_code: '生成配对码', plugin_pair: '插件配对', plugin_revoke: '撤销插件', plugin_capture: '插件采集',
+  item_lock: '锁定条目', item_unlock: '解锁条目', item_duplicate: '复制条目', item_delete: '移入回收站', office_create: '新建办公文件'
 };
 const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
 const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
@@ -235,13 +240,22 @@ function renderList() {
     const snip = it._search ? hl(it.snippet || '') : esc(it.snippet || '');
     const T = typeOf(it.type);
     const selCls = (wl.state === 'unmarked') ? '' : '';
-    return `<div class="list-row" role="listitem">
+    const locked = !!it.locked;
+    const lockTag = locked ? '<span class="li-lock" title="已锁定：不可编辑、重命名、删除"><svg class="ic"><use href="#i-lock"></use></svg>已锁定</span>' : '';
+    const lockTitle = locked ? '解锁条目' : '锁定条目（禁止编辑、重命名、删除）';
+    return `<div class="list-row${locked ? ' is-locked' : ''}" role="listitem" data-id="${esc(it.id)}">
       <button class="li-check${chk ? ' on' : ''}" type="button" data-action="sel" data-id="${esc(it.id)}" title="选择以批量标记白名单" aria-label="选择"><svg class="ic"><use href="#i-check"></use></svg></button>
       <button class="list-item${on ? ' active' : ''}${selCls}" type="button" data-action="open" data-id="${esc(it.id)}">
         <div class="li-top">${typeIc(it.type)}<span class="li-title">${esc(it.title)}</span></div>
         ${snip ? `<p class="li-snippet">${snip}</p>` : ''}
-        <div class="li-meta">${wlHtml}${flags}${sec}${tags}<span class="li-date">${esc(shortDate(it.updated || it.created))}</span></div>
+        <div class="li-meta">${wlHtml}${flags}${sec}${tags}${lockTag}<span class="li-date">${esc(shortDate(it.updated || it.created))}</span></div>
       </button>
+      <div class="li-acts" role="group" aria-label="快捷操作">
+        <button class="li-act" type="button" data-liact="export" data-id="${esc(it.id)}" title="导出为 Markdown" aria-label="导出"><svg class="ic"><use href="#i-download"></use></svg></button>
+        <button class="li-act" type="button" data-liact="duplicate" data-id="${esc(it.id)}" title="复制条目" aria-label="复制条目"><svg class="ic"><use href="#i-copy"></use></svg></button>
+        <button class="li-act${locked ? ' on' : ''}" type="button" data-liact="lock" data-id="${esc(it.id)}" title="${lockTitle}" aria-label="${locked ? '解锁条目' : '锁定条目'}" aria-pressed="${locked}"><svg class="ic"><use href="#${locked ? 'i-unlock' : 'i-lock'}"></use></svg></button>
+        <button class="li-act danger" type="button" data-liact="delete" data-id="${esc(it.id)}" title="删除（移入回收站）" aria-label="删除"><svg class="ic"><use href="#i-trash"></use></svg></button>
+      </div>
     </div>`;
   }).join('');
 }
@@ -258,6 +272,174 @@ async function openItem(id) {
     const pane = $('#detailPane'); if (pane) pane.scrollTop = 0;
     loadSummary(id); loadSimilar(id);
   } catch (e) { toast(e.message); }
+}
+
+/* ---------- 条目快捷操作：悬停图标 + 右键菜单（导出 / 复制 / 锁定 / 删除） ---------- */
+function itemById(id) { return (state.allItems || []).find(x => x.id === id) || (state.items || []).find(x => x.id === id) || null; }
+function fmtSize(n) {
+  const b = Number(n) || 0;
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1024 / 1024).toFixed(1) + ' MB';
+}
+function downloadBlob(content, type, filename) {
+  const blob = new Blob([content], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function closeItemMenu() { const m = $('#ctxMenu'); if (m) m.remove(); }
+function openItemMenu(id, x, y) {
+  const it = itemById(id); if (!it) return;
+  closeItemMenu();
+  const locked = !!it.locked;
+  const lockHint = locked ? '已锁定，先解锁' : '';
+  const acts = [
+    ['open', '打开', 'i-book', ''],
+    ['rename', '重命名 / 编辑', 'i-pencil', locked ? '已锁定，先解锁' : ''],
+    ['duplicate', '复制为新条目', 'i-copy', ''],
+    ['export-md', '导出 Markdown', 'i-download', ''],
+    ['export-note', '导出图文笔记（HTML）', 'i-note', ''],
+    ['lock', locked ? '解锁条目' : '锁定条目', locked ? 'i-unlock' : 'i-lock', locked ? '' : '锁定后不可编辑、重命名、删除'],
+    ['sep', '', '', ''],
+    ['delete', '删除（移入回收站）', 'i-trash', lockHint]
+  ];
+  const el = document.createElement('div');
+  el.id = 'ctxMenu'; el.className = 'ctx-menu'; el.setAttribute('role', 'menu');
+  el.innerHTML = acts.map(([k, label, ic, hint]) => {
+    if (k === 'sep') return '<div class="ctx-sep" role="separator"></div>';
+    const dis = locked && hint === '已锁定，先解锁';
+    return `<button class="ctx-item${k === 'delete' ? ' danger' : ''}${dis ? ' is-dis' : ''}" type="button" role="menuitem" data-ctx="${k}" data-id="${esc(id)}"${dis ? ' aria-disabled="true"' : ''}><svg class="ic"><use href="#${ic}"></use></svg><span class="ctx-tx">${esc(label)}</span>${hint ? `<span class="ctx-hint">${esc(hint)}</span>` : ''}</button>`;
+  }).join('');
+  el.addEventListener('contextmenu', ev => ev.preventDefault());
+  document.body.appendChild(el);
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+  el.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
+  el.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-ctx]'); if (!b) return;
+    ev.stopPropagation();
+    if (b.getAttribute('aria-disabled') === 'true') { const hn = b.querySelector('.ctx-hint'); toast(hn ? ('条目' + hn.textContent) : '条目已锁定'); return; }
+    const act = b.dataset.ctx;
+    closeItemMenu();
+    runItemAction(act, id);
+  });
+  const first = el.querySelector('.ctx-item'); if (first) setTimeout(() => { try { first.focus(); } catch (e) { /* ignore */ } }, 0);
+}
+async function exportItemById(id, kind) {
+  try {
+    if (kind === 'note') {
+      const d = await api('/items/' + encodeURIComponent(id) + '/note?format=html');
+      downloadBlob(d.content, 'text/html;charset=utf-8', d.filename);
+      toast(`已导出图文笔记：${d.filename}（${d.size} B，内嵌图片 ${(d.images && d.images.embedded) || 0} 张）`);
+    } else {
+      const d = await api('/items/' + encodeURIComponent(id) + '/export?format=md');
+      downloadBlob(d.content, 'text/markdown;charset=utf-8', d.filename);
+      toast(`已导出：${d.filename}（${d.size} B，已写软件日志）`);
+    }
+  } catch (e) { toast(e.message); }
+}
+async function runItemAction(act, id) {
+  const it = itemById(id); if (!it) return;
+  if (act === 'open') { openItem(id); return; }
+  if (act === 'rename') {
+    try {
+      await openItem(id);
+      if (state.item && state.item.locked) { toast('条目已锁定：请先解锁后再编辑'); return; }
+      openEditModal();
+    } catch (e) { toast(e.message); }
+    return;
+  }
+  if (act === 'export-md') { await exportItemById(id, 'md'); return; }
+  if (act === 'export-note') { await exportItemById(id, 'note'); return; }
+  if (act === 'duplicate') {
+    try {
+      const d = await api('/items/' + encodeURIComponent(id) + '/duplicate', { method: 'POST', timeout: 30000 });
+      await refreshItems();
+      toast(`已复制为新条目：「${d.item.title}」`);
+      await openItem(d.item.id);
+    } catch (e) { toast(e.message); }
+    return;
+  }
+  if (act === 'lock') {
+    try {
+      const d = await api('/items/' + encodeURIComponent(id) + '/lock', { method: 'POST', body: JSON.stringify({ locked: !it.locked }) });
+      await refreshItems();
+      if (state.item && state.item.id === id) { state.item = Object.assign({}, state.item, { locked: !!d.item.locked, locked_at: d.item.locked_at || null }); renderDetail(); }
+      toast(d.item.locked ? '已锁定条目：不可编辑、重命名、删除' : '已解锁条目');
+    } catch (e) { toast(e.message); }
+    return;
+  }
+  if (act === 'delete') {
+    if (it.locked) { toast('条目已锁定：请先解锁后再删除'); return; }
+    confirmBox('移入回收站', `将把「${it.title}」整个条目文件夹移到本库的 99_回收站/（同时从列表与检索中移除，原始文件仍保留在回收站里，可手动还原）。确定继续？`, '移入回收站', async () => {
+      try {
+        const d = await api('/items/' + encodeURIComponent(id), { method: 'DELETE' });
+        if (state.selected === id) { state.selected = null; state.item = null; renderDetail(); }
+        state.checked = (state.checked || []).filter(x => x !== id);
+        await refreshItems(); renderTabBar();
+        toast(`已移入回收站：${d.title || ''}`);
+      } catch (e) { toast(e.message); }
+    });
+  }
+}
+/* 悬停快捷按钮：export / duplicate / lock / delete → 与右键菜单同一套动作 */
+function runListAction(liact, id) {
+  if (liact === 'export') { exportItemById(id, 'md'); return; }
+  if (liact === 'duplicate' || liact === 'lock' || liact === 'delete') { runItemAction(liact, id); return; }
+}
+
+/* ---------- 新建文件（Word / Excel / CSV 数据表 / 图表） ---------- */
+const NEWFILE_KINDS = {
+  docx: { label: 'Word 图文文档', ext: '.docx', icon: 'i-doc', desc: '生成 .docx 文档（标题 + 正文段落），用 Word / WPS 打开编辑；附件保存在条目「附件/」里。',
+    ph: '每行一段；以 # 开头的行作为小标题', def: '第一段正文内容…\n# 章节标题\n这一节的内容…', bodyLb: '文档正文（每行一段，# 开头的行作为小标题）' },
+  xlsx: { label: 'Excel 表格', ext: '.xlsx', icon: 'i-table', desc: '生成 .xlsx 表格（首行表头加粗、自动列宽），可内嵌一张简单柱状图；用 Excel / WPS 打开编辑。',
+    ph: '每行一条，第一行是表头，逗号分隔，如：月份,曝光,点击', def: '月份,曝光,点击\n1月,1200,86\n2月,1850,132\n3月,1600,118\n4月,2400,205', bodyLb: '表格数据（第一行表头，逗号分隔）' },
+  csv: { label: 'CSV 数据表', ext: '.csv', icon: 'i-table', desc: '生成 UTF-8（带 BOM）CSV 数据表，Excel / WPS 双击打开不乱码；正文自动生成表格预览。',
+    ph: '每行一条，第一行是表头，逗号分隔', def: '月份,曝光,点击\n1月,1200,86\n2月,1850,132\n3月,1600,118', bodyLb: '表格数据（第一行表头，逗号分隔）' },
+  chart: { label: '图表', ext: '.png', icon: 'i-img', desc: '按数据生成 PNG 柱状图（配色与界面一致），自动插在正文里显示，也能下载原图。',
+    ph: '每行「标签,数值」，如：1月,1200', def: '1月,1200\n2月,1850\n3月,1600\n4月,2400', bodyLb: '图表数据（每行「标签,数值」）' }
+};
+function openNewFileModal(kind) {
+  const k0 = NEWFILE_KINDS[kind] ? kind : 'docx';
+  const cur = () => state._nfKind || k0;
+  state._nfKind = k0;
+  modal(`<h2>新建文件 <span class="muted" style="margin-left:0">Word 文档 / Excel 表格 / 数据表 / 图表</span></h2>
+    <div class="nf-kinds" role="tablist" aria-label="新建文件类型">${Object.keys(NEWFILE_KINDS).map(key => `<button type="button" class="nf-kind${key === k0 ? ' on' : ''}" data-nfk="${key}" aria-pressed="${key === k0}"><svg class="ic"><use href="#${NEWFILE_KINDS[key].icon}"></use></svg><b>${esc(NEWFILE_KINDS[key].label)}</b><i>${esc(NEWFILE_KINDS[key].ext)}</i></button>`).join('')}</div>
+    <p class="nf-desc" id="nfDesc"></p>
+    <div class="field"><label class="lb" for="nfTitle">文件标题（必填）</label><input id="nfTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘报告" autocomplete="off"></div>
+    <div class="grid2"><div class="field"><label class="lb" for="nfCat">分类（可空，默认未分类）</label><input id="nfCat" maxlength="20" placeholder="如：项目资料" autocomplete="off"></div>
+    <div class="field"><label class="lb" for="nfTopic">主题（默认 通用）</label><input id="nfTopic" maxlength="30" value="通用" autocomplete="off"></div></div>
+    <div class="field"><label class="lb" id="nfBodyLb" for="nfBody">内容</label><textarea id="nfBody" rows="7" spellcheck="false"></textarea></div>
+    <label class="chk" id="nfChartWrap"><input type="checkbox" id="nfChart" checked> 在 Excel 里内嵌一张简单柱状图（取第 1 列做标签、第一个数字列做数值）</label>
+    <div class="hint">生成的附件保存在条目的 <code>附件/</code> 目录；正文页签可预览（表格 / 图表 / 段落），也能在「附件文件」里下载原件。所有文件只保存在本机，不联网。</div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="nfGo" type="button">生成文件并新建条目</button></div>`, 'nf-modal');
+  const bodyEl = $('#nfBody');
+  const setKind = (key) => {
+    state._nfKind = key; const K = NEWFILE_KINDS[key];
+    document.querySelectorAll('.nf-kind').forEach(b => { const on = b.dataset.nfk === key; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    $('#nfDesc').textContent = K.desc; $('#nfBodyLb').textContent = K.bodyLb;
+    bodyEl.placeholder = K.ph; $('#nfChartWrap').hidden = key !== 'xlsx';
+    if (!bodyEl.value.trim() || bodyEl.dataset.autofill === '1') { bodyEl.value = K.def; bodyEl.dataset.autofill = '1'; }
+  };
+  document.querySelectorAll('.nf-kind').forEach(b => b.onclick = () => setKind(b.dataset.nfk));
+  bodyEl.value = NEWFILE_KINDS[k0].def; bodyEl.dataset.autofill = '1';
+  bodyEl.oninput = () => { bodyEl.dataset.autofill = '0'; };
+  setKind(k0);
+  $('#nfGo').onclick = () => once($('#nfGo'), async () => {
+    const kind = state._nfKind || k0;
+    const title = ($('#nfTitle').value || '').trim();
+    if (!title) { toast('请先填写文件标题'); $('#nfTitle').focus(); return; }
+    try {
+      const d = await api('/items/new-file', { method: 'POST', timeout: 30000, body: JSON.stringify({ kind, title, category: ($('#nfCat').value || '').trim(), topic: ($('#nfTopic').value || '').trim() || '通用', content: bodyEl.value, chart: kind === 'xlsx' ? !!$('#nfChart').checked : undefined }) });
+      closeModal();
+      await refreshItems(); await loadLibs();
+      toast(`已新建 ${NEWFILE_KINDS[kind].label}：「${d.item.title}」`);
+      await openItem(d.item.id);
+    } catch (e) { toast(e.message); }
+  });
+  const t = $('#nfTitle'); if (t) t.focus();
 }
 
 /* ---------- 详情：Markdown 渲染（本地附件离线展示） / 结构化数据 / 页签 ---------- */
@@ -455,6 +637,8 @@ function renderDetail() {
     wlActs = '<button class="btn btn-ghost sm" id="btnWl" type="button">加入白名单</button>';
   }
   const secOpts = ['public', 'internal', 'private', 'confidential'].map(k => `<button type="button" class="sec-opt lv-${k}${k === lvl ? ' on' : ''}" data-sec="${k}" title="${esc(SEC_DESC[k])}" aria-pressed="${k === lvl}">${SEC[k]}</button>`).join('');
+  const lockRow = it.locked ? `<div class="lock-row" id="docLockRow"><span class="lock-badge"><svg class="ic"><use href="#i-lock"></use></svg>已锁定</span><div class="lock-txt">条目已锁定${it.locked_at ? '（' + esc(fmtTime(it.locked_at)) + '）' : ''}：不可编辑、重命名、删除；复制与导出不受影响。</div><button class="btn btn-ghost sm" id="btnUnlock" type="button">解锁</button></div>` : '';
+  const lockDis = it.locked ? ' disabled title="已锁定：请先解锁"' : '';
   const tab = state.detailTab || 'summary';
   const tabs = [['summary', '总结', '<span class="mono-n" id="tabSumBadge"></span>'], ['body', '正文', ''], ['json', '结构化数据', '<span class="mono-n">JSON</span>'], ['ver', '版本', `<span class="mono-n">${esc(it.version || 1)}</span>`], ['log', '操作日志', '<span class="mono-n" id="tabLogN"></span>']];
   box.innerHTML = `
@@ -464,7 +648,7 @@ function renderDetail() {
         <button class="btn btn-soft sm" id="btnCtx" type="button" title="复制为 AI 上下文：打包成 AI 可直接读取的格式"><svg class="ic"><use href="#i-sparkle"></use></svg><span class="btn-tx">复制为 AI 上下文</span></button>
         <button class="icon-btn" id="btnExport" type="button" title="导出为 Markdown 文件"${it.export_blocked ? ' disabled style="opacity:.4;cursor:not-allowed"' : ''}><svg class="ic"><use href="#i-download"></use></svg></button>
         <button class="icon-btn" id="btnNoteExport" type="button" title="导出图文笔记（自包含 HTML）"${it.export_blocked ? ' disabled style="opacity:.4;cursor:not-allowed"' : ''}><svg class="ic"><use href="#i-note"></use></svg></button>
-        <button class="icon-btn" id="btnEdit" type="button" title="编辑标题 / 主题 / 正文"><svg class="ic"><use href="#i-pencil"></use></svg></button>
+        <button class="icon-btn" id="btnEdit" type="button" title="${it.locked ? '条目已锁定：解锁后可编辑' : '编辑标题 / 主题 / 正文'}"${it.locked ? ' disabled style="opacity:.4;cursor:not-allowed"' : ''}><svg class="ic"><use href="#i-pencil"></use></svg></button>
         <button class="icon-btn" id="btnEgress" type="button" title="出站资格自检（本地判定）"><svg class="ic"><use href="#i-shield"></use></svg></button>
       </div>
     </div>
@@ -472,7 +656,7 @@ function renderDetail() {
       <h1 class="doc-title" id="docTitle">${esc(it.title)}</h1>
       <div class="doc-meta">
         <span class="badge" style="color:#4A4A45;background:#EFEFEA">${esc(T.label)}</span>
-        <span class="meta-cat">分类 <span class="sel-wrap"><select id="metaCat" aria-label="分类">${catList.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span></span>
+        <span class="meta-cat">分类 <span class="sel-wrap"><select id="metaCat" aria-label="分类"${lockDis}>${catList.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span></span>
         <span class="sep">·</span><span>主题 <b class="src">${esc(it.topic || '通用')}</b></span>
         <span class="sep">·</span><span>来源 <b class="src">${esc(srcLabel)}</b></span>
         <span class="sep">·</span><span>导入 ${esc(String(it.created || it.updated || '').slice(0, 10))}</span>
@@ -480,9 +664,10 @@ function renderDetail() {
         ${(it.elements && it.elements.length) ? '<span class="sep">·</span><span>混合内容 · ' + it.elements.length + ' 个元素</span>' : ''}
         ${it.export_blocked ? '<span class="sep">·</span><span class="type-chip protect">' + (wl.protected ? '受保护 · 禁止导出' : '敏感库 · 禁止导出') + '</span>' : ''}
       </div>
-      <div class="tag-row">${tags}<input class="tag-input" id="tagInput" type="text" placeholder="＋ 标签，回车" maxlength="14" autocomplete="off"></div>
+      <div class="tag-row">${tags}<input class="tag-input" id="tagInput" type="text" placeholder="＋ 标签，回车" maxlength="14" autocomplete="off"${lockDis}></div>
       <div class="doc-path">存放位置 <code>data/${esc(it.folder || '')}/</code> · 条目 ID <code>${esc(it.id)}</code></div>
       <div class="wl-row"><span class="wl-badge ${wb[0]}">${wb[1]}</span><div class="wl-txt">${wlTxt}</div><div class="wl-acts">${wlActs}</div></div>
+      ${lockRow}
       <div class="sec-row" id="v5SecRow" data-v5sec-item="${esc(it.id)}">
         <span class="sec-ic"><svg class="ic"><use href="#i-shield"></use></svg></span>
         <div class="sec-tx"><div class="sec-t"><b>保密级别</b><span class="sec-badge lv-${esc(lvl)}">${esc(SEC[lvl] || lvl)}</span>${it.library_mode === 'sensitive' ? '<span class="sec-inlib">敏感库 · 禁止出网</span>' : ''}</div><span class="sec-desc">${esc(SEC_DESC[lvl] || '')}</span></div>
@@ -516,6 +701,7 @@ function renderDetail() {
   });
   const bindWl = () => { if ($('#btnWl')) $('#btnWl').onclick = openWlModal; if ($('#btnWlClear')) $('#btnWlClear').onclick = openUnprotectModal; };
   bindWl();
+  if ($('#btnUnlock')) $('#btnUnlock').onclick = () => runItemAction('lock', it.id);
   if ($('#btnEdit')) $('#btnEdit').onclick = openEditModal;
   if ($('#btnExport')) $('#btnExport').onclick = () => { if (!it.export_blocked) exportItem(); };
   if ($('#btnNoteExport')) $('#btnNoteExport').onclick = () => { if (!it.export_blocked) exportNoteHtml(); };
@@ -543,6 +729,8 @@ function paintSumBar() {
 }
 function renderTabBody() {
   const box = $('#tabBody'); const it = state.item; if (!box || !it) return;
+  const din = $('.detail-inner'); if (din) din.classList.remove('has-toc');
+  state.tocHeads = null;
   const tab = state.detailTab || 'summary';
   if (tab === 'summary') {
     box.innerHTML = '<div id="summaryPanel"><div class="detail-loading">正在读取总结页…</div></div><div id="similarPanel"></div>';
@@ -551,13 +739,22 @@ function renderTabBody() {
     return;
   }
   if (tab === 'body') {
-    let inner = '<article class="md">' + mdToHtml(it.body || '', it.id) + '</article>';
+    let inner = '<div class="md-wrap"><div class="md-main"><article class="md" id="mdArticle">' + mdToHtml(it.body || '', it.id) + '</article>';
+    const files = (it.attachments || []).map(f => {
+      const ic = f.ext === 'docx' ? 'i-doc' : ((f.ext === 'xlsx' || f.ext === 'csv') ? 'i-table' : (f.ext === 'png' || f.ext === 'jpg' || f.ext === 'jpeg' || f.ext === 'webp' ? 'i-img' : 'i-file'));
+      const href = MD_ASSET_PREFIX + encodeURIComponent(it.id) + '/file/' + String(f.rel || '').split('/').map(encodeURIComponent).join('/');
+      return `<a class="doc-file" href="${esc(href)}" download title="下载 ${esc(f.name)}"><svg class="ic"><use href="#i-${ic === 'i-file' ? 'doc' : ic}"></use></svg><span class="df-name">${esc(f.name)}</span><i>${esc(fmtSize(f.size))}</i></a>`;
+    }).join('');
+    if (files) inner += `<div class="doc-files"><span class="df-lb">附件文件</span>${files}</div>`;
     if (it.elements && it.elements.length) {
       inner += `<section class="md-pool"><div class="mp-head"><div><h3>混合内容元素（${it.elements.length}）</h3><p>正文按章节拆为独立元素（各自带 内容.md / 版本/ / 操作日志.jsonl），可被全文检索独立命中</p></div></div><div class="el-list">` +
         it.elements.map(e => `<div class="el-row"><span class="el-ord">${esc(e.order)}</span><span class="type-chip">${esc(EL_TYPE[e.type] || e.type)}</span><span class="el-title">${esc(e.title)}</span><code>${esc(e.el_id)}</code></div>`).join('') + '</div></section>';
     }
     if (it.source && it.source.url) inner += `<div class="doc-path" style="margin-top:12px">来源链接：<a href="${esc(it.source.url)}" target="_blank" rel="noopener noreferrer" style="color:#8B5A26;word-break:break-all">${esc(it.source.url)}</a>${it.source.site ? ' · ' + esc(it.source.site) : ''}${it.source.captured_at ? ' · 抓取于 ' + esc(fmtTime(it.source.captured_at)) : ''}</div>`;
-    box.innerHTML = inner; return;
+    inner += '</div><aside class="md-toc" id="mdToc" aria-label="正文大纲" hidden></aside></div>';
+    box.innerHTML = inner;
+    paintOutline();
+    return;
   }
   if (tab === 'json') {
     const txt = JSON.stringify(itemJson(it), null, 2);
@@ -584,6 +781,79 @@ function renderTabBody() {
     if (!evs.length) { box.innerHTML = '<div class="detail-loading">该条目暂无操作日志</div>'; return; }
     box.innerHTML = `<div class="ev-list">${evs.map(e => `<div class="ev-row"><span class="ev-seq">#${esc(e.seq)}</span><span class="ev-act">${esc(EV_LABEL[e.action] || e.action)}</span><span class="ev-time">${esc(fmtTime(e.at))}</span><code class="ev-hash" title="${esc(e.event_hash || '')}">${esc(String(e.event_hash || '').slice(0, 18))}…</code></div>`).join('')}</div><p class="code-note">以上事件来自条目自身的 <code>操作日志.jsonl</code>（哈希链，只追加不修改）。</p>`;
   }
+}
+
+/* ---------- 正文大纲（参考语雀：右侧定位目录，点击跳转 + 滚动高亮 + 可收起） ---------- */
+function paintOutline() {
+  const art = $('#mdArticle'), toc = $('#mdToc'), din = $('.detail-inner');
+  if (!art || !toc) return;
+  const hs = Array.from(art.querySelectorAll('h2, h3, h4'));
+  if (hs.length < 2) { toc.hidden = true; toc.innerHTML = ''; if (din) din.classList.remove('has-toc'); return; }
+  hs.forEach((h, i) => { h.id = 'md-h' + (i + 1); h.classList.add('md-heading'); });
+  const minLvl = Math.min.apply(null, hs.map(h => Number(h.tagName.slice(1))));
+  toc.hidden = false;
+  toc.innerHTML = '<div class="toc-head"><span class="toc-lb">大纲</span><button class="toc-toggle" type="button" id="tocToggle" title="收起大纲" aria-label="收起大纲"><svg class="ic"><use href="#i-chevron-right"></use></svg></button></div><nav class="toc-list" id="tocList">' +
+    hs.map(h => {
+      const lv = Math.max(0, Math.min(2, Number(h.tagName.slice(1)) - minLvl));
+      const tx = (h.textContent || '').trim();
+      return `<button class="toc-item lv${lv}" type="button" data-toc-id="${esc(h.id)}" title="${esc(tx)}">${esc(tx)}</button>`;
+    }).join('') + '</nav>';
+  if (din) din.classList.add('has-toc');
+  let collapsed = false;
+  try { collapsed = localStorage.getItem('gx_toc_collapsed') === '1'; } catch (e) { /* 本地存储不可用则默认展开 */ }
+  toc.classList.toggle('is-collapsed', collapsed);
+  const tg = $('#tocToggle');
+  const setTgTitle = () => { const col = toc.classList.contains('is-collapsed'); if (tg) { tg.title = col ? '展开大纲' : '收起大纲'; tg.setAttribute('aria-label', tg.title); tg.setAttribute('aria-expanded', String(!col)); } };
+  if (tg) tg.onclick = () => { const col = toc.classList.toggle('is-collapsed'); try { localStorage.setItem('gx_toc_collapsed', col ? '1' : '0'); } catch (e) { /* ignore */ } setTgTitle(); };
+  setTgTitle();
+  const list = $('#tocList');
+  if (list) list.onclick = e => { const b = e.target.closest('.toc-item'); if (b) scrollToHeading(b.dataset.tocId); };
+  state.tocHeads = hs;
+  state.tocSpyLock = false;
+  updateTocActive();
+  bindTocScroll();
+}
+function scrollToHeading(id) {
+  const pane = $('#detailPane'), h = document.getElementById(id);
+  if (!pane || !h) return;
+  const top = pane.scrollTop + h.getBoundingClientRect().top - pane.getBoundingClientRect().top - 118;
+  state.tocSpyLock = true;
+  try { pane.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); } catch (e) { pane.scrollTop = Math.max(0, top); }
+  document.querySelectorAll('#tocList .toc-item').forEach(b => {
+    const on = b.dataset.tocId === id;
+    b.classList.toggle('on', on);
+    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  });
+  clearTimeout(scrollToHeading._t);
+  scrollToHeading._t = setTimeout(() => { state.tocSpyLock = false; }, 650);
+}
+function updateTocActive() {
+  if (state.detailTab !== 'body' || !state.tocHeads || !state.tocHeads.length) return;
+  const pane = $('#detailPane'); if (!pane) return;
+  const line = pane.getBoundingClientRect().top + 132;
+  let cur = state.tocHeads[0].id;
+  for (let i = 0; i < state.tocHeads.length; i++) {
+    const h = state.tocHeads[i];
+    if (h.getBoundingClientRect().top <= line) cur = h.id; else break;
+  }
+  const nearBottom = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 4;
+  if (nearBottom) cur = state.tocHeads[state.tocHeads.length - 1].id;
+  document.querySelectorAll('#tocList .toc-item').forEach(b => {
+    const on = b.dataset.tocId === cur;
+    b.classList.toggle('on', on);
+    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  });
+}
+function bindTocScroll() {
+  if (bindTocScroll._bound) return;
+  bindTocScroll._bound = true;
+  const pane = $('#detailPane'); if (!pane) return;
+  let raf = 0;
+  pane.addEventListener('scroll', () => {
+    if (state.detailTab !== 'body' || state.tocSpyLock) return;
+    if (raf) return;
+    raf = requestAnimationFrame(() => { raf = 0; updateTocActive(); });
+  }, { passive: true });
 }
 
 /* ---------- 总结页（M5：E0 本地规则抽取；界面按原型 .sum-* 结构） ---------- */
@@ -976,6 +1246,8 @@ function openNewModal() {
 /* ---------- 编辑 ---------- */
 function openEditModal() {
   const it = state.item;
+  if (!it) return;
+  if (it.locked) { toast('条目已锁定：请先解锁后再编辑'); return; }
   modal(`<h2>编辑条目 <span class="muted" style="margin-left:0">当前 v${esc(it.version)}</span></h2>
     <div class="field"><label class="lb" for="fTitle">标题</label><input type="text" id="fTitle" value="${esc(it.title)}" maxlength="120"></div>
     <div class="field"><label class="lb" for="fCat">类别</label><input type="text" id="fCat" value="${esc(it.category)}"></div>
@@ -1001,7 +1273,7 @@ function openImportModal() {
     ? '<div class="warn-box">当前是敏感库：禁止任何出网抓取，请先切换到通用库再导入（本地新建 / 粘贴文本不受影响）。</div>'
     : (outbound ? '' : '<div class="warn-box" id="impGate">「出站网络请求」总开关当前为关闭状态。请先单独开启总开关（点右侧按钮只开启开关，不会自动开始抓取；开启后才会访问外部地址，可随时在设置里关闭；敏感库始终禁止出站）。<button class="btn small" id="impGateOn" type="button">开启出站网络请求</button></div>');
   modal(`<h2>导入网页 / 文档 <span class="muted" style="margin-left:0">先嗅探页面结构 → 确认采集范围 → 抓取入库</span></h2>
-    <div class="hint" style="margin:0 0 8px">不抓网页？<button class="link-mini" type="button" id="impNew">新建空白条目</button> · <button class="link-mini" type="button" id="impNote">文本入库（剪贴板摘录 / AI 问答结果）</button></div>
+    <div class="hint" style="margin:0 0 8px">不抓网页？<button class="link-mini" type="button" id="impNew">新建空白条目</button> · <button class="link-mini" type="button" id="impNewFile">新建文件（Word / Excel / 数据表 / 图表）</button> · <button class="link-mini" type="button" id="impNote">文本入库（剪贴板摘录 / AI 问答结果）</button></div>
     <div class="field"><label class="lb" for="impUrls">链接（一行一条，最多 30 条；多行按批量队列顺序抓取）</label>
       <textarea id="impUrls" class="imp-urls" placeholder="https://…&#10;https://…/report.pdf" spellcheck="false"></textarea></div>
     <div class="sniff-bar">
@@ -1029,6 +1301,7 @@ function openImportModal() {
       <button class="btn primary" id="impRuleGo" type="button" hidden ${sensitive ? 'disabled' : ''}>✓ 录入规则库并抓取</button>
     </div>`, 'imp-modal');
   if ($('#impNew')) $('#impNew').onclick = () => { closeModal(); openNewModal(); };
+  if ($('#impNewFile')) $('#impNewFile').onclick = () => { closeModal(); openNewFileModal(); };
   if ($('#impNote')) $('#impNote').onclick = () => { closeModal(); openNoteModal(); };
   const urlInput = $('#impUrls'); if (urlInput) urlInput.focus();
   const readUrls = () => ($('#impUrls').value || '').split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
@@ -2992,7 +3265,7 @@ function confirmBox(title, text, okText, onOk) {
   $('#cfOk').onclick = () => { const cb = onOk; closeModal(); if (cb) cb(); };
 }
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeModal();
+  if (e.key === 'Escape') { closeItemMenu(); closeModal(); }
   if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); const q = $('#qInput'); if (q) { q.focus(); q.select(); } }
 });
 
@@ -3050,6 +3323,7 @@ function bind() {
   $('#btnSettingsTop').onclick = openSettingsModal;
   /* 列表栏：新建 / 文本入库 / 排序 */
   if ($('#btnNew')) $('#btnNew').onclick = openNewModal;
+  if ($('#btnNewFile')) $('#btnNewFile').onclick = () => openNewFileModal();
   if ($('#btnNote2')) $('#btnNote2').onclick = () => openNoteModal();
   if ($('#btnNote')) $('#btnNote').onclick = () => openNoteModal();
   $('#sortSel').onchange = e => { state.sort = e.target.value || 'updated'; applyItemFilter(); renderList(); };
@@ -3061,13 +3335,29 @@ function bind() {
     else if (act === 'tag') { const t = b.dataset.tag || ''; filterByTag(state.tag && state.tag.toLowerCase() === t.toLowerCase() ? '' : t).catch(err => toast(err.message)); }
     else if (act === 'clearFilter') { state.tag = ''; state.cat = ''; state.secFilter = ''; state.onlyWl = false; applyItemFilter(); renderListFilters(); renderList(); renderSideCats(); updateShell(); }
   });
-  /* 列表（勾选 / 打开） */
-  $('#list').addEventListener('click', e => {
+  /* 列表（勾选 / 打开 / 悬停快捷操作 / 右键菜单） */
+  const listBox = $('#list');
+  listBox.addEventListener('click', e => {
+    const la = e.target.closest('[data-liact]');
+    if (la) { e.preventDefault(); e.stopPropagation(); closeItemMenu(); runListAction(la.dataset.liact, la.dataset.id); return; }
     const sel = e.target.closest('[data-action="sel"]');
     if (sel) { toggleCheck(sel.dataset.id); return; }
     const op = e.target.closest('[data-action="open"]');
     if (op) openItem(op.dataset.id);
   });
+  listBox.addEventListener('contextmenu', e => {
+    const row = e.target.closest('.list-row[data-id]');
+    if (!row) return;
+    e.preventDefault();
+    openItemMenu(row.dataset.id, e.clientX, e.clientY);
+  });
+  document.addEventListener('mousedown', e => {
+    const m = $('#ctxMenu');
+    if (m && !m.contains(e.target)) closeItemMenu();
+  }, true);
+  window.addEventListener('resize', closeItemMenu);
+  window.addEventListener('blur', closeItemMenu);
+  if ($('#listScroll')) $('#listScroll').addEventListener('scroll', closeItemMenu, { passive: true });
   /* 多选：浏览器式页签栏 + 批量条 */
   $('#v5TabBar').addEventListener('click', e => {
     const x = e.target.closest('[data-tab-x]');
