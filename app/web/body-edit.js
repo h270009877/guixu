@@ -191,6 +191,16 @@
           if (t) push(t.split('\n').map(x => '> ' + x).join('\n'));
           return;
         }
+        /* v0.14.0 代码区（Code Block）：只序列化正文 <code> 的纯文本为围栏代码块（三个反引号 + language），
+           标题栏（标签 / 复制按钮）是编辑器 chrome，不进入 Markdown；正文含 ``` 时外层改用四个反引号 */
+        if (cls.contains('code-block')) {
+          const codeEl = n.querySelector('.code-block__body code') || n.querySelector('.code-block__body') || n.querySelector('code') || n.querySelector('pre');
+          const lg = codeNormLang(n.getAttribute('data-language') || '');
+          const txt = String(codeEl ? (codeEl.textContent || '') : '').replace(/\u200B/g, '').replace(/\r\n?/g, '\n');
+          const fence = txt.indexOf('```') >= 0 ? '````' : '```';
+          push(fence + (lg && lg !== 'plaintext' ? lg : '') + '\n' + txt + '\n' + fence);
+          return;
+        }
         if (tag === 'pre') {
           let code = String(n.textContent || '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
           const fence = code.indexOf('```') >= 0 ? '````' : '```';
@@ -259,6 +269,7 @@
         <button class="tb-btn txt" type="button" data-bcmd="table" title="插入 3×3 表格">▦ 表格</button>
         <button class="tb-btn txt" type="button" data-bcmd="image" title="插入图片（≤ 2 MB，随正文保存）">🖼 图片</button>
         <button class="tb-btn txt" type="button" data-bcmd="hr" title="插入分隔线">— 分隔线</button>
+        <button class="tb-btn txt tb-code-btn" type="button" id="beCodeBtn" aria-haspopup="true" aria-expanded="false" title="代码区：包裹所选文字 / 插入代码块 / 取消代码块（选择语言）">代码区<svg class="ic car"><use href="#i-chevron-down"></use></svg></button>
       </div>
       <div class="body-tb-right" id="beTbRight">
         <span class="bb-state" id="beState">已保存</span>
@@ -269,6 +280,7 @@
           <div class="bb-pop" id="beMenuPop" role="menu" hidden></div>
         </div>
       </div>
+      <div class="bb-pop code-pop" id="beCodePop" role="menu" aria-label="代码区" hidden></div>
       <input type="file" id="beFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
       <input type="file" id="beFigFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
     </div>`;
@@ -341,7 +353,11 @@
       /* 快照里不保存「图片选中」高亮类（.is-sel 只是交互态，不是正文内容） */
       const selfig = cur.selFig;
       if (selfig) selfig.classList.remove('is-sel');
+      /* v0.14.0：代码区复制按钮的「已复制」对勾反馈也不进入历史 / 草稿快照 */
+      const copied = Array.from(cur.article.querySelectorAll('.code-block__copy.is-copied'));
+      copied.forEach(b => b.classList.remove('is-copied'));
       html = cur.article.innerHTML;
+      copied.forEach(b => b.classList.add('is-copied'));
       if (selfig && cur.selFig === selfig) selfig.classList.add('is-sel');
     } catch (e) { return; }
     if (cur.hist[cur.hi] === html) return;
@@ -377,6 +393,8 @@
     if (!cur) return;
     const p = cur.bar.querySelector('#beMenuPop'); if (p) p.hidden = true;
     const b = cur.bar.querySelector('#beMenu'); if (b) b.setAttribute('aria-expanded', 'false');
+    const cp = cur.bar.querySelector('#beCodePop'); if (cp) cp.hidden = true;
+    const cbtn = cur.bar.querySelector('#beCodeBtn'); if (cbtn) cbtn.setAttribute('aria-expanded', 'false');
   }
   function openPop() {
     if (!cur) return;
@@ -611,6 +629,598 @@
     markDirty(); commitSoon(); syncTbState();
   }
 
+  /* ======================================================================
+     五之二、代码区 / 代码块（v0.14.0 · Code Block）
+     节点模型（与 app.js mdToHtml 共用）：
+       <div class="code-block" data-language="cmd">
+         <div class="code-block__header" contenteditable="false">标签 + 复制按钮（编辑器 UI，不属于正文）</div>
+         <pre class="code-block__body"><code class="language-cmd">…纯文本…</code></pre>
+       </div>
+     菜单命令：包裹选区为代码区（wrap）/ 插入代码区（insert）/ 取消代码区（unwrap）+ 切换语言；
+     复制按钮只复制正文 <code> 的纯文本（含空格 / 缩进 / 换行），对勾反馈 1.5s，不进撤销历史与选区。
+     ====================================================================== */
+  const CODE_LANGS = [['plaintext', 'text'], ['cmd', 'CMD'], ['powershell', 'PowerShell'], ['bash', 'Bash'],
+    ['python', 'Python'], ['json', 'JSON'], ['sql', 'SQL']];
+  let lastCodeLang = 'plaintext';
+  const CB_COPY_ICONS = '<svg class="ic code-copy-ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.4" y="5.4" width="7.8" height="7.8" rx="1.7"></rect><path d="M10.6 5.4V4.1A1.5 1.5 0 0 0 9.1 2.6H4.1A1.5 1.5 0 0 0 2.6 4.1v5a1.5 1.5 0 0 0 1.5 1.5h1.3"></path></svg>' +
+    '<svg class="ic code-check-ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-6.4"></path></svg>';
+
+  function cbLang(lang) { return codeNormLang(lang); }
+  function cbLabel(lang, label) { return codeLabelOf(lang, label); }
+  function cbCodeOf(block) {
+    return block ? (block.querySelector('.code-block__body code') || block.querySelector('pre.code-block__body') || block.querySelector('code')) : null;
+  }
+  /* 正文区文本节点 / <br>（<br> 按 1 个换行计；不含标题栏） */
+  function cbItems(code) {
+    const out = [];
+    const walk = (parent) => {
+      for (const ch of parent.childNodes) {
+        if (ch.nodeType === 3) out.push({ node: ch, len: (ch.nodeValue || '').length, br: false });
+        else if (ch.nodeType === 1) {
+          if (ch.tagName === 'BR') out.push({ node: ch, len: 1, br: true });
+          else walk(ch);
+        }
+      }
+    };
+    if (code) walk(code);
+    return out;
+  }
+  function cbText(code) {
+    return cbItems(code).map(it => it.br ? '\n' : (it.node.nodeValue || '')).join('').replace(/\u200B/g, '');
+  }
+  function cbSetText(code, txt) {
+    while (code.firstChild) code.removeChild(code.firstChild);
+    const s = String(txt == null ? '' : txt);
+    if (s) code.appendChild(document.createTextNode(s));
+  }
+  /* 片段 / 范围 → 纯文本（<br> → 换行；跳过标题栏 / 办公块 / 图片等非文字 chrome） */
+  function cbFragText(frag) {
+    let out = '';
+    const BLOCK = /^(P|DIV|LI|H[1-6]|BLOCKQUOTE|TABLE|TR|UL|OL|SECTION|ARTICLE)$/;
+    const walk = (node) => {
+      for (const ch of node.childNodes) {
+        if (ch.nodeType === 3) { out += ch.nodeValue || ''; continue; }
+        if (ch.nodeType !== 1) continue;
+        const tag = ch.tagName;
+        if (ch.classList && (ch.classList.contains('code-block__header') || ch.classList.contains('of-block') || ch.classList.contains('md-figure'))) continue;
+        if (tag === 'BR') { out += '\n'; continue; }
+        if (tag === 'IMG' || tag === 'HR' || tag === 'VIDEO' || tag === 'AUDIO') continue;
+        if (ch.classList && ch.classList.contains('code-block__body')) { out += ch.textContent || ''; continue; }
+        if (ch.classList && ch.classList.contains('code-block')) { walk(ch); continue; }
+        const blk = BLOCK.test(tag);
+        if (blk && out && !/\n$/.test(out)) out += '\n';
+        walk(ch);
+        if (blk && out && !/\n$/.test(out)) out += '\n';
+      }
+    };
+    walk(frag);
+    return out.replace(/\u200B/g, '');
+  }
+  /* 把选区边界换算成代码区纯文本里的字符偏移（换行按 1 计） */
+  function cbOffsetInCode(code, range, which) {
+    if (!code || !range) return 0;
+    const c = which === 'end' ? range.endContainer : range.startContainer;
+    const o = which === 'end' ? range.endOffset : range.startOffset;
+    if (!(c === code || (c && code.contains(c)))) {
+      try { return range.comparePoint(code, 0) > 0 ? cbText(code).length : 0; } catch (e) { return 0; }
+    }
+    const r = document.createRange();
+    r.selectNodeContents(code);
+    try { r.setEnd(c, o); } catch (e) { return 0; }
+    if (r.collapsed) return 0;
+    try { return cbFragText(r.cloneContents()).length; } catch (e) { return 0; }
+  }
+  /* 把光标放到代码区正文的指定字符偏移处（0 = 首行行首，cbText.length = 末尾） */
+  function cbSetCaret(code, pos) {
+    if (!code) return;
+    const sel = window.getSelection();
+    if (!sel) return;
+    const r = document.createRange();
+    const items = cbItems(code);
+    let acc = 0, done = false;
+    for (const it of items) {
+      const end = acc + it.len;
+      if (pos <= end) {
+        if (it.br) r.setStartBefore(it.node);
+        else r.setStart(it.node, Math.max(0, Math.min(it.len, pos - acc)));
+        r.collapse(true); done = true; break;
+      }
+      acc = end;
+    }
+    if (!done) { r.selectNodeContents(code); r.collapse(false); }
+    sel.removeAllRanges(); sel.addRange(r);
+    if (cur) cur.lastRange = r.cloneRange();
+  }
+  function cbSetCaretPara(p, pos) {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const r = document.createRange();
+    let acc = 0, done = false;
+    for (const ch of p.childNodes) {
+      if (ch.nodeType === 3) {
+        const len = (ch.nodeValue || '').length;
+        if (pos <= acc + len) { r.setStart(ch, Math.max(0, pos - acc)); r.collapse(true); done = true; break; }
+        acc += len;
+      } else if (ch.nodeType === 1 && ch.tagName === 'BR') {
+        if (pos <= acc) { r.setStartBefore(ch); r.collapse(true); done = true; break; }
+        acc += 1;
+      }
+    }
+    if (!done) { r.selectNodeContents(p); r.collapse(false); }
+    sel.removeAllRanges(); sel.addRange(r);
+    if (cur) cur.lastRange = r.cloneRange();
+  }
+  function cbBlockOf(node) {
+    if (!cur) return null;
+    const el = node && node.nodeType === 1 ? node : (node && node.parentElement);
+    const b = el && el.closest ? el.closest('.code-block') : null;
+    return b && cur.article.contains(b) ? b : null;
+  }
+  function cbBlocksInRange(r) {
+    if (!cur || !r) return [];
+    const sb = topBlockOf(r.startContainer), eb = topBlockOf(r.endContainer);
+    if (!sb || !eb) return [];
+    const blocks = Array.from(cur.article.children);
+    let si = blocks.indexOf(sb), ei = blocks.indexOf(eb);
+    if (si < 0 || ei < 0) return [];
+    if (ei < si) { const t = si; si = ei; ei = t; }
+    return blocks.slice(si, ei + 1).filter(b => b.classList && b.classList.contains('code-block'));
+  }
+  function cbClip(r, b) {
+    const rr = document.createRange();
+    rr.selectNodeContents(b);
+    try {
+      if (r.compareBoundaryPoints(Range.START_TO_START, rr) > 0) rr.setStart(r.startContainer, r.startOffset);
+      if (r.compareBoundaryPoints(Range.END_TO_END, rr) < 0) rr.setEnd(r.endContainer, r.endOffset);
+    } catch (e) { return null; }
+    return rr;
+  }
+  /* 同步单个代码区：标签（label 覆盖 > language 映射）、code 类名、空态占位 / 复制按钮禁用、缺标题栏自动补齐 */
+  function cbSync(block) {
+    if (!block || !block.classList || !block.classList.contains('code-block')) return;
+    const rawLang = block.getAttribute('data-language') || '';
+    const lg = cbLang(rawLang);
+    if (block.getAttribute('data-language') !== lg) block.setAttribute('data-language', lg);
+    const labelAttr = String(block.getAttribute('data-label') || '').trim();
+    const lb = cbLabel(lg, labelAttr);
+    const code = block.querySelector('.code-block__body code') || block.querySelector('code');
+    if (!code) return;
+    if (code.className !== 'language-' + lg) code.className = 'language-' + lg;
+    let header = block.firstElementChild && block.firstElementChild.classList && block.firstElementChild.classList.contains('code-block__header') ? block.firstElementChild : null;
+    if (!header) header = block.querySelector('.code-block__header');
+    if (!header) {
+      header = document.createElement('div');
+      header.className = 'code-block__header';
+      header.setAttribute('contenteditable', 'false');
+      header.innerHTML = '<span class="code-block__label"></span><button class="code-block__copy" type="button" title="复制代码">' + CB_COPY_ICONS + '</button>';
+      block.insertBefore(header, block.firstChild);
+    } else if (block.firstElementChild !== header) {
+      block.insertBefore(header, block.firstChild);
+    }
+    const lbEl = header.querySelector('.code-block__label');
+    if (lbEl) { lbEl.textContent = lb; lbEl.title = lb; }
+    const btn = header.querySelector('.code-block__copy');
+    const raw = cbText(code);
+    const empty = raw === '';
+    block.setAttribute('data-empty', empty ? '1' : '0');
+    if (btn) {
+      btn.setAttribute('title', '复制代码');
+      btn.setAttribute('aria-label', '复制 ' + lb + ' 代码');
+      if (empty) {
+        btn.setAttribute('aria-disabled', 'true');
+        if (btn._copyTimer) { clearTimeout(btn._copyTimer); btn._copyTimer = 0; }
+        btn.classList.remove('is-copied');
+      } else {
+        btn.removeAttribute('aria-disabled');
+      }
+    }
+  }
+  function cbSyncAll() {
+    if (!cur || !cur.article) return;
+    cur.article.querySelectorAll('.code-block').forEach(cbSync);
+  }
+  function cbSyncFromNode(node) {
+    const b = cbBlockOf(node);
+    if (b) cbSync(b);
+  }
+  function cbClearTimers(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll('.code-block__copy').forEach(b => {
+      if (b._copyTimer) { clearTimeout(b._copyTimer); b._copyTimer = 0; }
+      b.classList.remove('is-copied');
+    });
+  }
+  function cbMake(lang, text) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = codeBlockHtml(text == null ? '' : text, cbLang(lang), '');
+    const blk = tmp.firstElementChild;
+    cbSync(blk);
+    return blk;
+  }
+  function cbEmptyPara(p) {
+    if (!p || p.tagName !== 'P') return false;
+    if (p.querySelector('img,hr,table,video,audio,.of-block,.code-block')) return false;
+    return String(p.textContent || '').replace(/\u200B/g, '').trim() === '';
+  }
+  /* 代码区落在正文末尾时补一个空段落（否则之后无处落光标继续写普通段落） */
+  function cbEnsureTail(blk) {
+    if (!blk || !cur || blk.parentNode !== cur.article) return;
+    if (blk === cur.article.lastElementChild) {
+      const p = document.createElement('p'); p.innerHTML = '<br>';
+      cur.article.appendChild(p);
+    }
+  }
+  function cbInsertPlain(range, text) {
+    if (!cur || !range) return;
+    try {
+      range.deleteContents();
+      const tn = document.createTextNode(text);
+      range.insertNode(tn);
+      const after = document.createRange();
+      after.setStart(tn, tn.nodeValue.length);
+      after.collapse(true);
+      const sel = window.getSelection();
+      if (sel) { sel.removeAllRanges(); sel.addRange(after); }
+      cur.lastRange = after.cloneRange();
+    } catch (e) { /* ignore */ }
+  }
+  /* Shift+Tab：当前行 / 选中各行去掉最多 2 个前导空格（或 1 个制表符） */
+  function cbOutdent(code, range) {
+    const txt = cbText(code);
+    const a = cbOffsetInCode(code, range, 'start'), b = cbOffsetInCode(code, range, 'end');
+    const lineStart = (pos) => pos <= 0 ? 0 : (txt.lastIndexOf('\n', pos - 1) + 1);
+    const start = lineStart(a);
+    let endProbe = b;
+    if (b > a && lineStart(b) === b) endProbe = b - 1;
+    let end = txt.indexOf('\n', Math.max(start, endProbe));
+    if (end < 0) end = txt.length;
+    let removed = 0;
+    const lines = txt.slice(start, end).split('\n').map(line => {
+      const m = line.match(/^( {1,2}|\t)/);
+      if (m) { removed += m[0].length; return line.slice(m[0].length); }
+      return line;
+    });
+    if (!removed) return false;
+    cbSetText(code, txt.slice(0, start) + lines.join('\n') + txt.slice(end));
+    cbSetCaret(code, Math.max(start, a - Math.min(2, removed)));
+    return true;
+  }
+
+  /* ---- 菜单命令 1：包裹选区为代码区（CreateCodeBlock） ---- */
+  function cbPartial(block, range) {
+    if (!range || range.collapsed) return null;
+    let frag;
+    try { frag = range.cloneContents(); } catch (e) { return null; }
+    if (block.classList && block.classList.contains('code-block')) {
+      const txt = cbFragText(frag);
+      if (!txt) return null;
+      return cbMake(cbLang(block.getAttribute('data-language') || 'plaintext'), txt);
+    }
+    const sh = block.cloneNode(false);
+    if (sh.removeAttribute) sh.removeAttribute('id');
+    sh.appendChild(frag);
+    if (!String(sh.textContent || '').replace(/\u200B/g, '').trim() && !sh.querySelector('img,hr,table,video,audio')) return null;
+    return sh;
+  }
+  function cbWrap() {
+    if (!canEdit()) return false;
+    const r = getRange();
+    if (!r) { toast('请先把光标放到正文里'); return false; }
+    if (r.collapsed) { toast('请先选中要变成代码区的文字'); return false; }
+    const sb = topBlockOf(r.startContainer), eb = topBlockOf(r.endContainer);
+    if (!sb || !eb) { toast('请先选中要变成代码区的文字'); return false; }
+    const blocks = Array.from(cur.article.children);
+    let si = blocks.indexOf(sb), ei = blocks.indexOf(eb);
+    if (si < 0 || ei < 0) return false;
+    if (ei < si) { const t = si; si = ei; ei = t; }
+    const span = blocks.slice(si, ei + 1);
+    const startB = span[0], endB = span[span.length - 1];
+    /* language 继承原代码区，否则 plaintext */
+    let lang = 'plaintext';
+    for (const b of span) {
+      if (b.classList && b.classList.contains('code-block')) { lang = cbLang(b.getAttribute('data-language') || 'plaintext'); break; }
+    }
+    /* 逐块取选中的纯文本（跨块按原顺序，块间以换行衔接） */
+    const texts = [];
+    span.forEach(b => {
+      const sub = cbClip(r, b);
+      if (!sub || sub.collapsed) return;
+      try { texts.push(cbFragText(sub.cloneContents())); } catch (e) { /* ignore */ }
+    });
+    const codeTxt = texts.join('\n').replace(/^\n+/, '').replace(/\n+$/, '');
+    /* 选区边界在块中间时：前后余下内容保留为普通块（拆分原块） */
+    const preR = document.createRange();
+    preR.selectNodeContents(startB);
+    try { preR.setEnd(r.startContainer, r.startOffset); } catch (e) { /* ignore */ }
+    const beforeNode = cbPartial(startB, preR);
+    const postR = document.createRange();
+    try { postR.setStart(r.endContainer, r.endOffset); } catch (e) { /* ignore */ }
+    postR.setEnd(endB, endB.childNodes.length);
+    const afterNode = cbPartial(endB, postR);
+    commitHistoryNow();
+    const parent = startB.parentNode;
+    if (!parent) return false;
+    const codeBlock = cbMake(lang, codeTxt);
+    if (beforeNode) parent.insertBefore(beforeNode, startB);
+    parent.insertBefore(codeBlock, startB);
+    if (afterNode) parent.insertBefore(afterNode, startB);
+    span.forEach(b => { if (b.parentNode) b.parentNode.removeChild(b); });
+    cbEnsureTail(codeBlock);
+    cbSyncAll();
+    focusArticle();
+    cbSetCaret(cbCodeOf(codeBlock), cbText(cbCodeOf(codeBlock)).length);
+    markDirty(); commitHistoryNow(); syncTbState(); cbUpdateMenuIfOpen();
+    toast('已包裹为代码区');
+    return true;
+  }
+
+  /* ---- 菜单命令 2：插入代码区（InsertCodeBlock） ---- */
+  function cbInsert(lang) {
+    if (!canEdit()) return false;
+    const r = getRange();
+    if (!r) { toast('请先把光标放到正文里再插入代码区'); return false; }
+    const lg = cbLang(lang || lastCodeLang);
+    commitHistoryNow();
+    const blk = topBlockOf(r.startContainer);
+    const nb = cbMake(lg, '');
+    if (blk && blk.parentNode === cur.article && cbEmptyPara(blk)) {
+      blk.parentNode.replaceChild(nb, blk); /* 空段落：原位转换 */
+    } else if (blk && blk.parentNode === cur.article) {
+      blk.parentNode.insertBefore(nb, blk.nextSibling); /* 否则在光标所在块之后插入 */
+    } else {
+      cur.article.appendChild(nb);
+    }
+    cbEnsureTail(nb);
+    lastCodeLang = lg;
+    cbSyncAll();
+    focusArticle();
+    cbSetCaret(cbCodeOf(nb), 0);
+    markDirty(); commitHistoryNow(); syncTbState(); cbUpdateMenuIfOpen();
+    return true;
+  }
+
+  /* ---- 菜单命令 3：取消代码区（UnwrapCodeBlock） ---- */
+  function cbUnwrap() {
+    if (!canEdit()) return false;
+    const r = getRange();
+    if (!r) { toast('请先把光标放到正文里'); return false; }
+    const targets = cbBlocksInRange(r);
+    if (!targets.length) { toast('光标不在代码区里，或选区没有选中代码区'); return false; }
+    const startBlk = cbBlockOf(r.startContainer);
+    const caretInfo = (r.collapsed && startBlk) ? { blk: startBlk, pos: cbOffsetInCode(cbCodeOf(startBlk), r, 'start') } : null;
+    commitHistoryNow();
+    let lastP = null, caretPara = null;
+    targets.forEach(blk => {
+      const code = cbCodeOf(blk);
+      const txt = code ? cbText(code) : '';
+      const p = document.createElement('p');
+      if (!txt) p.innerHTML = '<br>';
+      else {
+        txt.split('\n').forEach((ln, idx) => {
+          if (idx) p.appendChild(document.createElement('br'));
+          if (ln) p.appendChild(document.createTextNode(ln));
+        });
+      }
+      if (blk.parentNode) blk.parentNode.replaceChild(p, blk);
+      lastP = p;
+      if (caretInfo && caretInfo.blk === blk) caretPara = p;
+    });
+    cbSyncAll();
+    focusArticle();
+    if (caretPara) cbSetCaretPara(caretPara, caretInfo.pos);
+    else if (lastP) cbSetCaretPara(lastP, String(lastP.textContent || '').length);
+    markDirty(); commitHistoryNow(); syncTbState(); cbUpdateMenuIfOpen();
+    toast('已取消代码区（文字保留为普通段落）');
+    return true;
+  }
+
+  /* ---- 可选扩展：切换平台 / 语言标签（写入 data-language；仅影响标签与高亮，不改正文） ---- */
+  function cbSetLang(lang) {
+    const lg = cbLang(lang);
+    lastCodeLang = lg;
+    const r = getRange();
+    const blk = r ? cbBlockOf(r.startContainer) : null;
+    if (!blk) { toast('已选择语言：' + cbLabel(lg) + '（将用于下一个新代码区）'); cbUpdateMenuIfOpen(); return true; }
+    if (!canEdit()) return false;
+    if (cbLang(blk.getAttribute('data-language') || 'plaintext') === lg && !blk.getAttribute('data-label')) { cbUpdateMenuIfOpen(); return true; }
+    commitHistoryNow();
+    blk.setAttribute('data-language', lg);
+    blk.removeAttribute('data-label');
+    cbSync(blk);
+    markDirty(); commitHistoryNow(); syncTbState(); cbUpdateMenuIfOpen();
+    toast('代码区语言已切换为 ' + cbLabel(lg));
+    return true;
+  }
+
+  /* ---- 粘贴 <pre><code> / 外部带标题栏示例 → 识别为代码区 ---- */
+  function cbPasteCodeInfo(html, plain) {
+    const h = String(html || '');
+    if (!h || !/<pre\b/i.test(h)) return null;
+    let doc = null;
+    try { doc = new DOMParser().parseFromString(h, 'text/html'); } catch (e) { return null; }
+    if (!doc) return null;
+    const pre = doc.querySelector('pre');
+    if (!pre) return null;
+    const codeEl = pre.querySelector('code') || pre;
+    let text = String(codeEl.textContent || '').replace(/\r\n?/g, '\n');
+    /* 只取代码正文：<pre> 末尾用于闭合排版的单个换行不算内容 */
+    if (/\n$/.test(text)) text = text.replace(/\n$/, '');
+    if (!text.trim() && !String(plain || '').trim()) return null;
+    let lang = '';
+    const cls = String(codeEl.getAttribute('class') || '') + ' ' + String(pre.getAttribute('class') || '');
+    const m = cls.match(/\b(?:language|lang)-([a-z0-9_+#.-]+)/i);
+    if (m) lang = m[1];
+    let label = '';
+    const host = pre.closest ? pre.closest('[data-language], .code-block') : null;
+    if (!lang && host) lang = host.getAttribute('data-language') || '';
+    if (host) label = host.getAttribute('data-label') || '';
+    return { text, lang: cbLang(lang || 'plaintext'), label };
+  }
+  function cbPasteAsCodeBlock(info) {
+    if (!canEdit() || !info) return;
+    const r = getRange();
+    if (!r) return;
+    commitHistoryNow();
+    const blk = topBlockOf(r.startContainer);
+    const nb = cbMake(info.lang, info.text);
+    if (info.label) nb.setAttribute('data-label', info.label);
+    if (blk && blk.parentNode === cur.article && cbEmptyPara(blk)) blk.parentNode.replaceChild(nb, blk);
+    else if (blk && blk.parentNode === cur.article) blk.parentNode.insertBefore(nb, blk.nextSibling);
+    else cur.article.appendChild(nb);
+    cbEnsureTail(nb);
+    cbSync(nb);
+    focusArticle();
+    const code = cbCodeOf(nb);
+    cbSetCaret(code, cbText(code).length);
+    markDirty(); commitHistoryNow(); syncTbState();
+    toast('已粘贴为代码区');
+  }
+
+  /* ---- 「代码区 ▾」下拉菜单 ---- */
+  function cbMenuState() {
+    const st = { wrap: false, insert: false, unwrap: false, lang: lastCodeLang, inCode: false };
+    if (!cur) return st;
+    st.insert = canEdit();
+    const r = getRange();
+    if (!r) return st;
+    st.wrap = canEdit() && !r.collapsed;
+    const cb = cbBlockOf(r.startContainer);
+    st.inCode = !!cb;
+    st.unwrap = canEdit() && (!!cb || cbBlocksInRange(r).length > 0);
+    st.lang = cb ? cbLang(cb.getAttribute('data-language') || 'plaintext') : lastCodeLang;
+    return st;
+  }
+  function cbMenuHtml() {
+    const st = cbMenuState();
+    const item = (act, label, hint, on) => '<button class="bb-menu-item code-mi" type="button" role="menuitem" data-code="' + act + '"' + (on ? '' : ' disabled aria-disabled="true"') + '><span class="cmi-t">' + label + '</span><kbd>' + hint + '</kbd></button>';
+    return '<span class="bb-pop-lb">代码区</span>' +
+      item('wrap', '包裹选区为代码区', st.wrap ? '选中文字即可' : '先选中文字', st.wrap) +
+      item('insert', '插入代码区', '在光标处插入', st.insert) +
+      item('unwrap', '取消代码区', st.unwrap ? '文字保留' : '光标在代码区内', st.unwrap) +
+      '<span class="bp-sep"></span>' +
+      '<span class="bb-pop-lb">代码语言<span class="cpl-sub">当前代码区 / 下一个</span></span>' +
+      '<div class="code-langs" role="group" aria-label="代码语言">' +
+      CODE_LANGS.map(([v, lb]) => '<button class="code-lang' + (st.lang === v ? ' on' : '') + '" type="button" data-clang="' + v + '" aria-pressed="' + (st.lang === v) + '">' + lb + '</button>').join('') +
+      '</div>';
+  }
+  function cbPopEl() { return cur && cur.bar ? cur.bar.querySelector('#beCodePop') : null; }
+  function cbBtnEl() { return cur && cur.bar ? cur.bar.querySelector('#beCodeBtn') : null; }
+  function cbClosePop() {
+    const p = cbPopEl(), b = cbBtnEl();
+    if (p) p.hidden = true;
+    if (b) b.setAttribute('aria-expanded', 'false');
+  }
+  function cbUpdateMenuIfOpen() {
+    const p = cbPopEl();
+    if (p && !p.hidden) p.innerHTML = cbMenuHtml();
+  }
+  function cbTogglePop() {
+    const pop = cbPopEl(), btn = cbBtnEl();
+    if (!pop || !btn) return;
+    if (!pop.hidden) { cbClosePop(); return; }
+    /* 同时只开一个下拉：先收起右侧「菜单 ▾」 */
+    if (cur && cur.bar) {
+      const mp = cur.bar.querySelector('#beMenuPop'); if (mp) mp.hidden = true;
+      const mb = cur.bar.querySelector('#beMenu'); if (mb) mb.setAttribute('aria-expanded', 'false');
+    }
+    pop.innerHTML = cbMenuHtml();
+    pop.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    let r;
+    try { r = btn.getBoundingClientRect(); } catch (e) { return; }
+    const pw = pop.offsetWidth || 252, ph = pop.offsetHeight || 250;
+    const left = Math.max(8, Math.min(window.innerWidth - pw - 8, r.left));
+    let top = r.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+  }
+
+  /* ---- 代码区复制按钮（全局委托，只读 / 锁定也能复制） ---- */
+  function cbLiveRegion() {
+    let el = document.getElementById('codeCopyLive');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'codeCopyLive';
+      el.className = 'sr-only';
+      el.setAttribute('aria-live', 'polite');
+      el.setAttribute('aria-atomic', 'true');
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+  function cbAnnounce(msg) {
+    try {
+      const el = cbLiveRegion();
+      el.textContent = '';
+      setTimeout(() => { try { el.textContent = msg; } catch (e) { /* ignore */ } }, 30);
+    } catch (e) { /* ignore */ }
+  }
+  function cbFallbackCopy(text) {
+    const sel = window.getSelection();
+    const saved = [];
+    try { for (let i = 0; i < sel.rangeCount; i++) saved.push(sel.getRangeAt(i).cloneRange()); } catch (e) { /* ignore */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'readonly');
+    ta.setAttribute('aria-hidden', 'true');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+    document.body.appendChild(ta);
+    let ok = false;
+    try { ta.select(); ta.setSelectionRange(0, text.length); ok = document.execCommand('copy') === true; } catch (e) { ok = false; }
+    try { ta.remove(); } catch (e) { /* ignore */ }
+    try {
+      if (saved.length && sel) { sel.removeAllRanges(); saved.forEach(r => sel.addRange(r)); }
+    } catch (e) { /* ignore */ }
+    return ok;
+  }
+  function cbCopyPlain(text, onOk, onFail) {
+    let settled = false;
+    const ok = () => { if (!settled) { settled = true; onOk(); } };
+    const fail = () => { if (!settled) { settled = true; onFail(); } };
+    const fallback = () => { try { if (cbFallbackCopy(text)) ok(); else fail(); } catch (e) { fail(); } };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        const p = navigator.clipboard.writeText(text);
+        if (p && typeof p.then === 'function') { p.then(ok, fallback); return; }
+        if (p === undefined) { ok(); return; }
+        fallback(); return;
+      }
+    } catch (e) { /* ignore → fallback */ }
+    fallback();
+  }
+  function cbOnCopyClick(btn) {
+    const blk = btn.closest('.code-block');
+    if (!blk) return;
+    const code = cbCodeOf(blk);
+    if (!code) return;
+    const text = cbText(code);
+    if (!text) { cbSync(blk); return; } /* 空代码区：禁用，不复制、不反馈 */
+    if (btn.getAttribute('aria-disabled') === 'true') return;
+    cbCopyPlain(text, () => {
+      if (btn._copyTimer) clearTimeout(btn._copyTimer);
+      btn.classList.add('is-copied');
+      btn._copyTimer = setTimeout(() => { btn._copyTimer = 0; btn.classList.remove('is-copied'); }, 1500);
+      cbAnnounce('代码已复制');
+      try { btn.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }, () => toast('复制失败，请手动选择代码复制'));
+  }
+  /* 标题栏空白处 mousedown 不移动光标 / 不改选区 / 不进输入法；复制按钮允许获得焦点 */
+  document.addEventListener('mousedown', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('.code-block__copy')) return;
+    if (t.closest('.code-block__header')) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    const btn = t && t.closest ? t.closest('.code-block__copy') : null;
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cbOnCopyClick(btn);
+  }, true);
+
   function syncTbState() {
     if (!cur || cur.readonly || !cur.bar) return;
     const blk = cur.lastRange ? topBlockOf(cur.lastRange.startContainer) : null;
@@ -717,8 +1327,10 @@
     const p = snapshotSel();
     cur.hi--;
     clearFigSel();
+    cbClearTimers(cur.article);
     cur.article.innerHTML = cur.hist[cur.hi];
     Array.from(cur.article.querySelectorAll('.md-figure.is-sel')).forEach(f => f.classList.remove('is-sel'));
+    cbSyncAll();
     focusArticle(); restoreSel(p);
     markDirty(); syncTbState();
   }
@@ -729,8 +1341,10 @@
     const p = snapshotSel();
     cur.hi++;
     clearFigSel();
+    cbClearTimers(cur.article);
     cur.article.innerHTML = cur.hist[cur.hi];
     Array.from(cur.article.querySelectorAll('.md-figure.is-sel')).forEach(f => f.classList.remove('is-sel'));
+    cbSyncAll();
     focusArticle(); restoreSel(p);
     markDirty(); syncTbState();
   }
@@ -791,7 +1405,7 @@
     /* ---- 引用事件（destroy 时移除） ---- */
     inst.onDocDown = (e) => {
       if (!cur || cur !== inst) return;
-      if (e.target.closest && e.target.closest('.bb-dd')) return;
+      if (e.target.closest && e.target.closest('.bb-dd, #beCodeBtn, #beCodePop')) return;
       closePops();
     };
     inst.onKeyDown = (e) => {
@@ -819,6 +1433,38 @@
       if (!canEdit()) return;
       /* 选中图片对象时：Delete / Backspace 直接删掉这张图（光标已折叠到图片后面，不拦的话只会删到相邻文字） */
       if (cur.selFig && (k === 'delete' || k === 'backspace')) { e.preventDefault(); e.stopPropagation(); deleteFig(); return; }
+      /* v0.14.0 代码区键盘：Enter 换行不出块 / Tab 缩进 / Shift+Tab 减缩进 / 块首 Backspace 优先取消代码区 */
+      const cr0 = getRange();
+      const cblk0 = cr0 ? cbBlockOf(cr0.startContainer) : null;
+      if (cblk0 && !e.altKey) {
+        const ccode = cbCodeOf(cblk0);
+        if (ccode) {
+          const selInside = cr0.collapsed || (ccode.contains(cr0.startContainer) && ccode.contains(cr0.endContainer));
+          if (k === 'enter') {
+            e.preventDefault(); e.stopPropagation();
+            if (!selInside) cbSetCaret(ccode, cbOffsetInCode(ccode, cr0, 'start'));
+            cbInsertPlain(getRange(), '\n');
+            cbSync(cblk0); markDirty(); commitSoon();
+            return;
+          }
+          if (k === 'tab') {
+            e.preventDefault(); e.stopPropagation();
+            if (e.shiftKey) {
+              if (cbOutdent(ccode, cr0)) { cbSync(cblk0); markDirty(); commitSoon(); }
+            } else {
+              if (!selInside) cbSetCaret(ccode, cbOffsetInCode(ccode, cr0, 'start'));
+              cbInsertPlain(getRange(), '  ');
+              cbSync(cblk0); markDirty(); commitSoon();
+            }
+            return;
+          }
+          if (k === 'backspace' && cr0.collapsed && cbOffsetInCode(ccode, cr0, 'start') === 0) {
+            e.preventDefault(); e.stopPropagation();
+            cbUnwrap(); /* 块首 Backspace：优先取消代码区（文字保留为普通段落） */
+            return;
+          }
+        }
+      }
       if (k === 'enter' && !e.shiftKey) {
         const r = getRange();
         const blk = r ? topBlockOf(r.startContainer) : null;
@@ -867,9 +1513,11 @@
     window.addEventListener('resize', inst.onReposition);
 
     /* ---- 编辑区事件 ---- */
-    inst.onInput = () => {
+    inst.onInput = (ev) => {
       if (!cur || cur !== inst) return;
       if (cur.selFig) clearFigSel(); /* 一旦在文字里开始敲键盘，就退出「图片选中」状态 */
+      /* 代码区正文输入：同步空态占位符 / 复制按钮可用态 / 标签（标题栏 chrome 不计入正文） */
+      if (ev && ev.target) cbSyncFromNode(ev.target);
       markDirty(); commitSoon();
     };
     articleEl.addEventListener('input', inst.onInput);
@@ -877,7 +1525,20 @@
       if (!cur || cur !== inst) return;
       e.preventDefault();
       if (cur.readonly) return;
-      const txt = String(((e.clipboardData || window.clipboardData) || {}).getData ? e.clipboardData.getData('text/plain') : '').replace(/\r\n?/g, '\n');
+      const cd = (e.clipboardData || window.clipboardData) || { getData: () => '' };
+      const txt = String(cd.getData ? cd.getData('text/plain') : '').replace(/\r\n?/g, '\n');
+      const html = String(cd.getData ? cd.getData('text/html') : '');
+      const pr = getRange();
+      const inCodeBlk = pr ? cbBlockOf(pr.startContainer) : null;
+      if (inCodeBlk) {
+        /* 代码区内粘贴：一律按纯文本插入（保留空格 / 缩进 / 换行，不带任何格式） */
+        cbInsertPlain(pr, txt);
+        cbSync(inCodeBlk); markDirty(); commitSoon();
+        return;
+      }
+      /* v0.14.0：粘贴 <pre><code> / 外部带标题栏的代码区 → 识别为代码区（按 language 生成标签，只取代码正文） */
+      const codeInfo = cbPasteCodeInfo(html, txt);
+      if (codeInfo) { cbPasteAsCodeBlock(codeInfo); return; }
       try { document.execCommand('insertText', false, txt); } catch (err) { /* ignore */ }
       markDirty(); commitSoon();
     });
@@ -903,8 +1564,31 @@
 
     /* ---- 工具栏事件 ---- */
     if (tbMain) tbMain.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
+    /* 代码区下拉里的菜单项 / 语言按钮：mousedown 不抢焦点与选区（点完还留在正文原选区上） */
+    const codePopEl = barEl.querySelector('#beCodePop');
+    if (codePopEl) codePopEl.addEventListener('mousedown', e => e.preventDefault());
     if (tb) tb.addEventListener('click', e => {
       if (!cur || cur !== inst) return;
+      /* v0.14.0 代码区菜单：按钮开关 / 菜单项（包裹·插入·取消）/ 语言选择 */
+      const codeBtn = e.target.closest('#beCodeBtn');
+      if (codeBtn) { if (!cur.readonly) cbTogglePop(); return; }
+      const codeItem = e.target.closest('[data-code]');
+      if (codeItem) {
+        if (cur.readonly || codeItem.disabled) return;
+        const act = codeItem.dataset.code;
+        cbClosePop();
+        if (act === 'wrap') cbWrap();
+        else if (act === 'insert') cbInsert();
+        else if (act === 'unwrap') cbUnwrap();
+        return;
+      }
+      const codeLang = e.target.closest('[data-clang]');
+      if (codeLang) {
+        if (cur.readonly) return;
+        cbClosePop();
+        cbSetLang(codeLang.dataset.clang);
+        return;
+      }
       const b = e.target.closest('[data-bcmd]');
       if (b && !cur.readonly) {
         const c = b.dataset.bcmd;
@@ -983,6 +1667,8 @@
       rd.readAsDataURL(f);
     });
 
+    /* v0.14.0：先同步正文里的代码区标题栏状态（标签 / 复制按钮 / 空态）再取历史基线 */
+    cbSyncAll();
     inst.hist = [articleEl.innerHTML];
     inst.hi = 0;
     /* 从暂存草稿恢复（详情因改分类 / 标签等重渲染后）：仍视为「未保存」，状态标脏 */
@@ -996,6 +1682,7 @@
     if (!inst) return;
     try { if (inst.selFig) inst.selFig.classList.remove('is-sel'); } catch (e) { /* ignore */ }
     hideFigBar();
+    cbClearTimers(inst.article); /* v0.14.0：清掉代码区复制按钮的 1.5s 计时器与「已复制」对勾态（草稿快照 / 撤销栈里也不带它） */
     cur = null;
     if (inst.hTimer) { clearTimeout(inst.hTimer); inst.hTimer = 0; }
     try { document.removeEventListener('keydown', inst.onKeyDown, true); } catch (e) { /* ignore */ }
@@ -1038,6 +1725,14 @@
     markDirty: markDirty, markSaved: markSaved, discard: discard,
     save: save, undo: undo, redo: redo,
     unsavedBox: unsavedBox,
+    /* v0.14.0 代码区（Code Block）命令与查询（工具栏「代码区 ▾」菜单 / 测试用） */
+    code: {
+      langs: CODE_LANGS, label: cbLabel, norm: cbLang,
+      insert: cbInsert, wrap: cbWrap, unwrap: cbUnwrap, setLang: cbSetLang,
+      syncAll: cbSyncAll, sync: cbSync, state: cbMenuState,
+      text: function (block) { const c = cbCodeOf(block); return c ? cbText(c) : ''; },
+      pasteInfo: cbPasteCodeInfo
+    },
     /* 测试用：Markdown → 编辑态 HTML → Markdown 往返 */
     editHtmlToMd: editHtmlToMd,
     roundTrip: function (md, itemId, blocks) {

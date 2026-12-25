@@ -1,7 +1,8 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 界面修正（2026-12-25，v0.13.9）：**详情页签栏最右侧新增「折叠信息区 / 展开信息区」按钮，点击即可把上方信息区（标题、分类·主题·来源·字数、标签、存放位置、白名单、保密级别、一句话总结）整块收起或展开（用户一张批注截图：蓝框圈住上方信息区，红字「点击后可以折叠与展开上面的信息区」+ 箭头指向页签栏右端蓝框「展开/折叠信息区」）** —— `renderDetail` 在 `#detailTabs` 五个页签之后追加 `#btnInfoFold.tabs-fold`（`margin-left:auto` 贴右、胶囊圆角、箭头随状态翻转）；点击 `toggleInfoFold()` 给 `#detail` 切 `.info-folded`（`#detailHead` 隐藏、页签栏上移贴顶，按钮变浅绿并改为「展开信息区」）；折叠偏好存 `localStorage.gx_info_fold`，换条目 / 刷新页面后保持。
+> 界面修正（2026-12-25，v0.14.0）：**正文蓝工具栏新增「代码区 ⌄」菜单，按规格 v1.1 实现代码区 / 代码块（Code Block）（用户一张批注截图：红框「代码区」画在「分隔线」与「保存」之间）** —— 工具栏「分隔线」后新增 `#beCodeBtn.tb-code-btn`（下拉 `#beCodePop.code-pop`：包裹选区为代码区 / 插入代码区 / 取消代码区 + 语言胶囊 text · CMD · PowerShell · Bash · Python · JSON · SQL，按光标与选区自动启用 / 置灰，记住上次语言）；`mdToHtml` 把 ```` ``` ```` 围栏渲染为 `.code-block[data-language]` 节点（标题栏高 36px 浅灰 `#F4F4F5`、左侧无衬线标签、右侧 28×28 复制按钮；正文 `<pre class="code-block__body"><code class="language-xxx">` 深色 `#1E1E1E`、`max-height:480px` 仅正文内部滚动，超长行横向滚动；空态占位「输入代码…」+ 复制禁用；深色主题变量），`BodyEdit` 新增 `code` 模块（`cbWrap / cbInsert / cbUnwrap / cbSetLang / cbCopyPlain / cbPasteCodeInfo / cbSync` 等）：部分选中拆 pre 块 + 新代码块 + post 块、跨块合并以 `\n` 衔接、继承 language；取消转 `<p>` + `<br>` 100% 保留文字并尽量保持光标原位；代码区内 Enter 换行 / Tab 两空格 / Shift+Tab 退两格 / 块首 Backspace 取消；粘贴 `<pre><code>` 识别为代码区（只取代码正文）、代码区内粘贴一律纯文本；标题栏 `contenteditable=false` + `user-select:none`，不进选区 / 复制 / Markdown（`editHtmlToMd` 只序列化围栏，正文含 ```` ``` ```` 时外层用四个反引号）；复制三级降级（Clipboard API → 隐藏 textarea `execCommand('copy')` → 提示「复制失败，请手动选择代码复制」），成功切对勾 1.5s + `aria-live` 播报。`test_body_workbench.py` 42 → 50 项、`test_md_render.js` 23 → 37 项，全量 18 套 1400 项 + 渲染 37 项全过。详见下文「代码区 / 代码块（v0.14.0）」。
+> 上一版（v0.13.9）：**详情页签栏最右侧新增「折叠信息区 / 展开信息区」按钮，点击即可把上方信息区（标题、分类·主题·来源·字数、标签、存放位置、白名单、保密级别、一句话总结）整块收起或展开（用户一张批注截图：蓝框圈住上方信息区，红字「点击后可以折叠与展开上面的信息区」+ 箭头指向页签栏右端蓝框「展开/折叠信息区」）** —— `renderDetail` 在 `#detailTabs` 五个页签之后追加 `#btnInfoFold.tabs-fold`（`margin-left:auto` 贴右、胶囊圆角、箭头随状态翻转）；点击 `toggleInfoFold()` 给 `#detail` 切 `.info-folded`（`#detailHead` 隐藏、页签栏上移贴顶，按钮变浅绿并改为「展开信息区」）；折叠偏好存 `localStorage.gx_info_fold`，换条目 / 刷新页面后保持。
 > 上一版（v0.13.8）：**网页采集条目正文顶部不再显示「来源 / 站点 / 抓取时间」灰底引用块；编辑区最外圈不再出现黑色框（用户一张批注截图：蓝叉划掉顶部灰底来源块，红字「编辑区不要最外的黑色选择状态，去除来源（上方灰底白字）不再显示」，蓝框「不要这种边界框」）** —— ① 来源块：`mdToHtml` 的引用块分支跳过采集自动写入的固定格式（`来源：` 开头 + `站点：` + `抓取时间：`，≤400 字），普通 `> 引用` 照常渲染；保存正文时该块随之从正文.md 去掉（来源信息仍保留在条目元数据 `source.url / site / captured_at`、详情头部「来源」与正文底部「来源链接」）。② 编辑区黑框：虽然 v0.13.5 已给 `#mdArticle` 挂 `.md-edit` 去掉 `:focus` 的 outline，但 `:focus-visible` 等其它聚焦状态或旧缓存仍可能画整圈外框；`app.css` 末尾新增强规则 `#mdArticle, #mdArticle:focus, #mdArticle:focus-visible, #mdArticle:focus-within, .md.md-edit, .md.md-edit:focus, .md.md-edit:focus-visible, .md.md-edit:focus-within{outline:none !important;border:0 !important;box-shadow:none !important}`，任何状态都不给编辑区画外框，点正文 = 直接落光标。`index.html` 与 8 套测试版本号升 0.13.8（强制刷新旧缓存资源）；`test_body_workbench.py` 41 → 42 项、`test_md_render.js` 21 → 23 项。记录见决策记录「v0.13.8 正文去来源块 + 编辑区无黑框」。
 > 上一版（v0.13.7）：**独立办公文件「正文」里的文档底色改成白色，与中间工作区一致（用户批注截图：蓝箭头指向文档四周的灰色底，蓝字「底色为白色，与中间工作区颜色一致，不要特殊标示」）** —— 独立办公文件打开后编辑器嵌入正文（v0.13.4），文档编辑器原本沿用「灰色画布 + 白色纸张卡片（820px 居中、1px 边框、投影、54/70px 内边距）」样式，在白色工作区里像一张单独摆放的纸，四周露出一圈 `#F1F0EC` 灰色。`office.css` 末尾新增 v0.13.7 段：嵌入态 `.oe.is-embed` / `.oe-main` / `.doc-scroll` 全部改 `#fff`，`.doc-paper` 去掉 `max-width:820px` / 边框 / 圆角 / 投影 / 大内边距（只留左右各 6px 给正文块 `.db-in` 的 `margin:0 -6px` 负边距，避免横向滚动条）；`app.css` 里 `#tabBody.of-only .body-stage` 底色也由 `#FAF9F6` 改 `#fff`。全屏编辑器（非嵌入旧入口）纸张样式不变。纯样式改动（`office.css` / `app.css`），JS 与后端零改动；`index.html` 与 8 套测试版本号升 0.13.7；`test_body_workbench.py` 40 → 41 项。记录见决策记录「v0.13.7 文档正文底色与工作区一致」。
 > 上一版（v0.13.6）：**扩展弹窗模块列表：标题下方小字改成「内容统计」+ 每个模块行加「瞄准」定位小图标（用户批注截图）** —— 批注 ①（蓝框圈住模块行标题下的小字，箭头指向右侧列表）：蓝字「标题下方小字显示内容统计：如：图2张，文字3333字，PDF1件，等」→ `modulesHtml` 每行标题下改为 `itemStats(it)` 统计：`图 N 张 · 文字 N 字 · PDF N 件`，并按模块类型补 `表格 N 行` / `共 N 项` / `链接 N 个` / `视频 / 音频 / 嵌入 N 个`；原始内容摘要（含「默认排除」）移到该行的悬停提示，不再直接显示。批注 ②（红框圈住模块行右侧，蓝字）：「每个标题后建议加个瞄准小图标，点击后，左侧页面自动跳到对应标题的位置，另外可以在页面对应位置外侧添加不断闪烁的蓝光来强调突出显示」→ 每行最右加 `.v5loc-btn`（瞄准镜 SVG，`data-loc=模块 id`），点它不切换采用 / 排除：`locateOnPage(mid)` 通过 `chrome.scripting.executeScript` 注入 `gxLocateModule(selector, title, summary)` → 平滑滚动到该元素（屏幕中间）→ 在元素外侧 8px 画一圈 1 秒一闪的蓝色光圈（`border 2px #2F7BFF` + `box-shadow` 呼吸动画 `gxLocBlink`）+ 左上角蓝色模块名标签，9 秒后自动消失；同名选择器命中多个元素（如很多段落都叫 `.translated`）时，按模块摘要里的文字 / 链接 / alt 在候选里挑对得上的那个，对不上才用第一个可见元素；页面里找不到时行内提示「页面上没有找到这个区域…」，被点的行与图标短暂变蓝。纯扩展改动（`popup.js` / `popup.css`），后端零改动；`index.html` 与 8 套测试版本号升 0.13.6；`test_plugin.py` 152 → 157 项。记录见决策记录「v0.13.6 插件模块行内容统计 + 瞄准定位闪烁蓝框」。
@@ -50,7 +51,8 @@
 | M6.18 | v0.13.6 | 历史 | **扩展弹窗模块列表：内容统计 + 瞄准定位（用户一张批注截图）**：`itemStats(it)` 把标题下方小字改成统计（`图 N 张 · 文字 N 字 · PDF N 件` + 表格行数 / 项数 / 链接数 / 视频·音频·嵌入数；原始摘要与「默认排除」移到悬停提示）；每行最右加 `.v5loc-btn` 瞄准小图标，点它不切换采用 / 排除，`locateOnPage(mid)` 调 `chrome.scripting.executeScript` 注入 `gxLocateModule(selector, title, summary)`：平滑滚动到对应元素 + 元素外侧 8px 闪烁蓝光（`gxLocBlink` 1s 呼吸）+ 模块名蓝标签，9 秒自动消失；同选择器多元素按摘要文字 / 链接 / alt 匹配，找不到行内提示；`popup.css` 末尾加 `.v5loc-btn` / `.v5st-reg.is-loc` / `gxlocpulse`；`test_plugin.py` 152 → 157 项（+5 条静态断言），`index.html` 与 8 套测试版本号升 0.13.6 |
 | M6.19 | v0.13.7 | 历史 | **文档正文底色与中间工作区一致（用户一张批注截图）**：嵌入态 `.oe.is-embed` / `.oe-main` / `.doc-scroll` 背景 `#fff`，`.doc-paper` 去 `max-width` / 边框 / 圆角 / 投影 / 大内边距（`padding:0 6px 70px` 防 `.db-in` 负边距横向溢出），`app.css` `#tabBody.of-only .body-stage{background:#fff}`；全屏编辑器不变；纯样式改动（`office.css` / `app.css`）；`test_body_workbench.py` 40 → 41 项，`index.html` 与 8 套测试版本号升 0.13.7 |
 | M6.20 | v0.13.8 | 历史 | **正文不再显示采集来源灰底引用块 + 编辑区最外圈无黑框（用户一张批注截图）**：`mdToHtml` 引用块分支过滤掉自动来源块（`来源：` + `站点：` + `抓取时间：`，≤400 字），普通引用保留；保存正文后该块从正文.md 去掉（来源仍在元数据 / 详情头部 / 底部来源链接）；`app.css` 末尾加强规则 `#mdArticle / .md.md-edit` 及 `:focus / :focus-visible / :focus-within` 一律 `outline:none !important;border:0 !important;box-shadow:none !important`；`test_body_workbench.py` 41 → 42 项、`test_md_render.js` 21 → 23 项，`index.html` 与 8 套测试版本号升 0.13.8 |
-| M6.21 | v0.13.9 | 本提交 | **详情信息区可折叠 / 展开（用户一张批注截图）**：`#detailTabs` 最右新增 `#btnInfoFold.tabs-fold`「折叠信息区 / 展开信息区」按钮（`margin-left:auto` 贴右、胶囊圆角、`aria-expanded` 控制箭头翻转、折叠态按钮变浅绿）；`syncInfoFold()` / `toggleInfoFold()` 切换 `#detail.info-folded`（`#detailHead` 隐藏、页签栏 `margin-top:12px` 贴顶，按钮文案在「折叠信息区 / 展开信息区」间切换）；偏好存 `localStorage.gx_info_fold`（跨条目 / 刷新保持）；`test_item_ops.py` 100 → 102 项，全量 18 套 1392 项 + 渲染 23 项 |
+| M6.21 | v0.13.9 | 历史 | **详情信息区可折叠 / 展开（用户一张批注截图）**：`#detailTabs` 最右新增 `#btnInfoFold.tabs-fold`「折叠信息区 / 展开信息区」按钮（`margin-left:auto` 贴右、胶囊圆角、`aria-expanded` 控制箭头翻转、折叠态按钮变浅绿）；`syncInfoFold()` / `toggleInfoFold()` 切换 `#detail.info-folded`（`#detailHead` 隐藏、页签栏 `margin-top:12px` 贴顶，按钮文案在「折叠信息区 / 展开信息区」间切换）；偏好存 `localStorage.gx_info_fold`（跨条目 / 刷新保持）；`test_item_ops.py` 100 → 102 项，全量 18 套 1392 项 + 渲染 23 项 |
+| M6.22 | v0.14.0 | 本提交 | **正文蓝工具栏新增「代码区」菜单 + 代码区 / 代码块（Code Block）规格 v1.1**：`#beCodeBtn.tb-code-btn` + `#beCodePop.code-pop`（包裹选区为代码区 / 插入代码区 / 取消代码区 + 语言胶囊 text·CMD·PowerShell·Bash·Python·JSON·SQL，状态随光标 / 选区变化，记住上次语言 `lastCodeLang`）；节点 `.code-block[data-language][data-label][data-empty]` = `.code-block__header`（`contenteditable=false`、`user-select:none`、高 36px `#F4F4F5`、标签无衬线 12.5px/500、复制按钮 28×28 圆角 6px）+ `<pre class="code-block__body"><code class="language-xxx">`（`#1E1E1E`、`max-height:480px` 仅正文滚动、等宽 12.5px/1.7、空态占位「输入代码…」）；`mdToHtml` 围栏 → 节点（文案映射 / `data-label` 优先），`editHtmlToMd` 只序列化围栏（plaintext 省略语言、含反引号改四个反引号）；`BodyEdit.code`：`cbWrap`（部分选中拆 pre+新+post、跨块 `\n` 衔接、继承 language、单条撤销）、`cbInsert`（空段原位 / 非空插在块后、末尾补 `<p><br></p>`）、`cbUnwrap`（转 `<p>` + `<br>` 文字 100% 保留、光标原位）、`cbSetLang`（写 `data-language`、清 `data-label`）、Enter / Tab / Shift+Tab / 块首 Backspace、`<pre><code>` 粘贴识别、代码区内纯文本粘贴、标题栏 mousedown 拦截；复制 `navigator.clipboard.writeText` → 隐藏 textarea `execCommand` → toast 失败三级降级、对勾 1.5s 单计时器 + `#codeCopyLive` 播报、空块 `aria-disabled=true`；`app.css` v0.14.0 段含 CSS 变量与 `html[data-theme="dark"]`；`test_body_workbench.py` 42 → 50 项、`test_md_render.js` 23 → 37 项，全量 18 套 1400 项 + 渲染 37 项全过；无头 Chrome 实测 48 项全过 + 截图 `验收截图_v0.14.0/` 01–06 |
 
 ## 目录
 
@@ -81,10 +83,10 @@
 │  │                       + 办公编辑器（v0.10.0）：office.css · office-core.js（外壳 / 保存 / 撤销 / 冲突 / 弹窗）·
 │  │                       office-grid.js（表格 / 数据表）· office-canvas.js（画图画布 / PPT）·
 │  │                       office-chart.js（v0.12.0 图表）· office-mind.js（v0.12.0 思维导图）·
-│  │                       body-edit.js（v0.13.0 正文工作台 · 图文编辑模式：蓝工具栏 / 菜单 ▾ / 所见即所得 ↔ Markdown；v0.13.3 起已删「插入 ▾」；v0.13.5 图片选中浮条 替换图片 / 说明文字 / 删除）
+│  │                       body-edit.js（v0.13.0 正文工作台 · 图文编辑模式：蓝工具栏 / 菜单 ▾ / 所见即所得 ↔ Markdown；v0.13.3 起已删「插入 ▾」；v0.13.5 图片选中浮条 替换图片 / 说明文字 / 删除；v0.14.0 代码区 / 代码块：工具栏「代码区 ⌄」菜单 + 标题栏 / 复制 / 围栏序列化）
 │  │                       vendor/simple-mind-map/（MIT 开源思维导图库 simple-mind-map 0.14.0-fix.3：JS / CSS / LICENSE / NOTICE.md）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons；v0.13.6 模块行内容统计 + 瞄准定位闪烁蓝框）
-│  └─ tests/               18 套自动化测试（共 1392 项断言 + 前端渲染脚本 23 项）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               18 套自动化测试（共 1400 项断言 + 前端渲染脚本 37 项）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -149,11 +151,11 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_office.py        # 116 项：v0.10.0 新建办公文件五类（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：创建 / 打开 / 保存往返 / 外部软件改写后读回 / 冲突与锁定 / 回滚 / 旧条目兜底 / 许可证与静态断言
 ./.venv/Scripts/python.exe tests/test_office_blocks.py # 80 项：v0.11.0 知识文档正文内办公块（文档 / 表格 / 画图 / 数据表 / PPT；v0.12.0 静态断言同步七类）：新建块不改条目数 / 原件落本文附件 / 五类保存往返与外部库重读 / 外部改写读回 / 冲突 409 / 损坏 422 / 缺失 404 / 超限 413 / 锁定只读 / 回滚 / 删除块 / 复制知识文档副本独立 / 旧独立接口兼容
 ./.venv/Scripts/python.exe tests/test_office_mind_chart.py # 55 项：v0.12.0 正文办公块新增图表（.xlsx 原生图表）/ 思维导图（.xmind 双格式）：vendor 与许可证校验和 + 静态断言 + 创建 / 打开 / 保存往返 / 标题文件名同步 / 外部改写读回 / 损坏 422 / 极限清洗 / 锁定只读 / 副本独立 / 删除 / 旧接口兼容
-./.venv/Scripts/python.exe tests/test_body_workbench.py # 42 项：v0.13.0 / v0.13.1 / v0.13.4 / v0.13.5 / v0.13.7 / v0.13.8 正文工作台（含独立办公文件「正文即编辑器」、点文字直接编辑无整篇黑框、图片对象浮条、嵌入文档白底无纸张卡片、去来源引用块）（静态断言：铺满 / 资料区比例 X 与左右 3X / 吸顶 / 蓝工具栏 / 图文工具栏按钮与下拉 / 嵌入 API / 工具栏搬迁兜底 / 草稿暂存与恢复 + 接口：正文保存版本与冲突 / 版本快照 / 七类块标记 / 锁定拒绝 / 操作日志）
-node tests/test_md_render.js                             # 23 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越 / 来源引用块过滤）
+./.venv/Scripts/python.exe tests/test_body_workbench.py # 50 项：v0.13.0 / v0.13.1 / v0.13.4 / v0.13.5 / v0.13.7 / v0.13.8 / v0.14.0 正文工作台（含独立办公文件「正文即编辑器」、点文字直接编辑无整篇黑框、图片对象浮条、嵌入文档白底无纸张卡片、去来源引用块、代码区 / 代码块）（静态断言：铺满 / 资料区比例 X 与左右 3X / 吸顶 / 蓝工具栏 / 图文工具栏按钮与下拉 / 嵌入 API / 工具栏搬迁兜底 / 草稿暂存与恢复 / 代码区节点模型·标题栏·复制降级·菜单命令·键盘与粘贴边界 / 草稿与快照不带标题栏 + 接口：正文保存版本与冲突 / 版本快照 / 七类块标记 / 锁定拒绝 / 操作日志）
+node tests/test_md_render.js                             # 37 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越 / 来源引用块过滤 / 代码区围栏渲染与语言标签映射 / 围栏往返）
 ```
 
-共 18 套 1392 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 23 项，全部使用临时数据目录、默认不联网。
+共 18 套 1400 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 37 项，全部使用临时数据目录、默认不联网。
 
 ## 正文工作台（v0.13.0）
 
@@ -235,6 +237,72 @@ node tests/test_md_render.js                             # 23 项：正文 Markd
 **验证**
 - `test_body_workbench.py` 36 → 37 项（新增静态断言：`app.js` 含 `of && window.OfficeUI` / `box.classList.add('of-only')` / `_officeFail` / 「正在打开编辑器…」 / 「编辑器打开失败：请检查该文件是否损坏」 / `if (!embedOn && !fail && !skipMount)` / `if (!st) state._officeFail = state.item.id`，且 `id="ofHero"`、`btnOpenOffice` 不再存在；`office-core.js` 含 `const stand = !!(st.embed && !st.blockId)` / `bk.hidden = stand` / `if (st.embed && !st.blockId) return;` 与「保存并离开」文案；`app.css` 含 `#tabBody.of-only{padding-top:0}`）；8 套测试版本号升 0.13.4；全量 18 套 1368 项 + `test_md_render.js` 21 项全过。
 - 无头 Chrome 150 + CDP（1440×900，临时服务 8766 + 临时数据副本，`验收截图_v0.13.4/` 01–05）：打开条目「333」→ 自动进入嵌入文档编辑器（`#bodyStage .oe.is-embed`、`#bodyBar #docTb.in-bar`、`barClass=body-bar has-office`、`barH=48`），`#ofHero` / `#btnOpenOffice` / `#mdWrap` 均不存在，`#tabBody.of-only`，`OfficeUI.isEmbedOpen()=true (kind=doc)`，11 个 `contenteditable=true` 块（标题 / 正文 / 表格单元格）、舞台矩形 `left 130 / top 175 / 678×477`；把光标点进正文块末尾输入「直接编辑-01」→ 状态「● 未保存」→ 点「保存」→ 状态「已保存」、后端 `GET /items/kb_20261225_0012/office` 版本 3 → 4 且 model 含新文字；按 Esc → 编辑器仍打开、`#oeTailBack` 仍隐藏；切到「总结」→ 编辑器收起（`embedOpen=false`、蓝栏隐藏）→ 切回「正文」→ 自动重新进入编辑器（`inBar=true`、无 `ofHero`）；打开别的条目「22」→ 是普通图文编辑（`hasBodyTb=true`、`ofOnly=false`）→ 再打开「333」→ 自动进入编辑器且内容含已保存的「直接编辑-01」；改分类触发 `renderDetail()` → 编辑器保持（`embedOpen=true`、`editors=1`、`inBar/tail` 齐全）；控制台仅既有 `/favicon.ico` 404，无 JS 异常。
+
+## 代码区 / 代码块（v0.14.0）
+
+**用户要求（一份长规格「代码区 / 代码块（Code Block）v1.1」+ 一张批注截图）**
+
+截图中在正文蓝工具栏「— 分隔线」与右侧「已保存 / 保存」之间用红框手写「代码区」，要求「在编辑工具栏添加【代码区】功能菜单」。
+
+**节点模型（`app/web/app.js` → `codeBlockHtml` / `mdToHtml`）**
+
+```html
+<div class="code-block" data-language="cmd" data-label="…" data-empty="0">
+  <div class="code-block__header" contenteditable="false">
+    <span class="code-block__label" title="CMD">CMD</span>
+    <button class="code-block__copy" type="button" title="复制代码" aria-label="复制 CMD 代码">…</button>
+  </div>
+  <pre class="code-block__body"><code class="language-cmd">…纯文本…</code></pre>
+</div>
+```
+
+- `mdToHtml` 遇到 ```` ``` ```` 开头的行 → 取 `info` 首个词作为 `data-language`（无语言 = `plaintext`），正文按行收集到下一个围栏为止（`\n` 连接、原样保留空格与缩进），输出上面的节点；`<code>` 一律 `esc()` 转义，`language-xxx` 类名经 `codeNormLang` 清洗（仅 `[a-z0-9+#.-]`）。
+- **文案优先级**：`data-label` > 映射表（plaintext / text / txt → text；cmd / bat / batch → CMD；powershell / ps1 → PowerShell；bash / sh / shell / zsh → Bash；python / python-repl / py → Python；javascript / js → JavaScript；json → JSON；sql → SQL）> 大写 language > text；标题栏标签 `title` 与复制按钮 `aria-label`（「复制 X 代码」）同步更新（`BodyEdit.code.sync(block)` 可单独刷新）。
+- **标题栏是编辑器 chrome**：不进 Markdown（`editHtmlToMd` 只序列化 `<code>` 里的纯文本为围栏：```` ```lang\n正文\n``` ````，`plaintext` 省略语言，正文含 ```` ``` ```` 时外层改用四个反引号），不进选区 / 复制内容 / 撤销快照 / 草稿（`commitHistoryNow` 临时去掉 `.is-copied`）。
+
+**工具栏菜单（`app/web/body-edit.js` → `TOOLBAR_HTML` / `cbMenuState` / `cbMenuHtml` / `cbTogglePop`）**
+
+- 「分隔线」后新增 `<button class="tb-btn txt tb-code-btn" id="beCodeBtn" aria-haspopup="true" aria-expanded="false">代码区<svg class="ic car">…</svg></button>`；下拉 `#beCodePop.bb-pop.code-pop[role=menu]` 固定定位（`position:fixed`，按钮下方 / 放不下翻到上方，始终收在视口内）。
+- 三个命令（`data-code`）：
+  - **包裹选区为代码区**（`cbWrap`）：无选区或选区只有空白时置灰（右侧提示「先选中文字」）；单段 / 跨段选中 = 前缀留原块 + 新代码块（块间以 `\n` 衔接）+ 后缀留原块；在代码块内部部分选中 → 拆为 pre 块 + 新代码块 + post 块；`language` 继承选中范围内首个代码块的 `data-language`，否则 `plaintext`；光标落到新块末尾；整组只占**一条撤销事务**。
+  - **插入代码区**（`cbInsert`）：光标所在块为空段落时原位转换成代码区，否则插在光标块之后，文末不在段落时自动补 `<p><br></p>`；新块用 `lastCodeLang`（上次在菜单里选过的语言，初始 `plaintext`），光标进入首行偏移 0，占位「输入代码…」；单条撤销。
+  - **取消代码区**（`cbUnwrap`）：光标不在代码块内时置灰（提示「光标放到代码区里」）；替换为普通 `<p>`，行间换行写成 `<br>`，**文字 100% 保留**，光标尽量保持在原偏移位置；单条撤销。
+- **语言胶囊**（`data-clang`）：`text / CMD / PowerShell / Bash / Python / JSON / SQL`；当前代码块的 `data-language` 高亮（`.on`），点击写入 `data-language`、清掉 `data-label`、同步标签与 `code.language-xxx`（`cbSetLang`），同时更新 `lastCodeLang`；单条撤销。未选中代码块时点语言只记 `lastCodeLang`（供下一次插入）。
+
+**复制（`cbOnCopyClick` / `cbCopyPlain` / `cbFallbackCopy`）**
+
+1. 优先 `navigator.clipboard.writeText(正文纯文本)`；
+2. 被拒 / 不可用 → 屏幕外 `position:fixed` 的隐藏 `<textarea>` + `document.execCommand('copy')`，复制后恢复原选区并把焦点还给按钮；
+3. 仍失败 → `toast('复制失败，请手动选择代码复制')`，不出现对勾；
+4. 成功：按钮加 `.is-copied`（复制图标隐藏、对勾图标显示），**1.5 秒**后复位，连续点击重置同一个计时器（`btn._copyTimer`）；`#codeCopyLive[aria-live="polite"]` 播报「代码已复制」；**不改文档选区，焦点留在复制按钮**。
+5. 空代码区（`data-empty="1"`）：复制按钮 `aria-disabled="true"`、透明度 0.4，点击不复制也不反馈；输入内容后 `aria-disabled` 移除、占位消失、复制立即可用。
+
+**编辑与交互边界（`onKeyDown` / `onPaste` / 捕获监听）**
+
+- 进入代码区后 `Enter` 插入 `\n` 不退出；`Tab` 在光标处插入两个空格；`Shift+Tab` 当前行 / 选中各行减少缩进（去掉最多 2 个前导空格，或 1 个制表符）；块首按 `Backspace` 优先取消代码区（文字保留为段落）。
+- 粘贴：光标在代码区内一律按纯文本插入（保留空格 / 制表符 / 换行，不带格式、不新建块）；在普通正文粘贴带 `<pre><code>` 的内容（`cbPasteCodeInfo` 用 `DOMParser` 识别）→ 视为代码区插入，只取 `<code>` 正文与 `class="language-xxx"` / `lang-xxx` / 宿主 `data-language` / `data-label`，外部标题栏文字不进正文。
+- 标题栏：`mousedown` 捕获拦截（非复制按钮）`preventDefault + stopPropagation`，点标题栏空白不改选区；`user-select:none` + `contenteditable="false"`，全选（`selectAllChildren`）结果不含标签与复制按钮文字；`click` 捕获把 `.code-block__copy` 的点击交给 `cbOnCopyClick`。
+
+**样式（`app/web/app.css` 末尾 v0.14.0 段）**
+
+- CSS 变量：`--code-header-height:36px`、`--code-header-bg:#F4F4F5`、`--code-header-fg:#52525B`、`--code-header-border:#E4E4E7`、`--code-header-btn-hover:#E4E4E7`、`--code-bg:#1E1E1E`、`--code-fg:#E6E6E6`、`--code-focus-ring:#2E4642`；`html[data-theme="dark"]` 覆盖为 `#2A2A2E / #A1A1AA / #3F3F46 / #3F3F46 / #141416 / #E6E6E6`。
+- 容器圆角 12px + `overflow:hidden`；标题栏 flex 左右分布、左内边距 16px、右 8px、1px 底线；标签无衬线 12.5px / 500；复制按钮 28×28（`::after{inset:-2px}` 热区 ≥32px）、圆角 6px、透明底、hover 浅灰底、`:focus-visible` 2px 描边、`:disabled`/`[aria-disabled]` 0.4；正文区 `max-height:480px; overflow:auto; white-space:pre;` 等宽 12.5px / 1.7（长代码块只滚正文，标题栏不动；超长行横向滚动）；空态 `[data-empty="1"] code::before{content:"输入代码…"}`。
+
+**版本与测试**
+
+- `index.html` 全部 `?v=`、副标题与 9 套测试版本号升 `0.14.0`。
+- `test_body_workbench.py` 42 → 50 项（+8 条 v0.14.0 静态断言：节点模型 / 标题栏与复制按钮 / CSS 变量与深色主题 / 菜单命令与语言胶囊 / 复制三级降级与单计时器 / 键盘与粘贴边界 / 围栏序列化与四个反引号 / 导出 `code` API）；`test_md_render.js` 23 → 37 项（+14 条：围栏渲染为 `.code-block` + 标题栏 + 复制按钮 + `<pre><code>` 顺序、无语言默认 plaintext、HTML 转义、行内代码不受影响、`codeLabelOf` 映射表、`data-label` 覆盖、未知语言大写、空代码块 `aria-disabled`、`python-repl` → Python、非法 lang 清洗 …）。
+- 全量 18 套 1400 项 + `test_md_render.js` 37 项全部通过。
+
+**实测**（无头 Chrome 150 + CDP，1920×1080；临时服务 8766 + 临时数据副本；条目新建自 `# 代码区验收` + `cmd` 围栏；截图 `验收截图_v0.14.0/` 01–06，48 项断言全过，控制台无异常）
+
+- 01 初始：工具栏「分隔线」后可见「代码区 ⌄」（未被横向裁切）；`cmd` 围栏渲染为 `.code-block[data-language="cmd"]`，标题栏高 36px / 底 `#F4F4F5` / 1px 底线 / 左 16 右 8、标签「CMD」无衬线 12.5px 500 `#52525B`、复制按钮 28×28 圆角 6px 透明底、正文 `#1E1E1E` / 字 `#E6E6E6` / `max-height:480px` / 等宽字体、`white-space:pre` 保留缩进。
+- 02 复制：剪贴板只有正文纯文本（含空格 / 缩进 / 换行，不含标题栏）；原选区「Alpha beta」不变、焦点留在按钮；图标切对勾 + `aria-live` 播报「代码已复制」；连点两次仍保持对勾（单计时器），约 1.5s 复位；`writeText` 被拒 → 隐藏 textarea + `execCommand('copy')` 仍复制成功；彻底失败 → toast「复制失败，请手动选择代码复制」，不对勾、无未捕获异常。
+- 03 菜单：光标在 `cmd` 块内 → 取消可用 / 包裹置灰 / 插入可用，语言胶囊 CMD 高亮，菜单在视口内；切 `python` → `data-language=python`、标签 Python、`aria-label`「复制 Python 代码」、`code.language-python`，正文不变，撤销一步回 `cmd`。
+- 04 包裹选区（跨两段半行）：`Alpha ` 留段落、选中片段进新代码块（`beta gamma\nDelta`，块间换行衔接）、` epsilon` 留段落；新块标题栏「text」/ 复制按钮自动生成，光标在块末；保存 Markdown 只含围栏正文；撤销 / 重做恢复；在 `cmd` 块中间选中 → 拆为 `ping ` + 新块 `127.0.0.1 ` + `-n 3\n  echo ok` 三个代码块，language 继承 `cmd`、文字不丢；跨三段合并为同一代码块、前后余留保留为段落。
+- 05 取消代码区：替换为普通段落，`ping 127.0.0.1 -n 3` 与 `  echo ok` 之间为 `<br>`，文字 100% 保留、标题栏与容器移除，光标保持原位（偏移 4）；Markdown 写为 `<br>` 段落（`mdToHtml` 往返一致）；撤销后代码区与标题栏完整恢复。
+- 06 长代码块（60 行，含 1 行 400 字符）：正文区纵向滚动（`scrollHeight > clientHeight ≤ 480`），标题栏位置不动、仍在正文上方；横向滚动条出现且不移动标题栏；深色主题变量（`#2A2A2E / #A1A1AA / #141416 / #E6E6E6 / #3F3F46`）生效。
+- 其它：Enter 换行 / Tab 插两空格 / Shift+Tab 退两格 / 块首 Backspace 取消；粘贴 `<pre><code>`（带外部标题栏）识别为代码区（`cmd` → CMD）、只取正文，代码区内粘贴按纯文本保留制表符；点击标题栏空白不改选区、全选不含标题栏文字；`data-label` 覆盖映射；Markdown 往返 3 例；菜单选 `sql` 后插入沿用 SQL，保存 PATCH 成功后 `正文.md` 写入两个围栏（```` ```cmd ```` 与 ```` ```sql ````，不含 `code-block` / 标题栏 / 复制按钮），刷新重开两个代码区结构与标签（CMD / SQL）全部还原。
 
 ## 信息区可折叠 / 展开（v0.13.9）
 

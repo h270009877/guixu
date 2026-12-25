@@ -41,9 +41,27 @@ check('heading', h.includes('<h2>标题</h2>'), h);
 check('list img', h.includes('<li>项一 <strong>粗</strong></li>') && h.includes('<img class="md-inline-img" src="' + imgA + '"'), h);
 check('table', h.includes('<th>A</th>') && h.includes('<td>2</td>'), h);
 check('quote', h.includes('<blockquote><p>引用</p></blockquote>'), h);
-/* v0.13.9：采集自动写入正文开头的「来源…站点…抓取时间…」引用块不再渲染；普通引用不受影响 */
+/* v0.14.0：采集自动写入正文开头的「来源…站点…抓取时间…」引用块不再渲染；普通引用不受影响 */
 h = ctx.mdToHtml('> 来源：https://docs.python.org/zh-cn/3/tutorial/introduction.html  \n> 站点：Python documentation · 抓取时间：2026-12-25T02:55:55+08:00  \n\n# 3. Python 速览\n\n> 普通引用', ID);
 check('source meta quote hidden', !h.includes('抓取时间') && !h.includes('来源：') && h.includes('<h2>3. Python 速览</h2>'), h);
 check('normal quote kept', h.includes('<blockquote><p>普通引用</p></blockquote>'), h);
+/* v0.14.0 代码区（Code Block）：围栏代码块 → 容器（标题栏 + 深色正文区），标题栏不属于正文 */
+h = ctx.mdToHtml('```cmd\nping 127.0.0.1 -n 3\n  echo ok\n```', ID);
+check('code block container', h.includes('<div class="code-block" data-language="cmd">'), h);
+check('code block header label CMD', h.includes('<div class="code-block__header" contenteditable="false">') && h.includes('<span class="code-block__label" title="CMD">CMD</span>'), h);
+check('code block copy button aria', h.includes('class="code-block__copy" type="button" title="复制代码" aria-label="复制 CMD 代码"'), h);
+check('code block body pre/code', h.includes('<pre class="code-block__body"><code class="language-cmd">ping 127.0.0.1 -n 3\n  echo ok</code></pre>'), h);
+check('header before body', h.indexOf('code-block__header') < h.indexOf('code-block__body') && h.indexOf('data-language="cmd"') < h.indexOf('code-block__header'), h);
+h = ctx.mdToHtml('```\nplain <tag> & "q"\n```\n\n行内 `x < y` 仍为行内代码', ID);
+check('plaintext default label text', h.includes('data-language="plaintext"') && h.includes('<span class="code-block__label" title="text">text</span>') && h.includes('aria-label="复制 text 代码"'), h);
+check('code block escaped', h.includes('<code class="language-plaintext">plain &lt;tag&gt; &amp; &quot;q&quot;</code>'), h);
+check('inline code unaffected', h.includes('<code>x &lt; y</code>') && h.includes('<p>行内 <code>x &lt; y</code> 仍为行内代码</p>'), h);
+check('language labels', ctx.codeLabelOf('powershell') === 'PowerShell' && ctx.codeLabelOf('python-repl') === 'Python' && ctx.codeLabelOf('bash') === 'Bash' && ctx.codeLabelOf('javascript') === 'JavaScript' && ctx.codeLabelOf('json') === 'JSON' && ctx.codeLabelOf('sql') === 'SQL' && ctx.codeLabelOf('bat') === 'CMD' && ctx.codeLabelOf('sh') === 'Bash', '');
+check('label override wins', ctx.codeLabelOf('cmd', '终端命令') === '终端命令' && ctx.codeLabelOf('', '自定义') === '自定义', '');
+check('unknown language upper / empty text', ctx.codeLabelOf('rust') === 'RUST' && ctx.codeLabelOf('plaintext') === 'text' && ctx.codeLabelOf('') === 'text', '');
+h = ctx.mdToHtml('```cmd\n```', ID);
+check('empty code block disabled', h.includes('data-empty="1"') && h.includes('aria-disabled="true"') && h.includes('<code class="language-cmd"></code>'), h);
+check('python-repl label Python', ctx.mdToHtml('```python-repl\n>>> 1+1\n2\n```', ID).includes('<code class="language-python-repl">&gt;&gt;&gt; 1+1\n2</code>'), '');
+check('lang attr sanitized', ctx.mdToHtml('```<b>x\n1\n```', ID).includes('data-language="plaintext"') && !ctx.mdToHtml('```<b>x\n1\n```', ID).includes('data-language="<'), '');
 console.log('PASS=' + pass + ' FAIL=' + fail);
 process.exit(fail ? 1 : 0);

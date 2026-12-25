@@ -61,13 +61,13 @@ def main():
     css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
 
     # ---------- 0) 前端静态断言 ----------
-    check("首页：静态资源版本 v=0.13.9 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
-          all(k in idx for k in ('href="/app.css?v=0.13.9"', 'src="/app.js?v=0.13.9"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
+    check("首页：静态资源版本 v=0.14.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
+          all(k in idx for k in ('href="/app.css?v=0.14.0"', 'src="/app.js?v=0.14.0"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
                                  'id="i-lock"', 'id="i-unlock"',
-                                 'href="/office.css?v=0.13.9"', 'src="/office-core.js?v=0.13.9"',
-                                 'src="/office-grid.js?v=0.13.9"', 'src="/office-canvas.js?v=0.13.9"',
-                                 'src="/office-chart.js?v=0.13.9"', 'src="/office-mind.js?v=0.13.9"',
-                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.13.9"',
+                                 'href="/office.css?v=0.14.0"', 'src="/office-core.js?v=0.14.0"',
+                                 'src="/office-grid.js?v=0.14.0"', 'src="/office-canvas.js?v=0.14.0"',
+                                 'src="/office-chart.js?v=0.14.0"', 'src="/office-mind.js?v=0.14.0"',
+                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.14.0"',
                                  'id="i-undo"', 'id="i-redo"', 'id="i-pen"', 'id="i-chart"', 'id="i-mind"')), "")
     check("前端：右键菜单（语雀式分组：图标 + 文字 + 分隔线）+ 动作分发；悬停快捷图标已删除",
           all(k in js for k in ("openItemMenu", "closeItemMenu", "runItemAction", "exportItemById",
@@ -78,7 +78,7 @@ def main():
     check("前端：锁定态的编辑拦截（详情 / 右键菜单）",
           all(k in js for k in ("item.locked", "btnUnlock", "lock-row", "已锁定，先解锁",
                                 "条目已锁定：请先解锁后再编辑", "条目已锁定：请先解锁后再删除")), "")
-    check("前端：正文内办公块七类 + v0.13.9 列表栏「＋」弹出菜单（新建知识文档 + 七类独立办公文件）+ 正文工作台（蓝工具栏「菜单 ▾」+ 图文编辑模式 + 卡片渲染 / 打开 / 删除，旧 ofIns 插入条与蓝栏「插入 ▾」均已删除）",
+    check("前端：正文内办公块七类 + v0.14.0 列表栏「＋」弹出菜单（新建知识文档 + 七类独立办公文件）+ 正文工作台（蓝工具栏「菜单 ▾」+ 图文编辑模式 + 卡片渲染 / 打开 / 删除，旧 ofIns 插入条与蓝栏「插入 ▾」均已删除）",
           all(k in js for k in ("NEWFILE_KINDS", "openNewDocModal", "openNewFileModal(kind, forItemId)", "data-nfk",
                                 "buildNewFilePop", "openNewFilePop", "toggleNewFilePop", "closeNewFilePop", "onNewFilePick",
                                 "data-nnew", "新建知识文档", "新建独立办公文件", "'/items/new-file'",
@@ -97,7 +97,7 @@ def main():
           and all(k in open(os.path.join(web, "office-canvas.js"), encoding="utf-8").read() for k in ("OE.draw", "OE.ppt", "renderPageSvg", "enterPresent"))
           and all(k in open(os.path.join(web, "office-chart.js"), encoding="utf-8").read() for k in ("OE.chart", "chartSvg", "doughnut"))
           and all(k in open(os.path.join(web, "office-mind.js"), encoding="utf-8").read() for k in ("OE.mind", "/vendor/simple-mind-map/simpleMindMap.esm.min.js")), "")
-    check("样式：办公块卡片 / 新建弹窗七类卡片 / 详情办公入口 / 编辑器外壳 / v0.13.9 嵌入蓝工具栏（office.css；旧 .of-ins 已删除）",
+    check("样式：办公块卡片 / 新建弹窗七类卡片 / 详情办公入口 / 编辑器外壳 / v0.14.0 嵌入蓝工具栏（office.css；旧 .of-ins 已删除）",
           all(k in open(os.path.join(web, "office.css"), encoding="utf-8").read() for k in (".nf-kinds", ".nf-kind", ".nf-desc-box", ".of-hero", ".of-block", ".ofb-acts", ".oe-top", ".oe-tb",
                                 ".oe-doc", ".oe-sheet", ".oe-dt", ".oe-draw", ".oe-ppt", ".cv-page", ".pp-thumb", ".pp-present",
                                 ".oe-chart", ".ch-grid", ".oe-mind", ".mm-stage", ".oe.is-embed", ".oe-tail", ".body-bar.has-office"))
@@ -133,7 +133,7 @@ def main():
                                  '.md-toc.is-tabbed[data-toctab="files"] .toc-files')), "")
     check("样式：页签栏全宽白底（.detail-tabs width:100% + --tabs-pad 对齐正文左缘）",
           '.detail-tabs{width:100%' in css and '--tabs-pad' in css and '.detail-inner.detail-head' in css, "")
-    check("v0.13.9：页签栏右侧「展开 / 折叠信息区」按钮（#btnInfoFold.tabs-fold 在 #detailTabs 内、五个页签之后；点击 → toggleInfoFold 切换 #detail.info-folded 隐藏 / 显示 #detailHead；文案在「折叠信息区 / 展开信息区」间切换；折叠状态存 localStorage gx_info_fold 刷新后保持）",
+    check("v0.14.0：页签栏右侧「展开 / 折叠信息区」按钮（#btnInfoFold.tabs-fold 在 #detailTabs 内、五个页签之后；点击 → toggleInfoFold 切换 #detail.info-folded 隐藏 / 显示 #detailHead；文案在「折叠信息区 / 展开信息区」间切换；折叠状态存 localStorage gx_info_fold 刷新后保持）",
           all(k in js for k in ('id="btnInfoFold"', "tabs-fold", "折叠信息区", "展开信息区", "function toggleInfoFold", "function syncInfoFold",
                                 "info-folded", "detail-head", "gx_info_fold", "aria-expanded", "aria-controls=\"detailHead\"",
                                 "syncInfoFold();", "$('#btnInfoFold').onclick"))

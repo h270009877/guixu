@@ -693,6 +693,50 @@ function officeBlockCard(bid, itemId, b, edit) {
     `<button class="btn btn-ghost sm" type="button" data-ofb="del" data-bid="${esc(b.id)}"${locked ? ' disabled title="已锁定：请先解锁"' : ''}>删除</button></div></div>`;
 }
 
+/* ---------- v0.14.0 正文「代码区 / 代码块 Code Block」渲染 ----------
+   节点模型（与正文编辑区 body-edit.js 共用）：围栏代码块 → 容器 + 标题栏 + 正文
+     <div class="code-block" data-language="cmd">
+       <div class="code-block__header" contenteditable="false">…标签 + 复制按钮（编辑器 UI，不属于文档正文）…</div>
+       <pre class="code-block__body"><code class="language-cmd">…纯文本…</code></pre>
+     </div>
+   标题栏只是 chrome：不进入正文模型 / Markdown 序列化 / 选区复制；复制按钮只读取 <code> 的纯文本 */
+const CODE_LANG_LABELS = {
+  plaintext: 'text', text: 'text', txt: 'text',
+  cmd: 'CMD', bat: 'CMD', batch: 'CMD',
+  powershell: 'PowerShell', ps1: 'PowerShell',
+  bash: 'Bash', sh: 'Bash', shell: 'Bash', zsh: 'Bash',
+  python: 'Python', 'python-repl': 'Python', py: 'Python',
+  javascript: 'JavaScript', js: 'JavaScript',
+  json: 'JSON', sql: 'SQL'
+};
+function codeNormLang(v) {
+  const raw = String(v == null ? '' : v).trim().toLowerCase();
+  if (!raw) return 'plaintext';
+  return /^[a-z0-9][a-z0-9_+#.-]{0,23}$/.test(raw) ? raw : 'plaintext';
+}
+function codeLabelOf(lang, label) {
+  const lb = String(label == null ? '' : label).trim();
+  if (lb) return lb;
+  const k = codeNormLang(lang);
+  if (CODE_LANG_LABELS[k]) return CODE_LANG_LABELS[k];
+  return k.toUpperCase(); /* 其他语言：大写 language（去掉了内联代码 / 脚本等非常规字符） */
+}
+function codeBlockHtml(text, lang, label) {
+  const raw = String(text == null ? '' : text).replace(/\u200B/g, '').replace(/\r\n?/g, '\n');
+  const lg = codeNormLang(lang);
+  const lb = codeLabelOf(lg, label);
+  const empty = raw === '';
+  const icCopy = '<svg class="ic code-copy-ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.4" y="5.4" width="7.8" height="7.8" rx="1.7"></rect><path d="M10.6 5.4V4.1A1.5 1.5 0 0 0 9.1 2.6H4.1A1.5 1.5 0 0 0 2.6 4.1v5a1.5 1.5 0 0 0 1.5 1.5h1.3"></path></svg>';
+  const icCheck = '<svg class="ic code-check-ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-6.4"></path></svg>';
+  return '<div class="code-block" data-language="' + esc(lg) + '"' + (label ? ' data-label="' + esc(String(label).trim()) + '"' : '') + (empty ? ' data-empty="1"' : '') + '>' +
+    '<div class="code-block__header" contenteditable="false">' +
+    '<span class="code-block__label" title="' + esc(lb) + '">' + esc(lb) + '</span>' +
+    '<button class="code-block__copy" type="button" title="复制代码" aria-label="复制 ' + esc(lb) + ' 代码"' + (empty ? ' aria-disabled="true"' : '') + '>' + icCopy + icCheck + '</button>' +
+    '</div>' +
+    '<pre class="code-block__body"><code class="language-' + esc(lg) + '">' + esc(raw) + '</code></pre>' +
+    '</div>';
+}
+
 function mdToHtml(md, itemId, blocks, opts) {
   const edit = !!(opts && opts.edit);
   let blkMap = null;
@@ -713,7 +757,15 @@ function mdToHtml(md, itemId, blocks, opts) {
       const st = (al && al !== 'left') ? ' style="text-align:' + al + '"' : '';
       out.push('<' + tg + st + '>' + mdInline(am[3], itemId) + '</' + tg + '>'); i++; continue;
     }
-    if (/^```/.test(ln)) { flushP(); const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; } i++; out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>'); continue; }
+    /* v0.14.0 围栏代码块 → 代码区节点（标题栏 + 深色正文区；```lang 中的 language 写入 data-language 与 code.language-xxx；无 language → plaintext 显示 text） */
+    if (/^```/.test(ln)) {
+      flushP();
+      const info = ln.replace(/^```+/, '').trim();
+      const lang = info ? info.split(/[\s{]/)[0] : 'plaintext';
+      const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; } i++;
+      out.push(codeBlockHtml(buf.join('\n'), lang, ''));
+      continue;
+    }
     if (/^\s*$/.test(ln)) { flushP(); i++; continue; }
     if (/^#{1,4}\s+/.test(ln)) { flushP(); const lvl = Math.max(2, Math.min(4, ln.match(/^#+/)[0].length)); const tx = ln.replace(/^#{1,4}\s+/, ''); out.push('<h' + lvl + '>' + mdInline(tx, itemId) + '</h' + lvl + '>'); i++; continue; }
     if (/^\s*[-*]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push('<li>' + mdInline(lines[i].replace(/^\s*[-*]\s+/, ''), itemId) + '</li>'); i++; } out.push('<ul>' + items.join('') + '</ul>'); continue; }
