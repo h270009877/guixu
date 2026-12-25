@@ -3048,3 +3048,15 @@ body{color:var(--ink);font-size:13.5px}
 .body-stage{height:calc(100vh - 150px);min-height:420px}
 .of-block.ofb-flash{box-shadow:0 0 0 2px var(--accent,#2E4642), 0 8px 22px -10px rgba(46,70,66,.35);transition:box-shadow .25s ease}
 .bb-pop.up{top:auto;bottom:calc(100% + 8px)}
+
+/* ── v0.13.1 补充：正文资料区显示比例（用户批注：与顶部距离 X、左右各 3X，大纲与附件区贴右） ── */
+.workspace > .detail-pane{--doc-x:clamp(20px, 2.2vw, 40px)}
+.detail-inner.detail-body:has(.md-wrap){padding-left:0;padding-right:0}
+.detail-inner.detail-body:has(.md-wrap) > #tabBody{padding-top:0}
+.workspace > .detail-pane .md-wrap{gap:0}
+.workspace > .detail-pane .md-main{padding:var(--doc-x) calc(var(--doc-x) * 3) 40px}
+.workspace > .detail-pane .md.md-edit{padding-top:0}
+/* 右侧「大纲与附件区」吸顶位置跟随吸顶栏（顶栏 + 页签 + 蓝工具栏 48px），顶部与正文资料区对齐（再空 X） */
+.workspace > .detail-pane .md-toc{top:calc(var(--bar-top,97px) + 48px + var(--doc-x));max-height:calc(100vh - var(--bar-top,97px) - 48px - var(--doc-x) - 16px);padding:2px 14px 6px 14px;box-sizing:border-box}
+/* 嵌入的办公编辑器同样按资料区比例留白（顶部 X、左右各 3X），高度贴合吸顶栏下方一屏 */
+.workspace > .detail-pane .body-stage{margin:var(--doc-x) calc(var(--doc-x) * 3) 0;height:calc(100vh - var(--bar-top,97px) - 48px - var(--doc-x) - 120px);min-height:380px;box-sizing:border-box}

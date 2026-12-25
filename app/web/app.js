@@ -695,13 +695,17 @@ function mountBodyEdit(isDraft) {
   });
 }
 /* 打开正文里的办公块：蓝工具栏换成该类型编辑器的工具栏，编辑器占满正文区（#bodyStage） */
-/* v0.13.0：进入嵌入编辑器后，把舞台滚动到吸顶栏（顶栏 + 页签 + 蓝工具栏 ≈ 150px）正下方，避免编辑区落在首屏之外 */
+/* v0.13.0：进入嵌入编辑器后自动滚动，让舞台正好落在吸顶栏（顶栏 + 页签 + 蓝工具栏）下方 X 处（X = --doc-x，与正文资料区顶部间距一致） */
 function revealStage() {
   const pane = document.querySelector('.detail-pane'); const st = document.querySelector('#bodyStage');
   if (!pane || !st || st.hidden) return;
   const pr = pane.getBoundingClientRect(), sr = st.getBoundingClientRect();
-  if (sr.top <= pr.top + 152 && sr.top >= pr.top + 140) return; /* 已正好贴在吸顶栏下方 */
-  try { pane.scrollTo({ top: Math.max(0, pane.scrollTop + (sr.top - pr.top) - 152), behavior: 'auto' }); } catch (e) { /* ignore */ }
+  const x = parseFloat(getComputedStyle(st).marginTop) || 32; /* 舞台留白 --doc-x 的解析值（clamp 已算成 px） */
+  const det = document.querySelector('#detail');
+  const barTop = parseFloat((det && det.style.getPropertyValue('--bar-top')) || '') || 97;
+  const want = pr.top + barTop + 48 + x; /* 吸顶后蓝工具栏下沿 + X */
+  if (sr.top <= want + 2) return; /* 已在可视范围内（首屏即见或更靠上） */
+  try { pane.scrollTo({ top: Math.max(0, pane.scrollTop + (sr.top - want)), behavior: 'auto' }); } catch (e) { /* ignore */ }
 }
 function openBlockEditor(itemId, bid) {
   if (!window.OfficeUI || !OfficeUI.openBlock) { toast('编辑器未加载，请刷新页面后重试'); return; }
@@ -1112,7 +1116,13 @@ function syncTabsPad() {
 function sizeSideToc() {
   const toc = $('#mdToc'), pane = $('#detailPane');
   if (!toc || !pane) return;
-  toc.style.height = Math.max(240, pane.clientHeight - 104 - 18) + 'px';
+  /* v0.13.1：大纲与附件区顶部与正文资料区对齐（吸顶栏下方 X）；高度 = 面板可视高 − 顶部占位（顶栏 + 页签 + 蓝工具栏 + X）− 底部余量 */
+  const det = $('#detail');
+  const barTop = parseFloat((det && det.style.getPropertyValue('--bar-top')) || '') || 95;
+  let x = 32;
+  const main = document.querySelector('#detail .md-main');
+  if (main) { const pt = parseFloat(getComputedStyle(main).paddingTop); if (!isNaN(pt)) x = pt; }
+  toc.style.height = Math.max(240, pane.clientHeight - (barTop + 48 + x) - 18) + 'px';
   applySideTocTabs();
 }
 /* 右侧栏顶部切换标签（大纲 / 附件）：任一模块内容自然高度超过模块总高度 50% 时启用，否则上下排布 */
