@@ -1,7 +1,7 @@
 /* 归墟 v0.9.0 前端（原生 JS，无构建；界面 1:1 复刻 原型 v5.0：宽侧栏 + 圆角窗口 + 胶囊搜索 + 工作台 hm-* / 列表 list-row / 详情 detail-inner + 五页签）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
 'use strict';
 
-const state = { libs: [], curLib: null, items: [], allItems: [], q: '', tag: '', cat: '', secFilter: '', onlyWl: false, tags: [], selected: null, checked: [], item: null, logs: [], settings: { outbound_enabled: false }, view: 'home', wb: null, graph: null, summary: null, similar: null, detailTab: 'summary', itemEvents: null, sort: 'updated', homeAiQ: '', tocTab: 'outline' };
+const state = { libs: [], curLib: null, items: [], allItems: [], q: '', tag: '', cat: '', secFilter: '', onlyWl: false, tags: [], selected: null, checked: [], item: null, logs: [], settings: { outbound_enabled: false }, view: 'home', wb: null, graph: null, summary: null, similar: null, detailTab: 'summary', itemEvents: null, versions: null, sort: 'updated', homeAiQ: '', tocTab: 'outline', reqSeq: { open: 0, summary: 0, similar: 0, events: 0, versions: 0 } };
 /* 类型映射（与原型 v5.0 TYPES 一致：图标 / 标签） */
 const TYPES = {
   md:   { label: 'Markdown', short: 'MD',   icon: 'i-hash' },
@@ -25,7 +25,7 @@ const SEC_DESC = {
   private: '私密：自动归入敏感库（禁止导出与出网）；由公开/内部上调需弹窗确认。',
   confidential: '机密：最高保护级别；自动归入敏感库并自动加入受保护白名单（需弹窗确认）。'
 };
-const EV_LABEL = { create: '创建条目', edit: '编辑条目', read: '阅读', summary_generate: '生成总结页', summary_confirm: '确认/撤回总结', summary_edit: '编辑总结', summary_remove: '移除总结页', summary_stale: '总结过期', whitelist_set: '加入白名单', whitelist_clear: '移出白名单', security_change: '切换密级', delete: '移入回收站', restore: '还原', move: '移动', lock: '锁定条目', unlock: '解锁条目', duplicate: '复制条目', office_create: '新建办公文件', office_save: '保存办公文件' };
+const EV_LABEL = { create: '创建条目', edit: '编辑条目', read: '阅读', summary_generate: '生成总结页', summary_confirm: '确认/撤回总结', summary_edit: '编辑总结', summary_remove: '移除总结页', summary_stale: '总结过期', whitelist_set: '加入白名单', whitelist_clear: '移出白名单', security_change: '切换密级', delete: '移入回收站', restore: '还原', version_restore: '恢复历史版本', move: '移动', lock: '锁定条目', unlock: '解锁条目', duplicate: '复制条目', office_create: '新建办公文件', office_save: '保存办公文件' };
 const ACTIONS = {
   app_start: '启动', vault_open: '打开库', library_create: '新建库', library_switch: '切换库',
   library_egress_change: '出站策略', item_create: '新建条目', item_edit: '编辑条目', item_move: '移动条目', search: '检索',
@@ -46,12 +46,21 @@ const ACTIONS = {
   sniff_start: '嗅探开始', sniff_done: '嗅探完成', sniff_failed: '嗅探失败', sniff_rule_save: '嗅探规则录入',
   sniff_rule_update: '修改站点规则', sniff_rule_delete: '删除站点规则',
   plugin_pair_code: '生成配对码', plugin_pair: '插件配对', plugin_revoke: '撤销插件', plugin_capture: '插件采集',
-  item_lock: '锁定条目', item_unlock: '解锁条目', item_duplicate: '复制条目', item_delete: '移入回收站', office_create: '新建办公文件', office_save: '保存办公文件'
+  item_lock: '锁定条目', item_unlock: '解锁条目', item_duplicate: '复制条目', item_delete: '移入回收站', item_restore: '恢复历史版本', office_create: '新建办公文件', office_save: '保存办公文件'
 };
 const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
 const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
 const EL_TYPE = { text: '文字', code: '代码', image: '图片', table: '表格', link: '链接', file: '文件', video: '视频', audio: '音频' };
 const $ = (s, r = document) => r.querySelector(s);
+/* v0.15.0（P0-3）：请求令牌 —— 详情各异步读取各带一个自增序号，响应回来只认最新一次，避免慢响应把旧条目的数据写进新条目 */
+function reqToken(kind) {
+  if (!state.reqSeq) state.reqSeq = {};
+  state.reqSeq[kind] = (state.reqSeq[kind] || 0) + 1;
+  return state.reqSeq[kind];
+}
+function reqStale(kind, tok) { return !state.reqSeq || state.reqSeq[kind] !== tok; }
+/* 切换知识库 / 关掉当前详情时：所有在途的详情读取一律作废 */
+function invalidateDetailRequests() { ['open', 'summary', 'similar', 'events', 'versions'].forEach(k => reqToken(k)); }
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -258,6 +267,8 @@ function renderList() {
 }
 
 async function openItem(id, opts = {}) {
+  /* v0.15.0（P0-3）：每次打开先领一个新令牌；任何更晚的打开 / 切库都会让它作废，慢响应回来直接丢弃（不串条） */
+  const openTok = reqToken('open');
   ensureLibraryView();
   /* v0.13.0：离开当前条目前的保护 —— 办公块编辑器嵌在正文里 / 图文编辑有未保存修改时，先询问或保存 */
   if (state.item && state.item.id !== id) {
@@ -274,8 +285,9 @@ async function openItem(id, opts = {}) {
   state._officeFail = null; /* v0.13.4：重新打开条目时允许再次自动进入编辑器 */
   try {
     const d = await api('/items/' + encodeURIComponent(id));
+    if (reqStale('open', openTok)) return; /* 已点了别的条目 / 切了库：旧响应作废 */
     state.item = d.item; state.selected = id;
-    state.summary = null; state.similar = null; state.itemEvents = null;
+    state.summary = null; state.similar = null; state.itemEvents = null; state.versions = null;
     state.detailTab = 'body';
     /* 独立办公文件条目（v0.10.0 兼容）：打开后正文区直接嵌入办公编辑器，蓝工具栏 = 该类型编辑器的工具栏 */
     const autoOffice = !!(opts.editor !== false && d.item.office && d.item.office.editable && window.OfficeUI);
@@ -286,11 +298,30 @@ async function openItem(id, opts = {}) {
     const pane = $('#detailPane'); if (pane) pane.scrollTop = 0;
     loadSummary(id); loadSimilar(id);
     if (autoOffice) setTimeout(() => {
+      if (reqStale('open', openTok)) return;
       if (!state.item || state.item.id !== id || state.detailTab !== 'body') return;
       if (window.OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) return;
       openOfficeItem(id);
     }, 40);
-  } catch (e) { toast(e.message); }
+  } catch (e) { if (!reqStale('open', openTok)) toast(e.message); }
+}
+/* v0.15.0（P0-2）：保存冲突后「重新加载最新（放弃我的修改）」—— 拉服务端最新条目、清掉本地草稿并重绘详情；成功后执行 after */
+async function reloadLatestItem(id, after) {
+  const tok = reqToken('open');
+  try {
+    const d = await api('/items/' + encodeURIComponent(id));
+    if (reqStale('open', tok)) return false;
+    if (!state.item || state.item.id !== id) return false;
+    if (state.bodyDraft && state.bodyDraft.itemId === id) state.bodyDraft = null;
+    state.item = d.item;
+    state.summary = null; state.similar = null; state.itemEvents = null; state.versions = null;
+    state._officeFail = null;
+    renderDetail();
+    loadSummary(id); loadSimilar(id);
+    try { await refreshItems(); } catch (e) { /* 列表刷新失败不影响已加载的最新正文 */ }
+    if (typeof after === 'function') after();
+    return true;
+  } catch (e) { toast(e.message); return false; }
 }
 
 /* ---------- 条目右键菜单（参考语雀：图标 + 文字 + 分组分隔线；保留锁定 / 导出图文笔记 / 导出 Markdown） ---------- */
@@ -876,7 +907,19 @@ function onBodyMenu(act) {
     exportItem(); return;
   }
   if (act === 'ctx') {
-    if (window.BodyEdit && BodyEdit.isActive()) { copyText(BodyEdit.getMarkdown(), '已复制 AI 上下文（正文 Markdown）'); return; }
+    /* v0.15.0（P0-1）：正文菜单与顶栏 #btnCtx 同口径 —— 受保护白名单 / 敏感库条目禁止复制为 AI 上下文。
+       以服务端在条目详情里给出的 export_blocked / export_blocked_reason 为准（保护状态每次重绘详情都会刷新） */
+    if (it.export_blocked) {
+      toast(it.export_blocked_reason === 'library_sensitive'
+        ? '当前条目位于敏感库：禁止复制为 AI 上下文（需先解除保护 / 调整密级并移出敏感库）'
+        : '该条目处于「受软件保护」状态（白名单）：禁止复制为 AI 上下文（如需复制，请先移出白名单并选择新的保密级别）');
+      return;
+    }
+    if (window.BodyEdit && BodyEdit.isActive()) {
+      const dirty = BodyEdit.isDirty();
+      copyText(BodyEdit.getMarkdown(), dirty ? '已复制 AI 上下文（编辑中内容，尚未保存）' : '已复制 AI 上下文（当前正文 Markdown）');
+      return;
+    }
     api('/items/' + encodeURIComponent(it.id) + '/export?format=md')
       .then(d => copyText(d.content, '已复制 AI 上下文（Markdown 全文）'))
       .catch(e => toast(e.message));
@@ -1227,24 +1270,225 @@ function renderTabBody() {
     return;
   }
   if (tab === 'ver') {
-    const v = it.version || 1;
-    box.innerHTML = `<div class="ver-list"><div class="ver-item cur"><span class="ver-dot"></span><div><div class="ver-top">v${esc(v)} <span class="ver-now">当前版本</span><span class="ver-time">${esc(fmtTime(it.updated))}</span></div><div class="ver-note">当前正文 ${plainChars(it.body)} 字 · 内容指纹 <code>${esc(String(it.content_hash || '').slice(0, 24))}…</code></div></div></div></div><p class="code-note">每次保存都会在条目的 <code>版本/</code> 目录写一份完整快照（<code>v0001.md</code>、<code>v0002.md</code> …）；历史版本不参与默认检索。</p>`;
+    /* v0.15.0（P1-1）：历史版本页签 —— 读 GET /items/{id}/versions 画列表 / 查看 / 对比 / 恢复；
+       接口不可用（旧服务 / 读取失败）时退回原来的静态「当前版本」页，外观与之前完全一样 */
+    const vs = state.versions;
+    if (vs && vs.itemId === it.id && vs.itemVersion === it.version) {
+      if (vs.ok) { paintVersions(); return; }
+      renderVerLegacy(it); return;
+    }
+    const tok = reqToken('versions');
+    box.innerHTML = '<div class="detail-loading">正在读取历史版本…</div>';
+    api('/items/' + encodeURIComponent(it.id) + '/versions').then(d => {
+      if (reqStale('versions', tok) || !state.item || state.item.id !== it.id) return;
+      state.versions = { itemId: it.id, itemVersion: it.version, ok: true, data: d, cache: {}, view: {}, cmp: null, diff: null };
+      if (state.detailTab === 'ver' && state.item && state.item.id === it.id) paintVersions();
+    }).catch(() => {
+      if (reqStale('versions', tok) || !state.item || state.item.id !== it.id) return;
+      state.versions = { itemId: it.id, itemVersion: it.version, ok: false };
+      if (state.detailTab === 'ver' && state.item && state.item.id === it.id) renderVerLegacy(it);
+    });
     return;
   }
   if (tab === 'log') {
     if (!state.itemEvents) {
       box.innerHTML = '<div class="detail-loading">正在读取条目操作日志…</div>';
+      const logTok = reqToken('events'); /* v0.15.0（P0-3）：日志读取同样带令牌，慢响应不写入别的条目 */
       api('/items/' + encodeURIComponent(it.id) + '/events').then(d => {
+        if (reqStale('events', logTok) || !state.item || state.item.id !== it.id) return;
         state.itemEvents = d.events || [];
         const n = $('#tabLogN'); if (n) n.textContent = String(state.itemEvents.length);
         if (state.detailTab === 'log' && state.item && state.item.id === it.id) renderTabBody();
-      }).catch(e => { box.innerHTML = `<div class="detail-loading">读取失败：${esc(e.message)}</div>`; });
+      }).catch(e => {
+        if (reqStale('events', logTok) || !state.item || state.item.id !== it.id || state.detailTab !== 'log') return;
+        box.innerHTML = `<div class="detail-loading">读取失败：${esc(e.message)}</div>`;
+      });
       return;
     }
     const evs = state.itemEvents.slice().reverse();
     if (!evs.length) { box.innerHTML = '<div class="detail-loading">该条目暂无操作日志</div>'; return; }
     box.innerHTML = `<div class="ev-list">${evs.map(e => `<div class="ev-row"><span class="ev-seq">#${esc(e.seq)}</span><span class="ev-act">${esc(EV_LABEL[e.action] || e.action)}</span><span class="ev-time">${esc(fmtTime(e.at))}</span><code class="ev-hash" title="${esc(e.event_hash || '')}">${esc(String(e.event_hash || '').slice(0, 18))}…</code></div>`).join('')}</div><p class="code-note">以上事件来自条目自身的 <code>操作日志.jsonl</code>（哈希链，只追加不修改）。</p>`;
   }
+}
+
+/* ---------- v0.15.0（P1-1）：历史版本 —— 列表 / 单版查看 / 行级差异对比 / 恢复为新版本 ---------- */
+/* 接口不可用时的原静态页（与 v0.14.1 及以前完全一致：只显示当前版本卡片） */
+function renderVerLegacy(it) {
+  const box = $('#tabBody'); if (!box) return;
+  const v = it.version || 1;
+  box.innerHTML = `<div class="ver-list"><div class="ver-item cur"><span class="ver-dot"></span><div><div class="ver-top">v${esc(v)} <span class="ver-now">当前版本</span><span class="ver-time">${esc(fmtTime(it.updated))}</span></div><div class="ver-note">当前正文 ${plainChars(it.body)} 字 · 内容指纹 <code>${esc(String(it.content_hash || '').slice(0, 24))}…</code></div></div></div></div><p class="code-note">每次保存都会在条目的 <code>版本/</code> 目录写一份完整快照（<code>v0001.md</code>、<code>v0002.md</code> …）；历史版本不参与默认检索。</p>`;
+}
+async function getVersionMd(itemId, n, st) {
+  if (st && st.cache && st.cache[n] != null) return st.cache[n];
+  const d = await api('/items/' + encodeURIComponent(itemId) + '/versions/' + encodeURIComponent(n));
+  const md = String(d.markdown || '');
+  if (st && st.cache) st.cache[n] = md;
+  return md;
+}
+/* 行级差异：LCS 动态规划（文档过大时退化为首尾相同 + 中段删 / 增，避免占内存）；输出 + 行 / - 行 / 未变行 */
+function versionLineDiff(a, b) {
+  const A = String(a == null ? '' : a).replace(/\r\n?/g, '\n').split('\n');
+  const B = String(b == null ? '' : b).replace(/\r\n?/g, '\n').split('\n');
+  if (A.length && A[A.length - 1] === '') A.pop();
+  if (B.length && B[B.length - 1] === '') B.pop();
+  const n = A.length, m = B.length, ops = [];
+  if (n * m > 600000 || Math.max(n, m) > 4000) {
+    let p = 0; while (p < n && p < m && A[p] === B[p]) p++;
+    let s = 0; while (s < n - p && s < m - p && A[n - 1 - s] === B[m - 1 - s]) s++;
+    for (let i = 0; i < p; i++) ops.push([' ', A[i]]);
+    for (let i = p; i < n - s; i++) ops.push(['-', A[i]]);
+    for (let j = p; j < m - s; j++) ops.push(['+', B[j]]);
+    for (let i = n - s; i < n; i++) ops.push([' ', A[i]]);
+  } else {
+    const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (A[i] === B[j]) { ops.push([' ', A[i]]); i++; j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push(['-', A[i]]); i++; }
+      else { ops.push(['+', B[j]]); j++; }
+    }
+    while (i < n) ops.push(['-', A[i++]]);
+    while (j < m) ops.push(['+', B[j++]]);
+  }
+  let adds = 0, dels = 0;
+  const html = ops.map(([t, line]) => {
+    if (t === '+') adds++; else if (t === '-') dels++;
+    const cls = t === '+' ? 'vd-add' : (t === '-' ? 'vd-del' : 'vd-same');
+    const sig = t === '+' ? '+' : (t === '-' ? '-' : ' ');
+    return `<div class="vd-line ${cls}"><span class="vd-sig">${sig}</span><span class="vd-tx">${line === '' ? ' ' : esc(line)}</span></div>`;
+  }).join('');
+  return { adds, dels, html: (adds || dels) ? html : '<div class="vd-empty">两个版本内容相同。</div>' };
+}
+function paintVersions() {
+  const box = $('#tabBody'), it = state.item, st = state.versions;
+  if (!box || !it || !st || !st.ok) return;
+  const vs = (st.data && st.data.versions) || [];
+  if (!vs.length) { renderVerLegacy(it); return; }
+  if (!st.view) st.view = {};
+  const curV = (vs.find(v => v.current) || vs[0]).version;
+  if (!st.cmp) st.cmp = { old: vs.length > 1 ? vs[1].version : curV, neu: curV };
+  const opts = (sel) => vs.map(v => `<option value="${esc(v.version)}"${v.version === sel ? ' selected' : ''}>v${esc(v.version)}${v.current ? '（当前）' : ''}</option>`).join('');
+  const rows = vs.map(v => {
+    const open = !!st.view[v.version];
+    const body = st.cache && st.cache[v.version] != null ? st.cache[v.version] : '';
+    return `<div class="ver-item${v.current ? ' cur' : ''}" data-ver="${esc(v.version)}">
+      <span class="ver-dot"></span>
+      <div class="ver-main">
+        <div class="ver-top">v${esc(v.version)}${v.current ? ' <span class="ver-now">当前版本</span>' : ''}<span class="ver-time">${esc(fmtTime(v.updated_at))}</span>
+          <span class="ver-acts">
+            <button class="btn btn-ghost sm" type="button" data-ver-view="${esc(v.version)}" aria-expanded="${open ? 'true' : 'false'}">${open ? '收起' : '查看'}</button>
+            ${v.current ? '' : `<button class="btn btn-ghost sm" type="button" data-ver-restore="${esc(v.version)}">恢复为此版本</button>`}
+          </span>
+        </div>
+        <div class="ver-note">正文 ${esc(v.chars)} 字 · 内容指纹 <code>${esc(String(v.sha256 || '').slice(7, 19))}…</code></div>
+        <pre class="ver-md" data-ver-box="${esc(v.version)}"${open ? '' : ' hidden'}>${esc(body)}</pre>
+      </div>
+    </div>`;
+  }).join('');
+  const diff = st.diff;
+  box.innerHTML = `<div class="ver-list ver-history">
+    <div class="ver-tools">
+      <span class="ver-tools-lb">对比版本</span>
+      <span class="sel-wrap"><select id="verOld" aria-label="旧版本">${opts(st.cmp.old)}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span>
+      <span class="ver-arrow">→</span>
+      <span class="sel-wrap"><select id="verNew" aria-label="新版本">${opts(st.cmp.neu)}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span>
+      <button class="btn btn-soft sm" id="verDiffBtn" type="button">对比差异</button>
+      <span class="ver-diffstat" id="verDiffStat">${diff ? esc(diff.stat) : ''}</span>
+    </div>
+    <div class="ver-diff" id="verDiff"${diff ? '' : ' hidden'}>${diff ? diff.html : ''}</div>
+    ${rows}
+  </div>
+  <p class="code-note">版本快照保存在条目的 <code>版本/</code> 目录（<code>v0001.md</code>、<code>v0002.md</code> …）；「恢复为此版本」会把该版正文存为新版本（旧快照全部保留、标题 / 分类 / 标签不变），历史版本不参与默认检索。</p>`;
+  bindVersionTab(it, st);
+}
+function bindVersionTab(it, st) {
+  const box = $('#tabBody'); if (!box) return;
+  const diffBtn = $('#verDiffBtn');
+  if (diffBtn) diffBtn.onclick = () => once(diffBtn, async () => {
+    const so = $('#verOld'), sn = $('#verNew');
+    const a = parseInt(so ? so.value : '', 10), b = parseInt(sn ? sn.value : '', 10);
+    if (!a || !b) return;
+    if (a === b) {
+      st.cmp = { old: a, neu: b };
+      st.diff = { stat: '请选择两个不同的版本', html: '<div class="vd-empty">请选择两个不同的版本再对比。</div>' };
+      if (state.versions === st && state.detailTab === 'ver') paintVersions();
+      return;
+    }
+    try {
+      const [ma, mb] = await Promise.all([getVersionMd(it.id, a, st), getVersionMd(it.id, b, st)]);
+      if (state.versions !== st || !state.item || state.item.id !== it.id) return;
+      const d = versionLineDiff(ma, mb);
+      st.cmp = { old: a, neu: b };
+      st.diff = { stat: `v${a} → v${b}：+${d.adds} 行 / -${d.dels} 行`, html: d.html };
+      if (state.detailTab === 'ver') paintVersions();
+    } catch (e) { toast(e.message); }
+  });
+  box.querySelectorAll('[data-ver-view]').forEach(b => b.onclick = () => once(b, async () => {
+    const n = parseInt(b.dataset.verView, 10);
+    const pre = box.querySelector('[data-ver-box="' + n + '"]');
+    if (!pre) return;
+    const open = pre.hidden;
+    if (open && !(st.cache && st.cache[n] != null)) {
+      try {
+        const md = await getVersionMd(it.id, n, st);
+        if (state.versions !== st) return;
+        pre.textContent = md;
+      } catch (e) { toast(e.message); return; }
+    }
+    pre.hidden = !open;
+    st.view[n] = open;
+    b.textContent = open ? '收起' : '查看';
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }));
+  box.querySelectorAll('[data-ver-restore]').forEach(b => b.onclick = () => {
+    const n = parseInt(b.dataset.verRestore, 10);
+    if (n) versionRestorePrompt(it, n);
+  });
+}
+/* 恢复前守卫：正文有未保存修改 → P0-2 同一套三选一（继续编辑 / 放弃修改 / 保存并恢复）；有暂存草稿 → 确认是否丢弃 */
+function versionRestorePrompt(it, ver) {
+  const go = () => doRestoreVersion(it.id, ver);
+  if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) { BodyEdit.unsavedBox(go, '并恢复'); return; }
+  if (state.bodyDraft && state.bodyDraft.itemId === it.id) {
+    confirmBox('正文有未保存的修改', '恢复历史版本会丢弃你尚未保存的正文草稿（不会影响其它条目）。确定继续？', '丢弃草稿并恢复', () => { state.bodyDraft = null; go(); });
+    return;
+  }
+  go();
+}
+async function doRestoreVersion(itemId, ver) {
+  const it = state.item; if (!it || it.id !== itemId) return;
+  const curV = it.version || 1;
+  confirmBox('恢复历史版本', `将把「${it.title}」的正文恢复为 v${ver} 的内容，并保存为新版本 v${curV + 1}。\n旧版本快照（v1 … v${curV}）都会保留、不会删除；标题 / 分类 / 主题 / 标签保持不变。`, `恢复为 v${ver} → v${curV + 1}`, async () => {
+    try {
+      const d = await api('/items/' + encodeURIComponent(itemId) + '/versions/' + encodeURIComponent(ver) + '/restore', {
+        method: 'POST', body: JSON.stringify({ expected_version: curV })
+      });
+      if (!state.item || state.item.id !== itemId) return;
+      state.item = d.item;
+      state.versions = null;
+      state.summary = null; state.similar = null; state.itemEvents = null;
+      renderDetail();
+      loadSummary(itemId); loadSimilar(itemId);
+      try { await refreshItems(); } catch (e) { /* 列表刷新失败不影响恢复结果 */ }
+      toast(`已从 v${d.restored_from || ver} 恢复为新版本 v${d.version || ''}`.trim());
+    } catch (e) {
+      toast(e.message);
+      if (e && e.code === 'version_conflict') {
+        /* 别人刚保存过：重新拉取条目并重画版本列表 */
+        try {
+          const f = await api('/items/' + encodeURIComponent(itemId));
+          if (state.item && state.item.id === itemId) {
+            state.item = f.item; state.versions = null;
+            renderDetail();
+            loadSummary(itemId); loadSimilar(itemId);
+          }
+        } catch (e2) { /* ignore */ }
+      }
+    }
+  });
 }
 
 /* ---------- 正文右侧栏：大纲（参考语雀：点击跳转 + 滚动高亮 + 可收起）+ 附件模块（贴底，无附件显示「无」） ---------- */
@@ -1488,12 +1732,15 @@ function bindTocScroll() {
 
 /* ---------- 总结页（M5：E0 本地规则抽取；界面按原型 .sum-* 结构） ---------- */
 async function loadSummary(id) {
+  /* v0.15.0（P0-3）：带令牌 —— 快速切条目时旧条目的慢响应不写入新条目 */
+  const tok = reqToken('summary');
   try {
     const s = await api('/items/' + encodeURIComponent(id) + '/summary');
-    if (!state.item || state.item.id !== id) return;
+    if (reqStale('summary', tok) || !state.item || state.item.id !== id) return;
     state.summary = s;
     paintSummaryTab(); paintSumBar();
   } catch (e) {
+    if (reqStale('summary', tok) || !state.item || state.item.id !== id) return;
     const box = $('#summaryPanel');
     if (box) box.innerHTML = `<div class="sum-empty">读取总结页失败：${esc(e.message || '')}</div>`;
   }
@@ -1594,11 +1841,12 @@ function bindSummary(s) {
 
 /* ---------- 相似推荐（M5；渲染在总结页签下方，原型 .sum-rel 样式） ---------- */
 async function loadSimilar(id) {
+  const tok = reqToken('similar');
   try {
     const d = await api('/items/' + encodeURIComponent(id) + '/similar?limit=5');
-    if (!state.item || state.item.id !== id) return;
+    if (reqStale('similar', tok) || !state.item || state.item.id !== id) return;
     state.similar = d; paintSimilar();
-  } catch (e) { state.similar = null; }
+  } catch (e) { if (!reqStale('similar', tok)) state.similar = null; }
 }
 function renderSimilarPanel(d) { state.similar = d; paintSimilar(); }
 function paintSimilar() {
@@ -3902,17 +4150,32 @@ document.addEventListener('keydown', e => {
 /* ---------- 事件绑定与启动 ---------- */
 function bind() {
   /* 顶栏：知识库切换 */
-  $('#libSelect').onchange = async e => {
-    try {
-      await api('/libraries/current', { method: 'POST', body: JSON.stringify({ library_id: e.target.value }) });
-      state.selected = null; state.item = null; state.checked = []; state.summary = null; state.similar = null; state.itemEvents = null;
-      renderList(); renderTabBar();
-      await loadLibs();
-      await loadItems();
-      if (state.view === 'home') await loadWorkbench();
-      else if (state.view === 'graph') await loadGraphView();
-      else renderDetail();
-    } catch (err) { toast(err.message); }
+  $('#libSelect').onchange = e => {
+    /* v0.15.0（P0-2）：切换知识库同样走未保存守卫 —— 办公嵌入编辑器 / 图文编辑有未保存修改时先三选一；
+       选「继续编辑」不切库、文字保留，下拉框恢复原库；确认后才真正切库 */
+    const sel = e.target;
+    const target = sel.value, prev = state.curLib;
+    if (!target || target === prev) return;
+    sel.value = prev || ''; /* 先恢复显示，确认切换成功后由 loadLibs 按服务端当前库重绘 */
+    const go = async () => {
+      invalidateDetailRequests(); /* 切库后旧库在途的详情 / 总结 / 相似 / 日志 / 版本响应一律作废 */
+      try {
+        await api('/libraries/current', { method: 'POST', body: JSON.stringify({ library_id: target }) });
+        state.selected = null; state.item = null; state.checked = []; state.summary = null; state.similar = null; state.itemEvents = null; state.versions = null;
+        renderList(); renderTabBar();
+        await loadLibs();
+        await loadItems();
+        if (state.view === 'home') await loadWorkbench();
+        else if (state.view === 'graph') await loadGraphView();
+        else renderDetail();
+      } catch (err) {
+        toast(err.message);
+        try { await loadLibs(); } catch (e2) { /* 恢复下拉显示为服务端当前库 */ }
+      }
+    };
+    if (window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) { OfficeUI.closeEmbed(() => { go(); }); return; }
+    if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) { BodyEdit.unsavedBox(() => { go(); }, '并切换知识库'); return; }
+    go();
   };
   /* 顶栏：胶囊搜索 */
   const qInput = $('#qInput'), gclear = $('#gclear');

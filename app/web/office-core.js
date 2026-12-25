@@ -37,7 +37,7 @@
         <button class="oe-ic" id="oeBack" type="button" title="返回详情（Esc）" aria-label="返回详情"><svg class="ic"><use href="#i-chevron-right" style="transform:rotate(180deg);transform-origin:center"></use></svg></button>
         <span class="oe-badge" id="oeBadge"><svg class="ic"><use href="#i-doc"></use></svg></span>
         <div class="oe-name"><b id="oeTitle">—</b><small id="oeSub">—</small></div>
-        <span class="oe-state" id="oeState">已保存</span>
+        <span class="oe-state" id="oeState" role="status" aria-live="polite" aria-atomic="true">已保存</span>
         <div class="oe-acts">
           <span class="oe-kbd">Ctrl+S 保存</span>
           <a class="oe-btn" id="oeDownload" href="#" download>下载原件</a>
@@ -64,7 +64,7 @@
   function buildTail() {
     const t = el(`<div class="oe-tail" id="oeTail">
       <span class="oe-tail-t" id="oeTailT"></span>
-      <span class="oe-tail-state" id="oeTailState">已保存</span>
+      <span class="oe-tail-state" id="oeTailState" role="status" aria-live="polite" aria-atomic="true">已保存</span>
       <a class="oe-tail-btn" id="oeTailDl" href="#" download title="下载这块办公内容的标准原件"><svg class="ic" style="width:14px;height:14px"><use href="#i-download"></use></svg>下载</a>
       <button class="oe-tail-btn primary" id="oeTailSave" type="button" title="保存（Ctrl+S）">保存</button>
       <button class="oe-tail-btn" id="oeTailBack" type="button" title="返回正文（Esc）">返回正文</button>

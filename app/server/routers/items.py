@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 
 from core import ApiError, Core
 from deps import get_core
-from services import item_ops, notes, office_blocks, office_create, office_service
+from services import item_ops, notes, office_blocks, office_create, office_service, versions
 from services.office_common import KINDS, LEGACY_KINDS
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
@@ -239,6 +239,34 @@ def item_events(item_id: str, core: Core = Depends(get_core)):
     """条目自身的操作日志（哈希链事件，只读；前端详情「操作日志」页签）。"""
     with core.lock:
         return {"events": core.item_events(item_id)}
+
+
+# ---------- v0.15.0：历史版本（只读列表 / 单版本读取 / 恢复为新版本） ----------
+@router.get("/{item_id}/versions")
+def list_item_versions(item_id: str, core: Core = Depends(get_core)):
+    """历史版本列表（倒序；扫描 条目/版本/ 快照，只读；每条含 version / updated_at / chars / sha256 / current）。"""
+    with core.lock:
+        return versions.list_versions(core, item_id)
+
+
+@router.get("/{item_id}/versions/{version}")
+def get_item_version(item_id: str, version: str, core: Core = Depends(get_core)):
+    """读取某一个版本的正文（markdown 不含 YAML 头；附 updated_at / chars / sha256 / current）。"""
+    with core.lock:
+        return versions.get_version(core, item_id, version)
+
+
+@router.post("/{item_id}/versions/{version}/restore")
+def restore_item_version(item_id: str, version: str, payload: dict | None = Body(default=None),
+                         core: Core = Depends(get_core)):
+    """把历史版本 v{version} 的正文恢复为新版本 v(N+1)：旧快照全部保留，标题 / 分类 / 标签不变，记 version_restore 事件。
+
+    锁定条目 409 item_locked；body 缺少 expected_version 或非整数 400；与当前版本不一致 409 version_conflict。"""
+    b = payload if isinstance(payload, dict) else {}
+    with core.lock:
+        out = versions.restore_version(core, item_id, version, b.get("expected_version"))
+        _enrich(core, out["item"])
+        return out
 
 
 @router.get("/{item_id}/export")

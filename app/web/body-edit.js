@@ -272,7 +272,7 @@
         <button class="tb-btn txt tb-code-btn" type="button" id="beCodeBtn" aria-haspopup="true" aria-expanded="false" title="代码区：包裹所选文字 / 插入代码块 / 取消代码块（选择语言）">代码区<svg class="ic car"><use href="#i-chevron-down"></use></svg></button>
       </div>
       <div class="body-tb-right" id="beTbRight">
-        <span class="bb-state" id="beState">已保存</span>
+        <span class="bb-state" id="beState" role="status" aria-live="polite" aria-atomic="true">已保存</span>
         <button class="bb-btn primary" id="beSave" type="button" title="保存正文（Ctrl+S）">保存</button>
         <span class="tb-sep"></span>
         <div class="bb-dd" id="beMenuDd">
@@ -1283,7 +1283,7 @@
     try { cur.lastRange = getRange() ? getRange().cloneRange() : cur.lastRange; } catch (e) { /* ignore */ }
     return editHtmlToMd(cur.article, cur.item.id);
   }
-  async function save() {
+  async function save(after) {
     const inst = cur;
     if (!inst || inst.readonly) return false;
     if (inst.saving) return false;
@@ -1314,8 +1314,9 @@
     } catch (e) {
       if (cur !== inst) return false;
       inst.saving = false; setState('dirty');
-      if (e && e.code === 'version_conflict') toast('条目已在别处被修改：请刷新页面后再保存（当前修改仍保留在页面上）');
-      else if (e && e.code === 'item_locked') toast('条目已锁定：请先解锁后再保存');
+      /* v0.15.0（P0-2）：版本冲突不再只弹 toast —— 弹三选一对话框（继续编辑 / 复制我的修改 / 重新加载最新） */
+      if (e && e.code === 'version_conflict') { conflictBox(inst, after); return false; }
+      if (e && e.code === 'item_locked') toast('条目已锁定：请先解锁后再保存');
       else toast((e && e.message) || '保存失败');
       return false;
     }
@@ -1358,9 +1359,43 @@
       <div class="warn-box">你在「正文」里改了内容，还没有保存。保存后会升一个版本（当前 v${esc(String((it && it.version) || 1))}）；放弃则会丢失这些修改。</div>
       <div class="foot"><button class="btn" type="button" data-close>继续编辑</button><button class="btn" id="ubDiscard" type="button">放弃修改</button><button class="btn primary" id="ubSave" type="button">保存${esc(actLabel || '')}</button></div>`);
     const bs = $('#ubSave');
-    if (bs) bs.onclick = () => once(bs, async () => { const ok = await save(); if (ok) { closeModal(); if (after) after(); } });
+    /* v0.15.0：把 after 交给 save —— 若保存撞上版本冲突，用户选「重新加载最新」后仍可继续原动作（打开 / 切换 / 切库） */
+    if (bs) bs.onclick = () => once(bs, async () => { const ok = await save(after); if (ok) { closeModal(); if (after) after(); } });
     const bd = $('#ubDiscard');
     if (bd) bd.onclick = () => { discard(); closeModal(); if (after) after(); };
+  }
+
+  /* v0.15.0（P0-2）：保存冲突三选一 —— 继续编辑 / 复制我的修改 / 重新加载最新（放弃我的修改）
+     进入时本地修改仍完整留在编辑区且处于 dirty 状态；任何选择都不会静默丢字 */
+  function conflictBox(inst, after) {
+    modal(`<h2>保存冲突：条目已在别处被修改</h2>
+      <div class="warn-box">服务端已有比你打开时更新的修改（可能来自另一个窗口 / 标签页）。为避免覆盖别人的修改，这次没有保存；你的修改仍完整保留在编辑区（显示「● 未保存」）。</div>
+      <div class="foot"><button class="btn" type="button" data-close>继续编辑</button><button class="btn" id="cfCopy" type="button">复制我的修改</button><button class="btn primary" id="cfReload" type="button">重新加载最新（放弃我的修改）</button></div>`);
+    const bc = $('#cfCopy');
+    if (bc) bc.onclick = () => {
+      let md = '';
+      try { md = editHtmlToMd(inst.article, inst.item.id); } catch (e) { /* ignore */ }
+      closeModal();
+      if (typeof copyText === 'function') copyText(md, '已复制你的修改（Markdown）；可先粘贴保存，再重新加载最新版本');
+      else toast('已复制你的修改');
+    };
+    const br = $('#cfReload');
+    if (br) br.onclick = async () => {
+      if (br.disabled) return;
+      br.disabled = true;
+      closeModal();
+      /* 放弃本地未保存修改（不写草稿），再拉服务端最新内容重绘 */
+      inst.dirty = false;
+      if (inst.hTimer) { clearTimeout(inst.hTimer); inst.hTimer = 0; }
+      setState(inst.readonly ? 'ro' : 'saved');
+      const stt = appState();
+      if (stt && stt.bodyDraft && stt.bodyDraft.itemId === inst.item.id) stt.bodyDraft = null;
+      const id = inst.item.id;
+      if (typeof reloadLatestItem === 'function') {
+        const ok = await reloadLatestItem(id, after);
+        if (!ok && cur === inst) { inst.dirty = true; setState('dirty'); }
+      } else { location.reload(); }
+    };
   }
 
   /* ======================================================================
