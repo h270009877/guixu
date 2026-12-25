@@ -146,8 +146,13 @@ def delete_item(core, item_id):
     return {"item_id": item_id, "title": title, "trashed_to": rel_to}
 
 
-# ---------- 附件清单（详情页「附件文件」下载条） ----------
-_FILE_SUFFIXES = (".docx", ".xlsx", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".md", ".txt", ".json", ".zip")
+# ---------- 附件清单（详情页右侧「附件」模块 / 窄屏正文底部下载条） ----------
+_FILE_SUFFIXES = (
+    ".docx", ".doc", ".xlsx", ".xls", ".csv", ".pptx", ".ppt",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf",
+    ".mp3", ".wav", ".m4a", ".ogg", ".mp4", ".mov", ".webm",
+    ".md", ".txt", ".json", ".zip", ".rar", ".7z",
+)
 
 
 def attachments_of(core, item_id):

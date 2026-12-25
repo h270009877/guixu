@@ -2826,27 +2826,23 @@ body{color:var(--ink);font-size:13.5px}
 .list-pane .li-date{flex:none; margin-left:auto; font-size:10.5px}
 .list-pane .li-check{top:7px !important; left:8px !important}
 
-/* ── ③ 悬停快捷操作 + 右键菜单 ── */
-.li-acts{position:absolute; top:6px; right:7px; z-index:4; display:none; align-items:center; gap:1px; padding:2px; border:1px solid #ECEEF4; border-radius:9px; background:#fff; box-shadow:0 3px 10px rgba(22,28,52,.12)}
-.list-row:hover .li-acts, .list-row:focus-within .li-acts, .list-row.menu-open .li-acts{display:flex}
-.li-act{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border:0; border-radius:6px; background:transparent; color:#5B6069; transition:background .12s, color .12s}
-.li-act .ic{width:13px; height:13px}
-.li-act:hover{background:#F1F2F6; color:#121316}
-.li-act.on{color:#96702F; background:#FBF5EA}
-.li-act.danger:hover{background:#F8EBE7; color:#A94C3B}
+/* ── ③ 右键菜单（参考语雀：图标 + 文字 + 分组分隔线）+ 锁定标记 ── */
+.list-row.menu-open .list-item{background:#F4F5F7}
 .li-lock{display:inline-flex; align-items:center; gap:2px; flex:none; font-size:10.5px; font-weight:700; line-height:1.5; color:#7A4A22; background:#F6EEDC; border-radius:999px; padding:1px 6px; white-space:nowrap}
 .li-lock .ic{width:9px; height:9px}
-.ctx-menu{position:fixed; z-index:120; min-width:214px; padding:5px; border:1px solid #ECEEF4; border-radius:12px; background:#fff; box-shadow:0 16px 40px rgba(22,28,52,.18), 0 2px 6px rgba(22,28,52,.08)}
-.ctx-item{display:flex; align-items:center; gap:8px; width:100%; height:32px; padding:0 9px; border:0; border-radius:8px; background:transparent; font-size:12.5px; font-weight:600; color:#3A3D45; text-align:left; white-space:nowrap}
-.ctx-item:hover{background:#F3F4F8; color:#121316}
-.ctx-item .ic{width:14px; height:14px; color:#7C818C}
-.ctx-item .ctx-hint{margin-left:auto; padding-left:14px; font-size:10.5px; font-weight:500; color:#9CA0AA}
+.ctx-menu{position:fixed; z-index:120; min-width:238px; padding:6px; border:1px solid #E8EAEF; border-radius:10px; background:#fff; box-shadow:0 10px 30px rgba(31,35,41,.14), 0 2px 6px rgba(31,35,41,.06)}
+.ctx-item{display:flex; align-items:center; gap:10px; width:100%; height:34px; padding:0 10px; border:0; border-radius:6px; background:transparent; font-size:13px; font-weight:500; line-height:1; color:#4E5969; text-align:left; white-space:nowrap}
+.ctx-item:hover, .ctx-item:focus-visible{background:#F2F3F5; color:#1F2329; outline:0}
+.ctx-item .ic{width:15px; height:15px; flex:none; color:#8F959E}
+.ctx-item:hover .ic, .ctx-item:focus-visible .ic{color:#4E5969}
+.ctx-item .ctx-hint{margin-left:auto; padding-left:18px; font-size:11px; font-weight:400; color:#8F959E}
 .ctx-item.danger{color:#A94C3B}
-.ctx-item.danger .ic{color:#A94C3B}
-.ctx-item.danger:hover{background:#F8EBE7}
-.ctx-item.is-dis{opacity:.5; cursor:not-allowed}
-.ctx-item.is-dis:hover{background:transparent; color:#3A3D45}
-.ctx-sep{height:1px; margin:4px 6px; background:#EDEFF4}
+.ctx-item.danger .ic{color:#B65C4A}
+.ctx-item.danger:hover{background:#FBF0ED; color:#A94C3B}
+.ctx-item.is-dis{opacity:.45; cursor:not-allowed}
+.ctx-item.is-dis:hover{background:transparent; color:#4E5969}
+.ctx-item.is-dis:hover .ic{color:#8F959E}
+.ctx-sep{height:1px; margin:5px 4px; background:#EFF0F3}
 
 /* 详情页锁定提示条 */
 .lock-row{display:flex; align-items:center; gap:9px; margin-top:10px; padding:9px 12px; border:1px solid #E6DAC6; border-radius:10px; background:#FBF5EA; font-size:12px; color:#6F4E1C}
@@ -2901,3 +2897,39 @@ body{color:var(--ink);font-size:13.5px}
 .doc-file .ic{width:13px; height:13px; flex:none}
 .doc-file .df-name{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .doc-file i{font-style:normal; font-size:10.5px; font-weight:500; color:#9CA0AA; flex:none}
+
+/* ═══════════════════════════════════════════════════════════════
+   v0.9.2 界面优化（2026-12-25 第二次截图反馈）：
+   ① 详情页签栏（标题模块）延展到详情面板左右两侧、底色白色
+   ② 删除列表悬停快捷图标（右键菜单保留并参考语雀菜单风格重排）
+   ③ 正文右侧栏：大纲下方新增「附件」模块，与面板底部对齐（无附件显示「附件：无」）
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── ① 页签栏：脱离居中内容宽，横跨详情面板全宽，白底贴顶 ── */
+.detail-inner.detail-head{padding-bottom:0}
+.detail-inner.detail-body{padding-top:0}
+.detail-tabs{width:100%; box-sizing:border-box; padding-left:var(--tabs-pad, 26px); padding-right:var(--tabs-pad, 26px); background:#fff}
+
+/* ── ③ 右侧栏：大纲（可滚动）+ 附件（贴底） ── */
+.md-toc{position:sticky; top:104px; flex:none; width:212px; max-height:none; display:flex; flex-direction:column; gap:12px; padding:2px 0 6px 14px; border-left:1px solid var(--line); overflow:hidden}
+.md-toc[hidden]{display:none}
+.toc-main{flex:1 1 auto; min-height:0; display:flex; flex-direction:column}
+.toc-list{overflow-y:auto; min-height:0; scrollbar-width:thin}
+.toc-files{flex:none; margin-top:auto; padding-top:12px; border-top:1px solid var(--line); display:flex; flex-direction:column; min-height:0; max-height:55%}
+.tf-lb{font-size:12px; font-weight:700; letter-spacing:.06em; color:#121316; margin-bottom:6px}
+.tf-list{list-style:none; margin:0; padding:0; overflow-y:auto; min-height:0; scrollbar-width:thin}
+.tf-item{display:flex; align-items:center; gap:6px; padding:4px 6px; border-radius:6px; font-size:12px; line-height:1.5; color:#5B6069; text-decoration:none}
+.tf-item:hover{background:#F6EEDC; color:#7A4A22}
+.tf-no{flex:none; color:#9CA0AA; font-variant-numeric:tabular-nums}
+.tf-item .ic{width:13px; height:13px; flex:none; color:#8F959E}
+.tf-name{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.tf-size{flex:none; font-style:normal; font-size:10.5px; color:#9CA0AA}
+.tf-none{font-size:12px; color:#8E939C}
+.md-toc.is-collapsed .toc-files{display:none}
+.md-toc.no-outline .toc-main{display:none}
+/* 宽屏时附件只在右侧栏显示；窄屏（≤1460，右侧栏隐藏）回退为正文底部「附件文件」条 */
+.md-main .doc-files{display:none}
+@media (max-width:1460px){
+  .md-toc{display:none}
+  .md-main .doc-files{display:flex}
+}

@@ -242,7 +242,6 @@ function renderList() {
     const selCls = (wl.state === 'unmarked') ? '' : '';
     const locked = !!it.locked;
     const lockTag = locked ? '<span class="li-lock" title="已锁定：不可编辑、重命名、删除"><svg class="ic"><use href="#i-lock"></use></svg>已锁定</span>' : '';
-    const lockTitle = locked ? '解锁条目' : '锁定条目（禁止编辑、重命名、删除）';
     return `<div class="list-row${locked ? ' is-locked' : ''}" role="listitem" data-id="${esc(it.id)}">
       <button class="li-check${chk ? ' on' : ''}" type="button" data-action="sel" data-id="${esc(it.id)}" title="选择以批量标记白名单" aria-label="选择"><svg class="ic"><use href="#i-check"></use></svg></button>
       <button class="list-item${on ? ' active' : ''}${selCls}" type="button" data-action="open" data-id="${esc(it.id)}">
@@ -250,12 +249,6 @@ function renderList() {
         ${snip ? `<p class="li-snippet">${snip}</p>` : ''}
         <div class="li-meta">${wlHtml}${flags}${sec}${tags}${lockTag}<span class="li-date">${esc(shortDate(it.updated || it.created))}</span></div>
       </button>
-      <div class="li-acts" role="group" aria-label="快捷操作">
-        <button class="li-act" type="button" data-liact="export" data-id="${esc(it.id)}" title="导出为 Markdown" aria-label="导出"><svg class="ic"><use href="#i-download"></use></svg></button>
-        <button class="li-act" type="button" data-liact="duplicate" data-id="${esc(it.id)}" title="复制条目" aria-label="复制条目"><svg class="ic"><use href="#i-copy"></use></svg></button>
-        <button class="li-act${locked ? ' on' : ''}" type="button" data-liact="lock" data-id="${esc(it.id)}" title="${lockTitle}" aria-label="${locked ? '解锁条目' : '锁定条目'}" aria-pressed="${locked}"><svg class="ic"><use href="#${locked ? 'i-unlock' : 'i-lock'}"></use></svg></button>
-        <button class="li-act danger" type="button" data-liact="delete" data-id="${esc(it.id)}" title="删除（移入回收站）" aria-label="删除"><svg class="ic"><use href="#i-trash"></use></svg></button>
-      </div>
     </div>`;
   }).join('');
 }
@@ -274,7 +267,7 @@ async function openItem(id) {
   } catch (e) { toast(e.message); }
 }
 
-/* ---------- 条目快捷操作：悬停图标 + 右键菜单（导出 / 复制 / 锁定 / 删除） ---------- */
+/* ---------- 条目右键菜单（参考语雀：图标 + 文字 + 分组分隔线；保留锁定 / 导出图文笔记 / 导出 Markdown） ---------- */
 function itemById(id) { return (state.allItems || []).find(x => x.id === id) || (state.items || []).find(x => x.id === id) || null; }
 function fmtSize(n) {
   const b = Number(n) || 0;
@@ -289,7 +282,10 @@ function downloadBlob(content, type, filename) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-function closeItemMenu() { const m = $('#ctxMenu'); if (m) m.remove(); }
+function closeItemMenu() {
+  const m = $('#ctxMenu'); if (m) m.remove();
+  document.querySelectorAll('.list-row.menu-open').forEach(r => r.classList.remove('menu-open'));
+}
 function openItemMenu(id, x, y) {
   const it = itemById(id); if (!it) return;
   closeItemMenu();
@@ -297,10 +293,12 @@ function openItemMenu(id, x, y) {
   const lockHint = locked ? '已锁定，先解锁' : '';
   const acts = [
     ['open', '打开', 'i-book', ''],
-    ['rename', '重命名 / 编辑', 'i-pencil', locked ? '已锁定，先解锁' : ''],
+    ['rename', locked ? '重命名 / 编辑' : '重命名', 'i-pencil', locked ? '已锁定，先解锁' : ''],
     ['duplicate', '复制为新条目', 'i-copy', ''],
+    ['sep', '', '', ''],
     ['export-md', '导出 Markdown', 'i-download', ''],
     ['export-note', '导出图文笔记（HTML）', 'i-note', ''],
+    ['sep', '', '', ''],
     ['lock', locked ? '解锁条目' : '锁定条目', locked ? 'i-unlock' : 'i-lock', locked ? '' : '锁定后不可编辑、重命名、删除'],
     ['sep', '', '', ''],
     ['delete', '删除（移入回收站）', 'i-trash', lockHint]
@@ -314,6 +312,8 @@ function openItemMenu(id, x, y) {
   }).join('');
   el.addEventListener('contextmenu', ev => ev.preventDefault());
   document.body.appendChild(el);
+  const row = document.querySelector(`.list-row[data-id="${CSS.escape(id)}"]`);
+  if (row) row.classList.add('menu-open');
   const w = el.offsetWidth, h = el.offsetHeight;
   el.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
   el.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
@@ -384,12 +384,6 @@ async function runItemAction(act, id) {
     });
   }
 }
-/* 悬停快捷按钮：export / duplicate / lock / delete → 与右键菜单同一套动作 */
-function runListAction(liact, id) {
-  if (liact === 'export') { exportItemById(id, 'md'); return; }
-  if (liact === 'duplicate' || liact === 'lock' || liact === 'delete') { runItemAction(liact, id); return; }
-}
-
 /* ---------- 新建文件（Word / Excel / CSV 数据表 / 图表） ---------- */
 const NEWFILE_KINDS = {
   docx: { label: 'Word 图文文档', ext: '.docx', icon: 'i-doc', desc: '生成 .docx 文档（标题 + 正文段落），用 Word / WPS 打开编辑；附件保存在条目「附件/」里。',
@@ -652,7 +646,7 @@ function renderDetail() {
         <button class="icon-btn" id="btnEgress" type="button" title="出站资格自检（本地判定）"><svg class="ic"><use href="#i-shield"></use></svg></button>
       </div>
     </div>
-    <div class="detail-inner">
+    <div class="detail-inner detail-head" id="detailHead">
       <h1 class="doc-title" id="docTitle">${esc(it.title)}</h1>
       <div class="doc-meta">
         <span class="badge" style="color:#4A4A45;background:#EFEFEA">${esc(T.label)}</span>
@@ -674,14 +668,17 @@ function renderDetail() {
         <div class="sec-opts" id="secOpts" role="group" aria-label="保密级别">${secOpts}</div>
       </div>
       <div id="sumBarSlot"></div>
-      <div class="detail-tabs" id="detailTabs" role="tablist">
-        ${tabs.map(([k, label, extra]) => `<button class="dtab${k === tab ? ' active' : ''}" type="button" role="tab" data-tab="${k}">${label}${extra}</button>`).join('')}
-      </div>
+    </div>
+    <div class="detail-tabs" id="detailTabs" role="tablist">
+      ${tabs.map(([k, label, extra]) => `<button class="dtab${k === tab ? ' active' : ''}" type="button" role="tab" data-tab="${k}">${label}${extra}</button>`).join('')}
+    </div>
+    <div class="detail-inner detail-body" id="detailBody">
       <div class="tab-body" id="tabBody"></div>
       <div id="egressOut"></div>
     </div>`;
   paintSumBar();
   renderTabBody();
+  syncTabsPad();
   // —— 绑定 ——
   const catSel = $('#metaCat');
   if (catSel) catSel.onchange = () => patchItem({ category: catSel.value }, '已修改分类');
@@ -714,6 +711,7 @@ function switchDetailTab(k) {
   state.detailTab = k;
   document.querySelectorAll('#detailTabs .dtab').forEach(b => b.classList.toggle('active', b.dataset.tab === k));
   renderTabBody();
+  syncTabsPad();
 }
 function paintSumBar() {
   const slot = $('#sumBarSlot'); const s = state.summary;
@@ -727,9 +725,18 @@ function paintSumBar() {
   const go = $('#sumBarGo'); if (go) go.onclick = () => switchDetailTab('summary');
   if (badge) badge.textContent = info[1];
 }
+function attIcon(f) {
+  const e = String(f.ext || '').toLowerCase();
+  if (e === 'xlsx' || e === 'xls' || e === 'csv') return 'i-table';
+  if (e === 'png' || e === 'jpg' || e === 'jpeg' || e === 'gif' || e === 'webp') return 'i-img';
+  return 'i-doc';
+}
+function attHref(it, f) {
+  return MD_ASSET_PREFIX + encodeURIComponent(it.id) + '/file/' + String(f.rel || '').split('/').map(encodeURIComponent).join('/');
+}
 function renderTabBody() {
   const box = $('#tabBody'); const it = state.item; if (!box || !it) return;
-  const din = $('.detail-inner'); if (din) din.classList.remove('has-toc');
+  setDetailWide(false);
   state.tocHeads = null;
   const tab = state.detailTab || 'summary';
   if (tab === 'summary') {
@@ -739,19 +746,19 @@ function renderTabBody() {
     return;
   }
   if (tab === 'body') {
+    const flist = it.attachments || [];
     let inner = '<div class="md-wrap"><div class="md-main"><article class="md" id="mdArticle">' + mdToHtml(it.body || '', it.id) + '</article>';
-    const files = (it.attachments || []).map(f => {
-      const ic = f.ext === 'docx' ? 'i-doc' : ((f.ext === 'xlsx' || f.ext === 'csv') ? 'i-table' : (f.ext === 'png' || f.ext === 'jpg' || f.ext === 'jpeg' || f.ext === 'webp' ? 'i-img' : 'i-file'));
-      const href = MD_ASSET_PREFIX + encodeURIComponent(it.id) + '/file/' + String(f.rel || '').split('/').map(encodeURIComponent).join('/');
-      return `<a class="doc-file" href="${esc(href)}" download title="下载 ${esc(f.name)}"><svg class="ic"><use href="#i-${ic === 'i-file' ? 'doc' : ic}"></use></svg><span class="df-name">${esc(f.name)}</span><i>${esc(fmtSize(f.size))}</i></a>`;
-    }).join('');
-    if (files) inner += `<div class="doc-files"><span class="df-lb">附件文件</span>${files}</div>`;
+    // 正文底部的附件下载条：窄屏（≤1460，右侧栏隐藏）时可见；宽屏由右侧「附件」模块展示
+    if (flist.length) {
+      const files = flist.map(f => `<a class="doc-file" href="${esc(attHref(it, f))}" download title="下载 ${esc(f.name)}"><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="df-name">${esc(f.name)}</span><i>${esc(fmtSize(f.size))}</i></a>`).join('');
+      inner += `<div class="doc-files"><span class="df-lb">附件文件</span>${files}</div>`;
+    }
     if (it.elements && it.elements.length) {
       inner += `<section class="md-pool"><div class="mp-head"><div><h3>混合内容元素（${it.elements.length}）</h3><p>正文按章节拆为独立元素（各自带 内容.md / 版本/ / 操作日志.jsonl），可被全文检索独立命中</p></div></div><div class="el-list">` +
         it.elements.map(e => `<div class="el-row"><span class="el-ord">${esc(e.order)}</span><span class="type-chip">${esc(EL_TYPE[e.type] || e.type)}</span><span class="el-title">${esc(e.title)}</span><code>${esc(e.el_id)}</code></div>`).join('') + '</div></section>';
     }
     if (it.source && it.source.url) inner += `<div class="doc-path" style="margin-top:12px">来源链接：<a href="${esc(it.source.url)}" target="_blank" rel="noopener noreferrer" style="color:#8B5A26;word-break:break-all">${esc(it.source.url)}</a>${it.source.site ? ' · ' + esc(it.source.site) : ''}${it.source.captured_at ? ' · 抓取于 ' + esc(fmtTime(it.source.captured_at)) : ''}</div>`;
-    inner += '</div><aside class="md-toc" id="mdToc" aria-label="正文大纲" hidden></aside></div>';
+    inner += '</div><aside class="md-toc" id="mdToc" aria-label="正文大纲与附件" hidden></aside></div>';
     box.innerHTML = inner;
     paintOutline();
     return;
@@ -783,25 +790,59 @@ function renderTabBody() {
   }
 }
 
-/* ---------- 正文大纲（参考语雀：右侧定位目录，点击跳转 + 滚动高亮 + 可收起） ---------- */
+/* ---------- 正文右侧栏：大纲（参考语雀：点击跳转 + 滚动高亮 + 可收起）+ 附件模块（贴底，无附件显示「无」） ---------- */
+function setDetailWide(on) {
+  const h = $('#detailHead'), b = $('#detailBody');
+  if (h) h.classList.toggle('has-toc', !!on);
+  if (b) b.classList.toggle('has-toc', !!on);
+  syncTabsPad();
+}
+/* 页签栏全宽白底，但页签文字与正文内容左缘对齐（按当前内容容器实测偏移设置 --tabs-pad） */
+function syncTabsPad() {
+  const tabs = $('#detailTabs'), pane = $('#detailPane'), body = $('#detailBody');
+  if (!tabs || !pane || !body) return;
+  const pad = body.getBoundingClientRect().left - pane.getBoundingClientRect().left + (parseFloat(getComputedStyle(body).paddingLeft) || 0);
+  tabs.style.setProperty('--tabs-pad', Math.max(16, Math.round(pad)) + 'px');
+}
+function sizeSideToc() {
+  const toc = $('#mdToc'), pane = $('#detailPane');
+  if (!toc || !pane) return;
+  toc.style.height = Math.max(240, pane.clientHeight - 104 - 18) + 'px';
+}
+function sideFilesHtml(it) {
+  const files = (it && it.attachments) || [];
+  if (!files.length) return '<div class="toc-files is-empty"><div class="tf-lb">附件：</div><div class="tf-none">无</div></div>';
+  return '<div class="toc-files"><div class="tf-lb">附件：</div><ol class="tf-list">' + files.map((f, i) =>
+    `<li><a class="tf-item" href="${esc(attHref(it, f))}" download title="下载 ${esc(f.name)}（${esc(fmtSize(f.size))}）"><span class="tf-no">${i + 1}、</span><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="tf-name">${esc(f.name)}</span><i class="tf-size">${esc(fmtSize(f.size))}</i></a></li>`
+  ).join('') + '</ol></div>';
+}
 function paintOutline() {
-  const art = $('#mdArticle'), toc = $('#mdToc'), din = $('.detail-inner');
+  const art = $('#mdArticle'), toc = $('#mdToc');
   if (!art || !toc) return;
+  const it = state.item || {};
   const hs = Array.from(art.querySelectorAll('h2, h3, h4'));
-  if (hs.length < 2) { toc.hidden = true; toc.innerHTML = ''; if (din) din.classList.remove('has-toc'); return; }
-  hs.forEach((h, i) => { h.id = 'md-h' + (i + 1); h.classList.add('md-heading'); });
-  const minLvl = Math.min.apply(null, hs.map(h => Number(h.tagName.slice(1))));
+  const hasOutline = hs.length >= 2;
+  let outlineHtml = '';
+  if (hasOutline) {
+    hs.forEach((h, i) => { h.id = 'md-h' + (i + 1); h.classList.add('md-heading'); });
+    const minLvl = Math.min.apply(null, hs.map(h => Number(h.tagName.slice(1))));
+    outlineHtml = '<div class="toc-main"><div class="toc-head"><span class="toc-lb">大纲</span><button class="toc-toggle" type="button" id="tocToggle" title="收起大纲" aria-label="收起大纲"><svg class="ic"><use href="#i-chevron-right"></use></svg></button></div><nav class="toc-list" id="tocList">' +
+      hs.map(h => {
+        const lv = Math.max(0, Math.min(2, Number(h.tagName.slice(1)) - minLvl));
+        const tx = (h.textContent || '').trim();
+        return `<button class="toc-item lv${lv}" type="button" data-toc-id="${esc(h.id)}" title="${esc(tx)}">${esc(tx)}</button>`;
+      }).join('') + '</nav></div>';
+  }
   toc.hidden = false;
-  toc.innerHTML = '<div class="toc-head"><span class="toc-lb">大纲</span><button class="toc-toggle" type="button" id="tocToggle" title="收起大纲" aria-label="收起大纲"><svg class="ic"><use href="#i-chevron-right"></use></svg></button></div><nav class="toc-list" id="tocList">' +
-    hs.map(h => {
-      const lv = Math.max(0, Math.min(2, Number(h.tagName.slice(1)) - minLvl));
-      const tx = (h.textContent || '').trim();
-      return `<button class="toc-item lv${lv}" type="button" data-toc-id="${esc(h.id)}" title="${esc(tx)}">${esc(tx)}</button>`;
-    }).join('') + '</nav>';
-  if (din) din.classList.add('has-toc');
+  toc.classList.toggle('no-outline', !hasOutline);
+  toc.innerHTML = outlineHtml + sideFilesHtml(it);
   let collapsed = false;
   try { collapsed = localStorage.getItem('gx_toc_collapsed') === '1'; } catch (e) { /* 本地存储不可用则默认展开 */ }
-  toc.classList.toggle('is-collapsed', collapsed);
+  toc.classList.toggle('is-collapsed', collapsed && hasOutline);
+  setDetailWide(true);
+  sizeSideToc();
+  bindTocScroll();
+  if (!hasOutline) { state.tocHeads = null; return; }
   const tg = $('#tocToggle');
   const setTgTitle = () => { const col = toc.classList.contains('is-collapsed'); if (tg) { tg.title = col ? '展开大纲' : '收起大纲'; tg.setAttribute('aria-label', tg.title); tg.setAttribute('aria-expanded', String(!col)); } };
   if (tg) tg.onclick = () => { const col = toc.classList.toggle('is-collapsed'); try { localStorage.setItem('gx_toc_collapsed', col ? '1' : '0'); } catch (e) { /* ignore */ } setTgTitle(); };
@@ -811,7 +852,6 @@ function paintOutline() {
   state.tocHeads = hs;
   state.tocSpyLock = false;
   updateTocActive();
-  bindTocScroll();
 }
 function scrollToHeading(id) {
   const pane = $('#detailPane'), h = document.getElementById(id);
@@ -854,6 +894,7 @@ function bindTocScroll() {
     if (raf) return;
     raf = requestAnimationFrame(() => { raf = 0; updateTocActive(); });
   }, { passive: true });
+  window.addEventListener('resize', () => { syncTabsPad(); sizeSideToc(); });
 }
 
 /* ---------- 总结页（M5：E0 本地规则抽取；界面按原型 .sum-* 结构） ---------- */
@@ -3335,11 +3376,9 @@ function bind() {
     else if (act === 'tag') { const t = b.dataset.tag || ''; filterByTag(state.tag && state.tag.toLowerCase() === t.toLowerCase() ? '' : t).catch(err => toast(err.message)); }
     else if (act === 'clearFilter') { state.tag = ''; state.cat = ''; state.secFilter = ''; state.onlyWl = false; applyItemFilter(); renderListFilters(); renderList(); renderSideCats(); updateShell(); }
   });
-  /* 列表（勾选 / 打开 / 悬停快捷操作 / 右键菜单） */
+  /* 列表（勾选 / 打开 / 右键菜单） */
   const listBox = $('#list');
   listBox.addEventListener('click', e => {
-    const la = e.target.closest('[data-liact]');
-    if (la) { e.preventDefault(); e.stopPropagation(); closeItemMenu(); runListAction(la.dataset.liact, la.dataset.id); return; }
     const sel = e.target.closest('[data-action="sel"]');
     if (sel) { toggleCheck(sel.dataset.id); return; }
     const op = e.target.closest('[data-action="open"]');

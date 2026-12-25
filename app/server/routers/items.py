@@ -20,14 +20,22 @@ _ASSET_MIME = {
     ".wav": "audio/wav", ".ogg": "audio/ogg", ".flac": "audio/flac",
 }
 
-# 「附件文件」下载白名单（新建的办公文件 + 常见文档）：只按附件下载，不在浏览器内联渲染
+# 「附件文件」下载白名单（新建的办公文件 + 常见文档 / 媒体 / 压缩包）：只按附件下载，不在浏览器内联渲染
+# 必须与 services/item_ops._FILE_SUFFIXES 保持一致（清单里列出的文件都能下载）。
 _FILE_MIME = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".doc": "application/msword",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".xls": "application/vnd.ms-excel",
     ".csv": "text/csv; charset=utf-8", ".md": "text/markdown; charset=utf-8",
     ".txt": "text/plain; charset=utf-8", ".json": "application/json",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".ppt": "application/vnd.ms-powerpoint",
     ".pdf": "application/pdf", ".zip": "application/zip",
+    ".rar": "application/vnd.rar", ".7z": "application/x-7z-compressed",
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg",
+    ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
 }
 
 

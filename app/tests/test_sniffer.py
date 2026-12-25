@@ -225,7 +225,7 @@ def main():
         check("前端含嗅探日志动作中文名", all(k in js_txt for k in ("sniff_start: '嗅探开始'", "sniff_done: '嗅探完成'", "sniff_failed: '嗅探失败'")), "")
         check("样式含嗅探预览段", ".sniff-preview" in css_txt and ".sniff-scope" in css_txt and ".modal.imp-modal" in css_txt, "")
         check("首页静态资源带版本参数（避免旧脚本缓存）",
-              'href="/app.css?v=0.9.1"' in idx_html and 'src="/app.js?v=0.9.1"' in idx_html, "")
+              'href="/app.css?v=0.9.2"' in idx_html and 'src="/app.js?v=0.9.2"' in idx_html, "")
         check("嗅探模块支持在采用 / 排除间切换（按钮 + 整卡点击、字符串 id 比较、aria-pressed）",
               all(k in js_txt for k in (".v5reg-tog", "it.keep = !it.keep", "String(x.id) === String(mid)",
                                         'aria-pressed="${it.keep', "t.closest('.v5st-reg')",

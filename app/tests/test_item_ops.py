@@ -61,32 +61,42 @@ def main():
     css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
 
     # ---------- 0) 前端静态断言 ----------
-    check("首页：静态资源版本 v=0.9.1 + 新建文件按钮 + 锁 / 解锁图标",
-          all(k in idx for k in ('href="/app.css?v=0.9.1"', 'src="/app.js?v=0.9.1"', 'id="btnNewFile"',
+    check("首页：静态资源版本 v=0.9.2 + 新建文件按钮 + 锁 / 解锁图标",
+          all(k in idx for k in ('href="/app.css?v=0.9.2"', 'src="/app.js?v=0.9.2"', 'id="btnNewFile"',
                                  'id="i-lock"', 'id="i-unlock"')), "")
-    check("前端：条目悬停快捷按钮 + 右键菜单 + 动作分发",
-          all(k in js for k in ('data-liact="export"', 'data-liact="duplicate"', 'data-liact="lock"',
-                                'data-liact="delete"', "openItemMenu", "closeItemMenu", "runItemAction",
-                                "runListAction", "exportItemById", "'/duplicate'", "'/lock'",
-                                "contextmenu", "ctx-menu", "复制为新条目", "导出 Markdown", "移入回收站")), "")
-    check("前端：锁定态的编辑拦截（列表 / 详情 / 右键菜单）",
+    check("前端：右键菜单（语雀式分组：图标 + 文字 + 分隔线）+ 动作分发；悬停快捷图标已删除",
+          all(k in js for k in ("openItemMenu", "closeItemMenu", "runItemAction", "exportItemById",
+                                "'/duplicate'", "'/lock'", "export-md", "export-note",
+                                "contextmenu", "ctx-menu", "ctx-hint", "复制为新条目", "导出 Markdown",
+                                "导出图文笔记（HTML）", "锁定条目", "移入回收站", "menu-open"))
+          and 'data-liact' not in js and 'li-acts' not in js and 'runListAction' not in js, "")
+    check("前端：锁定态的编辑拦截（详情 / 右键菜单）",
           all(k in js for k in ("item.locked", "btnUnlock", "lock-row", "已锁定，先解锁",
                                 "条目已锁定：请先解锁后再编辑", "条目已锁定：请先解锁后再删除")), "")
     check("前端：新建文件弹窗（四种类型 + 提交 /items/new-file + 图表开关）",
           all(k in js for k in ("NEWFILE_KINDS", "openNewFileModal", "data-nfk", "Word 图文文档",
                                 "Excel 表格", "CSV 数据表", "'/items/new-file'", "nfChart", ".docx", ".xlsx", ".csv",
                                 "impNewFile")), "")
-    check("前端：正文页签右侧大纲（生成 / 点击跳转 / 滚动高亮 / 可收起）+ 附件文件下载条",
+    check("前端：右侧栏大纲（生成 / 点击跳转 / 滚动高亮 / 可收起）+ 附件模块（贴底 / 无附件显示「无」）",
           all(k in js for k in ("paintOutline", "scrollToHeading", "updateTocActive", "bindTocScroll",
                                 "md-toc", "toc-item", "has-toc", "gx_toc_collapsed", "doc-files",
-                                "doc-file", "/file/", "MD_ASSET_PREFIX")), "")
-    check("样式：右键菜单 / 悬停按钮 / 大纲 / 新建文件弹窗 / 锁定提示段",
-          all(k in css for k in (".ctx-menu", ".ctx-item", ".li-acts", ".li-act", ".li-lock",
+                                "doc-file", "/file/", "MD_ASSET_PREFIX",
+                                "sideFilesHtml", "sizeSideToc", "toc-files", "tf-item", "tf-none", "附件：",
+                                "setDetailWide", "syncTabsPad", "detail-head", "detail-body", "--tabs-pad")), "")
+    check("前端：页签栏已移出居中内容容器（#detailTabs 与 detail-body 平级，全宽白底）",
+          all(k in js for k in ('<div class="detail-inner detail-head" id="detailHead">',
+                                '<div class="detail-tabs" id="detailTabs" role="tablist">',
+                                '<div class="detail-inner detail-body" id="detailBody">')), "")
+    check("样式：语雀式右键菜单 / 右侧栏附件模块 / 新建文件弹窗 / 锁定提示段",
+          all(k in css for k in (".ctx-menu", ".ctx-item", ".ctx-sep", ".li-lock",
                                  ".md-toc", ".md-wrap", ".toc-item", ".md-heading", ".doc-files",
-                                 ".nf-kinds", ".nf-kind", ".lock-row", ".lock-badge")), "")
-    check("样式：列表紧凑化（单行省略 + 悬停 / 聚焦 / 菜单打开时显示快捷按钮）",
-          all(k in css for k in (".li-title", "text-overflow: ellipsis", ".list-row:hover",
-                                 ".list-row:focus-within", ".list-row.menu-open")), "")
+                                 ".toc-files", ".tf-item", ".tf-none", ".tf-lb", ".md-main .doc-files",
+                                 ".nf-kinds", ".nf-kind", ".lock-row", ".lock-badge"))
+          and '.li-acts' not in css and '.li-act{' not in css, "")
+    check("样式：页签栏全宽白底（.detail-tabs width:100% + --tabs-pad 对齐正文左缘）",
+          '.detail-tabs{width:100%' in css and '--tabs-pad' in css and '.detail-inner.detail-head' in css, "")
+    check("样式：列表紧凑化（单行省略 + 右键菜单时高亮当前行）",
+          all(k in css for k in (".li-title", "text-overflow: ellipsis", ".list-row.menu-open")), "")
     check("app.js 关键函数未被意外删除（renderDetail / renderTabBody / renderList 仍在）",
           all(k in js for k in ("function renderList", "function renderDetail", "function renderTabBody")), "")
 
@@ -412,6 +422,25 @@ def main():
               gnames)
         r = c.get(f"/api/v1/items/{id_doc}/asset/附件/evil.html")
         check("/asset 预览接口同样拒绝非媒体类型（evil.html -> 404）", r.status_code == 404, r.status_code)
+
+        # 右侧「附件」模块：常见媒体 / 办公旧格式也列入白名单并可下载（用户示例：PDF / MP3 / MP4 / PPT）
+        for nm in ("我爱中国.PDF", "我爱中国.MP3", "我爱中国.MP4", "我爱中国.PPT"):
+            with open(os.path.join(att_dir, nm), "wb") as f:
+                f.write(b"demo")
+        gotmed = c.get(f"/api/v1/items/{id_doc}").json().get("item") or {}
+        med = [a["name"] for a in (gotmed.get("attachments") or [])]
+        check("附件白名单扩展：PDF / MP3 / MP4 / PPT 均列入 attachments",
+              all(n in med for n in ("我爱中国.PDF", "我爱中国.MP3", "我爱中国.MP4", "我爱中国.PPT")), med)
+        r = c.get(f"/api/v1/items/{id_doc}/file/附件/我爱中国.MP3")
+        check("附件下载：MP3 -> 200 audio/mpeg + attachment + nosniff",
+              r.status_code == 200 and r.headers.get("content-type", "").startswith("audio/mpeg")
+              and "attachment" in r.headers.get("content-disposition", "")
+              and r.headers.get("x-content-type-options") == "nosniff",
+              (r.status_code, r.headers.get("content-type"), r.headers.get("content-disposition")))
+        r = c.get(f"/api/v1/items/{id_doc}/file/附件/我爱中国.PPT")
+        check("附件下载：PPT -> 200 application/vnd.ms-powerpoint",
+              r.status_code == 200 and r.headers.get("content-type", "").startswith("application/vnd.ms-powerpoint"),
+              (r.status_code, r.headers.get("content-type")))
 
         # 导出 / 移除后仍正常：导出图文笔记不因附件字段出错
         r = c.get(f"/api/v1/items/{id_doc}/note", params={"format": "html"})
