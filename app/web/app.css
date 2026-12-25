@@ -3087,3 +3087,9 @@ body{color:var(--ink);font-size:13.5px}
 
 /* v0.13.7：独立办公文件正文即编辑器时，舞台底色与中间工作区一致（白色，去掉原 #FAF9F6 暖灰） */
 .detail-inner.detail-body > #tabBody.of-only .body-stage{background:#fff}
+
+/* v0.13.8：正文编辑区最外圈不再出现黑色焦点框 / 边框（点哪改哪；任何 focus 状态都不画整篇外框） */
+#mdArticle, #mdArticle:focus, #mdArticle:focus-visible, #mdArticle:focus-within,
+.md.md-edit, .md.md-edit:focus, .md.md-edit:focus-visible, .md.md-edit:focus-within{
+  outline:none !important; border:0 !important; box-shadow:none !important;
+}

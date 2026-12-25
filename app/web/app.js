@@ -718,7 +718,14 @@ function mdToHtml(md, itemId, blocks, opts) {
     if (/^#{1,4}\s+/.test(ln)) { flushP(); const lvl = Math.max(2, Math.min(4, ln.match(/^#+/)[0].length)); const tx = ln.replace(/^#{1,4}\s+/, ''); out.push('<h' + lvl + '>' + mdInline(tx, itemId) + '</h' + lvl + '>'); i++; continue; }
     if (/^\s*[-*]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push('<li>' + mdInline(lines[i].replace(/^\s*[-*]\s+/, ''), itemId) + '</li>'); i++; } out.push('<ul>' + items.join('') + '</ul>'); continue; }
     if (/^\s*\d+[.)]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { items.push('<li>' + mdInline(lines[i].replace(/^\s*\d+[.)]\s+/, ''), itemId) + '</li>'); i++; } out.push('<ol>' + items.join('') + '</ol>'); continue; }
-    if (/^>\s?/.test(ln)) { flushP(); const buf = []; while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, '')); i++; } out.push('<blockquote><p>' + mdInline(buf.join(' '), itemId) + '</p></blockquote>'); continue; }
+    if (/^>\s?/.test(ln)) {
+      flushP(); const buf = []; while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, '')); i++; }
+      /* v0.13.8（用户批注：上方灰底「来源…站点…抓取时间…」不再显示）：网页采集自动写在正文开头的来源引用块不再渲染；
+         只过滤这一段固定格式（来源：开头 + 站点： + 抓取时间：），正文里自己的普通引用块照常显示。来源信息仍保留在条目元信息与正文底部来源链接 */
+      const qt = buf.join(' ').replace(/\s+/g, ' ').trim();
+      if (/^来源[:：]/.test(qt) && /站点[:：]/.test(qt) && /抓取时间[:：]/.test(qt) && qt.length <= 400) continue;
+      out.push('<blockquote><p>' + mdInline(buf.join(' '), itemId) + '</p></blockquote>'); continue;
+    }
     if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { flushP(); out.push('<hr>'); i++; continue; }
     if (/^\s*\|.*\|\s*$/.test(ln) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
       flushP();
