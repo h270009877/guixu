@@ -1,7 +1,7 @@
 /* 归墟 v0.13.0 · 正文「图文编辑模式」
    蓝工具栏（固定在页签正下方）：
      左侧 = 撤销 / 重做 · 段落样式 · 加粗 / 斜体 / 下划线 / 删除线 / 文字颜色 · 对齐 · 项目符号 / 编号 / 引用 · 表格 / 图片 / 分隔线
-     右侧 = 状态 · 保存 · 插入 ▾（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT）· 菜单 ▾
+     右侧 = 状态 · 保存 · 菜单 ▾（v0.13.3 起「插入 ▾」按钮已按用户要求删除）
    编辑区 = mdToHtml(正文, itemId, officeBlocks, {edit:true}) 渲染出的 HTML（所见即所得）；
    保存时 editHtmlToMd 把 DOM 还原为 Markdown，PATCH /items/{id} 写回正文（升版本、写快照）。
    依赖 app.js 的全局：state / api / toast / esc / mdToHtml / NEWFILE_KINDS。 */
@@ -264,10 +264,6 @@
         <span class="bb-state" id="beState">已保存</span>
         <button class="bb-btn primary" id="beSave" type="button" title="保存正文（Ctrl+S）">保存</button>
         <span class="tb-sep"></span>
-        <div class="bb-dd" id="beInsDd">
-          <button class="bb-btn ins" id="beIns" type="button" aria-haspopup="true" aria-expanded="false" title="在正文里插入办公块（属于本文，不新建独立条目）"><svg class="ic"><use href="#i-plus"></use></svg>插入<svg class="ic car"><use href="#i-chevron-down"></use></svg></button>
-          <div class="bb-pop" id="beInsPop" role="menu" hidden></div>
-        </div>
         <div class="bb-dd" id="beMenuDd">
           <button class="bb-btn" id="beMenu" type="button" aria-haspopup="true" aria-expanded="false">菜单<svg class="ic car"><use href="#i-chevron-down"></use></svg></button>
           <div class="bb-pop" id="beMenuPop" role="menu" hidden></div>
@@ -372,13 +368,13 @@
   }
   function closePops() {
     if (!cur) return;
-    ['#beInsPop', '#beMenuPop'].forEach(s => { const p = cur.bar.querySelector(s); if (p) p.hidden = true; });
-    ['#beIns', '#beMenu'].forEach(s => { const b = cur.bar.querySelector(s); if (b) b.setAttribute('aria-expanded', 'false'); });
+    const p = cur.bar.querySelector('#beMenuPop'); if (p) p.hidden = true;
+    const b = cur.bar.querySelector('#beMenu'); if (b) b.setAttribute('aria-expanded', 'false');
   }
-  function openPop(which) {
+  function openPop() {
     if (!cur) return;
-    const pop = which === 'ins' ? cur.bar.querySelector('#beInsPop') : cur.bar.querySelector('#beMenuPop');
-    const btn = which === 'ins' ? cur.bar.querySelector('#beIns') : cur.bar.querySelector('#beMenu');
+    const pop = cur.bar.querySelector('#beMenuPop');
+    const btn = cur.bar.querySelector('#beMenu');
     if (!pop || !btn) return;
     const willOpen = pop.hidden;
     closePops();
@@ -393,15 +389,6 @@
 
   function buildPops() {
     if (!cur) return;
-    const kinds = cur.ctx.kinds || {};
-    const ins = cur.bar.querySelector('#beInsPop');
-    if (ins) {
-      ins.innerHTML = '<span class="bb-pop-lb">插入到正文（属于本文，不新建独立条目）</span>' +
-        Object.keys(kinds).map(k => {
-          const K = kinds[k];
-          return `<button class="bp-item" type="button" role="menuitem" data-bk="${esc(k)}"${cur.readonly ? ' disabled' : ''} title="在正文光标处插入一个${esc(K.label)}块（${esc(K.ext)}）"><svg class="ic"><use href="#${esc(K.icon)}"></use></svg><b>${esc(K.label)}</b><i>${esc(K.ext)}</i></button>`;
-        }).join('');
-    }
     const menu = cur.bar.querySelector('#beMenuPop');
     if (menu) {
       menu.innerHTML =
@@ -654,7 +641,6 @@
       articleEl.classList.add('is-ro');
       $$('button, select, input', tbMain).forEach(b => { b.disabled = true; });
       const sv = barEl.querySelector('#beSave'); if (sv) sv.style.display = 'none';
-      const insBtn = barEl.querySelector('#beIns'); if (insBtn) { insBtn.disabled = true; insBtn.title = '条目已锁定：解锁后可插入办公块'; }
       const sy = barEl.querySelector('#beStyle'); if (sy) sy.disabled = true;
       setState('ro');
     } else {
@@ -755,14 +741,6 @@
         if (c === 'image') { const fi = barEl.querySelector('#beFile'); if (fi) { fi.value = ''; fi.click(); } return; }
         if (c === 'hr') { insertHr(); return; }
       }
-      const bk = e.target.closest('[data-bk]');
-      if (bk) {
-        if (cur.readonly) return;
-        const kind = bk.dataset.bk;
-        closePops();
-        if (cur.ctx.onInsert) cur.ctx.onInsert(kind);
-        return;
-      }
       const bm = e.target.closest('[data-bm]');
       if (bm) {
         const act = bm.dataset.bm;
@@ -773,10 +751,8 @@
         if (cur.ctx.onMenu) cur.ctx.onMenu(act);
         return;
       }
-      const insB = e.target.closest('#beIns');
-      if (insB) { if (cur.readonly) return; openPop('ins'); return; }
       const menuB = e.target.closest('#beMenu');
-      if (menuB) { openPop('menu'); return; }
+      if (menuB) { openPop(); return; }
       const saveB = e.target.closest('#beSave');
       if (saveB) { save(); return; }
     });

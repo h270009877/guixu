@@ -178,7 +178,7 @@ def main():
         idx_html = c.get("/").text
         app_js = open(os.path.join(APP, "web", "app.js"), encoding="utf-8").read()
         app_css = open(os.path.join(APP, "web", "app.css"), encoding="utf-8").read()
-        check("首页版本 v0.13.2", "v0.13.2" in idx_html and "v0.8.0" not in idx_html, idx_html[:160])
+        check("首页版本 v0.13.3", "v0.13.3" in idx_html and "v0.8.0" not in idx_html, idx_html[:160])
         check("app.js 含插件配对 / 设备撤销 / 规则管理入口",
               all(k in app_js for k in ('id="pairGen"', 'id="pairOut"', 'id="devList"', 'id="ruleMgr"',
                                         "/plugin/pair-code", "/plugin/devices", "/plugin/devices/",

@@ -3009,8 +3009,6 @@ body{color:var(--ink);font-size:13.5px}
 .bb-btn .ic.car{width:12px;height:12px;opacity:.7}
 .bb-btn.primary{background:#2E4642;border-color:#2E4642;color:#fff;font-weight:600}
 .bb-btn.primary:hover{background:#243935}
-.bb-btn.ins{border-color:#CBD8D3;color:#2E4642;font-weight:600;background:#F5F9F7}
-.bb-btn.ins:hover{background:#EBF3F0}
 .bb-btn:disabled{opacity:.45;cursor:not-allowed}
 .bb-dd{position:relative;flex:none}
 .bb-pop{position:absolute;top:calc(100% + 8px);right:0;z-index:40;min-width:212px;padding:6px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 18px 44px rgba(20,20,18,.16)}

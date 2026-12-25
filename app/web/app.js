@@ -431,11 +431,11 @@ const NEWFILE_KINDS = {
 
 /* 新建知识文档（普通归墟知识文档 = 圈）：办公块统一在知识文档正文里插入，不再从列表直接生成独立的 Office 条目 */
 function openNewDocModal() {
-  modal(`<h2>新建知识文档 <span class="muted" style="margin-left:0">先建好这篇知识文档，再在正文里插入办公块</span></h2>
+  modal(`<h2>新建知识文档 <span class="muted" style="margin-left:0">先建好这篇知识文档（标题 / 分类 / 主题），创建后直接打开</span></h2>
     <div class="field"><label class="lb" for="ndTitle">标题（必填）</label><input id="ndTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘" autocomplete="off"></div>
     <div class="grid2"><div class="field"><label class="lb" for="ndCat">分类（可空，默认未分类）</label><input id="ndCat" maxlength="20" placeholder="如：项目资料" autocomplete="off"></div>
     <div class="field"><label class="lb" for="ndTopic">主题（默认 通用）</label><input id="ndTopic" maxlength="30" value="通用" autocomplete="off"></div></div>
-    <div class="hint">建好后是一篇普通的归墟知识文档。打开它，点正文上方蓝工具栏右侧「插入 ▾」，选 文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT，办公块就长在这篇知识文档的正文里 —— 属于这篇文档、存放在它自己的 <code>附件/</code> 目录，保存为标准 Office 文件（.docx / .xlsx / .pptx）或 .xmind 思维导图，WPS / Microsoft Office / XMind 可直接打开编辑。新建知识文档本身不会生成独立的办公条目。</div>
+    <div class="hint">建好后是一篇普通的归墟知识文档，正文可以直接用蓝工具栏做图文编辑（加粗、对齐、列表、表格、图片等），保存回 Markdown。需要 Office 文件（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT）时，从列表栏「＋」新建独立办公文件条目；正文中已有的办公块卡片仍可打开编辑或下载。新建知识文档本身不会生成独立的办公条目。</div>
     <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="ndGo" type="button">创建并打开</button></div>`, 'nf-modal');
   $('#ndGo').onclick = () => once($('#ndGo'), async () => {
     const title = ($('#ndTitle').value || '').trim();
@@ -794,7 +794,7 @@ function openOfficeItem(itemId) {
     revealStage();
   })();
 }
-/* 「插入 ▾」下拉：选中一类办公块 → 先保存正文修改，再打开「新建办公块」弹窗（创建后自动进入其编辑器） */
+/* 在正文里新建办公块（底层保留：先保存正文修改，再打开「新建办公块」弹窗，创建后自动进入其编辑器）；v0.13.3 起蓝工具栏的「插入 ▾」按钮已按用户要求移除，当前无 UI 入口调用 */
 function insertOfficeBlock(kind) {
   const it = state.item; if (!it) return;
   if (it.locked) { toast('条目已锁定：请先解锁'); return; }
@@ -1093,7 +1093,7 @@ function renderTabBody() {
       const oic = (TYPES[of.type] || TYPES.doc).icon;
       inner += `<div class="of-hero" id="ofHero"><div class="of-hero-ic"><svg class="ic"><use href="#${oic}"></use></svg></div><div class="of-hero-tx"><b>${esc(of.label)} · ${esc(of.mime || '')}</b><span>${esc(of.filename)} · ${esc(fmtSize(of.size))} · 在归墟编辑器里修改，保存后自动写回这份 Office 原件</span></div><div class="of-hero-acts"><button class="btn primary" id="btnOpenOffice" type="button">${it.locked ? '只读打开' : '打开编辑器'}</button><a class="btn" href="${esc(attHref(it, { rel: of.file }))}" download>下载原件</a></div></div>`;
     }
-    /* v0.13.0：正文 = 图文编辑模式（内容由 mdToHtml(..., {edit:true}) 渲染后交给 BodyEdit.mount 接管）；不再有旧的「正文内办公块」插入条，改为蓝工具栏右侧「插入 ▾」 */
+    /* v0.13.0：正文 = 图文编辑模式（内容由 mdToHtml(..., {edit:true}) 渲染后交给 BodyEdit.mount 接管）；旧的「正文内办公块」插入条已移除；v0.13.3 起蓝工具栏右侧「插入 ▾」也按用户要求移除，只保留「菜单 ▾」 */
     inner += '<article class="md" id="mdArticle"></article>';
     // 正文底部的附件下载条：窄屏（≤1460，右侧栏隐藏）时可见；宽屏由右侧「附件」模块展示
     // v0.11.1：与右侧「附件」一致——点文件名用本机默认程序打开，右侧独立下载按钮
