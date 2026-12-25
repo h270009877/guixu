@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.16.1 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
+"""归墟 v0.17.0 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
 
 界面按 2026-12-25 三张批注图落地：
   ① 正文铺满详情面板（取消 780px 居中限宽）；
@@ -65,8 +65,8 @@ def main():
         chart = rd(os.path.join(WEB, "office-chart.js"))
 
         # ================= 0) 静态断言 =================
-        check("首页 v0.16.1：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
-              'v=0.16.1' in idx and 'src="/body-edit.js?v=0.16.1"' in idx
+        check("首页 v0.17.0：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
+              'v=0.17.0' in idx and 'src="/body-edit.js?v=0.17.0"' in idx
               and idx.index("/office-mind.js") < idx.index("/body-edit.js"), "")
 
         # ① 正文铺满详情面板
@@ -109,11 +109,12 @@ def main():
               and "typeof draft.html === 'string' ? draft.html : mdToHtml(draft.md || ''" in js, "")
 
         # ③ 蓝工具栏：图文编辑模式
-        check("body-edit.js：图文工具栏按钮齐全（撤销 / 重做 / 段落样式 / B I U S / 颜色 / 左中右对齐 / 列表 / 编号 / 引用 / 表格 / 图片 / 分隔线）",
+        check("body-edit.js：图文工具栏按钮齐全（撤销 / 重做 / 段落样式 / B I U S / 颜色 / 左中右对齐 / 列表 / 编号 / 引用；表格 / 图片 / 分隔线 / 代码区已并入「＋ 插入」下拉，工具栏不再重复）",
               all(k in be for k in ('data-bcmd="undo"', 'data-bcmd="redo"', 'id="beStyle"', 'data-bcmd="bold"', 'data-bcmd="italic"',
                                     'data-bcmd="underline"', 'data-bcmd="strike"', 'id="beColor"', 'data-bcmd="align-left"',
                                     'data-bcmd="align-center"', 'data-bcmd="align-right"', 'data-bcmd="bullet"', 'data-bcmd="numbered"',
-                                    'data-bcmd="quote"', 'data-bcmd="table"', 'data-bcmd="image"', 'data-bcmd="hr"')), "")
+                                    'data-bcmd="quote"', 'id="beAddBtn"', 'id="beAddPop"'))
+              and not any(k in be for k in ('data-bcmd="table"', 'data-bcmd="image"', 'data-bcmd="hr"', 'id="beCodeBtn"')), "")
         check("body-edit.js：右侧 状态 / 保存 / 菜单 ▾（#beMenu + #beMenuPop，data-bm）；v0.14.0 按用户批注已删除「插入 ▾」（#beIns / #beInsPop / data-bk 不再存在）",
               all(k in be for k in ('id="beState"', 'id="beSave"', 'id="beMenu"',
                                     'id="beMenuPop"', 'data-bm="save"', 'data-bm="undo"', 'data-bm="redo"', 'data-bm="versions"',
@@ -134,13 +135,16 @@ def main():
               "if (/^来源[:：]/.test(qt) && /站点[:：]/.test(qt) && /抓取时间[:：]/.test(qt) && qt.length <= 400) continue;" in js
               and "#mdArticle:focus-visible" in acss and ".md.md-edit:focus-visible" in acss
               and "outline:none !important; border:0 !important; box-shadow:none !important;" in acss, "")
-        check("v0.14.0：点图片 = 选中这张图（figure.is-sel 只框图片 img + 浮条 替换图片 / 说明文字 / 删除；Delete / Backspace 删图；Esc 取消；撤销快照不保存高亮类）",
+        check("v0.17.0：点图片 = 选中（蓝框 + 语雀风格悬浮条：裁剪 / 旋转 / 宽高 ‖ 链接 / 描述 ‖ 对齐 / 样式 / 更多；Delete / Backspace 删图；Esc 取消；撤销快照不保存高亮类）",
               all(k in be for k in ("figure.md-figure", "function selectFig", "function deleteFig", "function editFigAlt",
-                                    "function positionFigBar", "data-fig=\"replace\"", "data-fig=\"alt\"", "data-fig=\"del\"",
-                                    "替换图片", "说明文字", "cur.selFig && (k === 'delete' || k === 'backspace')",
+                                    "function positionFigBar", "data-fig=\"crop\"", "data-fig=\"rotate\"", "data-fig=\"size\"",
+                                    "data-fig=\"link\"", "data-fig=\"alt\"", "data-fig=\"align\"", "data-fig=\"style\"", "data-fig=\"more\"",
+                                    "替换图片…", "恢复默认样式", "删除图片", "data-fig=\"link\"", "function editFigLink",
+                                    "cur.selFig && (k === 'delete' || k === 'backspace')",
                                     "if (selfig) selfig.classList.remove('is-sel')", "id=\"beFigFile\""))
-              and all(k in acss for k in (".md.md-edit .md-figure{cursor:pointer}", ".md.md-edit .md-figure.is-sel img{outline:2px solid #2E4642",
-                                          ".fig-bar{position:fixed", ".fig-bar button.danger")), "")
+              and all(k in acss for k in (".md.md-edit .md-figure{cursor:pointer}", ".md.md-edit .md-figure.is-sel img{outline:2px solid #3370FF",
+                                          ".fig-bar{position:fixed", ".fb-btn{display:inline-flex", ".fig-pop{position:fixed",
+                                          ".fig-crop-layer{position:fixed", ".md .md-figure.fig-st-round img")), "")
         check("v0.14.0：点正文左右留白 / 底部空白也能落光标（.md-main 内边距点击 → 纵向最近一段末尾）；图片浮条随滚动 / 缩放重新定位",
               all(k in be for k in ("inst.onMainDown", "e.target !== mainEl", "inst.onReposition", "positionFigBar()",
                                     "paneScr.addEventListener('scroll', inst.onReposition")), "")
@@ -197,20 +201,21 @@ def main():
         check("app.js mdToHtml：编辑态 opts.edit → 办公块卡片 / 图片 / 媒体块 contenteditable=false、外链图保留 data-md-raw、带对齐块渲染 style=text-align",
               all(k in js for k in ("const edit = !!(opts && opts.edit);", "data-md-raw", 'contenteditable="false"',
                                     "style=\"text-align:' + al + '\"", "officeBlockCard(bm[1], itemId, blkMap ? (blkMap[bm[1]] || null) : null, edit)",
-                                    "mdImageBlock(ln, itemId, edit)", "mdMediaBlock(ln, itemId, edit)")), "")
+                                    "mdImageBlock(ln, itemId, edit, metaHere)", "mdMediaBlock(ln, itemId, edit)")), "")
         check("app.js mdInline：反斜杠转义占位还原 + 斜体 + 行内 HTML 白名单（u / s / sub / sup / mark / br / span[color]）",
               all(k in js for k in ("lits.push(c)", "s.replace(/\\*([^*\\n]+)\\*/g, '<em>$1</em>')",
                                     "&lt;(\\/?)(u|s|sub|sup|mark)&gt;", "&lt;br\\s*\\/?&gt;",
                                     "&lt;span style=&quot;color:\\s*(#[0-9a-fA-F]{3,6})&quot;&gt;", "&lt;\\/span&gt;")), "")
 
         # ================= 0.5) v0.14.0 代码区 / 代码块（Code Block）静态断言 =================
-        check("v0.14.0 工具栏：正文蓝工具栏右侧新增「代码区 ▾」按钮（#beCodeBtn）+ 下拉菜单 #beCodePop（包裹选区 / 插入 / 取消 三项 data-code + 语言按钮 data-clang）",
-              all(k in be for k in ('id="beCodeBtn"', 'id="beCodePop"', 'aria-haspopup="true"', 'tb-code-btn',
+        check("v0.14.0/v0.17.0 代码区菜单：下拉菜单 #beCodePop 仍在（包裹选区 / 插入 / 取消 三项 data-code + 语言按钮 data-clang），入口并入「＋ 插入 → 代码块 / 代码区 ›」，工具栏不再单列 #beCodeBtn",
+              all(k in be for k in ('id="beCodePop"', 'aria-haspopup="true"',
                                     "data-code=\"' + act", "data-clang=\"' + v", "包裹选区为代码区", "插入代码区", "取消代码区",
                                     "代码语言", "CODE_LANGS", "'plaintext', 'text'", "'cmd', 'CMD'", "'powershell', 'PowerShell'",
                                     "'bash', 'Bash'", "'python', 'Python'", "'json', 'JSON'", "'sql', 'SQL'",
-                                    "function cbMenuState", "function cbMenuHtml", "function cbTogglePop", "function cbClosePop"))
-              and be.index('data-bcmd="hr"') < be.index('id="beCodeBtn"') < be.index('id="beTbRight"'), "")
+                                    "function cbMenuState", "function cbMenuHtml", "function cbTogglePop", "function cbClosePop",
+                                    "function cbOpenPopAt", "cbTogglePop(barEl.querySelector('#beAddBtn') || insItem)"))
+              and 'id="beCodeBtn"' not in be, "")
         check("v0.14.0 节点模型（app.js）：mdToHtml 围栏代码块 → .code-block[data-language] + 标题栏 .code-block__header[contenteditable=false]（标签 + 复制按钮）+ <pre class=\"code-block__body\"><code class=\"language-xxx\">；文案映射 codeLabelOf（label 覆盖 > 映射表 > 大写 language）",
               all(k in js for k in ("const CODE_LANG_LABELS = {", "function codeNormLang(v)", "function codeLabelOf(lang, label)",
                                     "function codeBlockHtml(text, lang, label)", "codeBlockHtml(buf.join('\\n'), lang, '')",

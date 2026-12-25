@@ -3075,15 +3075,78 @@ body{color:var(--ink);font-size:13.5px}
 
 /* ── v0.13.5 补充：正文编辑区（v0.13.0 漏挂 .md-edit 类 → 点正文出现整圈黑色 focus 框，像整篇被选中成一个整体；
    现在 .md-edit 由 BodyEdit.mount 挂上：outline:none 去掉整篇黑框，光标色 / 选区色 / 表格最小列宽生效）+ 图片对象选中态与浮条（替换图片 / 说明文字 / 删除） ── */
+/* ---------- v0.17.0 图片悬浮工具栏（语雀风格：白底圆角、图标分组、上方居中） ---------- */
 .md.md-edit .md-figure{cursor:pointer}
 .md.md-edit .md-figure.is-sel{outline:none}
-.md.md-edit .md-figure.is-sel img{outline:2px solid #2E4642;outline-offset:4px;box-shadow:0 4px 18px -8px rgba(46,70,66,.35)}
-.fig-bar{position:fixed;z-index:70;display:flex;align-items:center;gap:4px;padding:5px;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 12px 30px rgba(20,20,18,.18)}
+.md.md-edit .md-figure.is-sel img{outline:2px solid #3370FF;outline-offset:2px;box-shadow:0 4px 16px -6px rgba(51,112,255,.35)}
+.fig-bar{position:fixed;z-index:80;display:flex;align-items:center;gap:1px;height:40px;padding:0 6px;border:1px solid #E5E6EB;border-radius:9px;background:#fff;box-shadow:0 6px 20px rgba(20,24,40,.14),0 1px 2px rgba(20,24,40,.06);white-space:nowrap;font-family:var(--font-sans);-webkit-user-select:none;user-select:none}
 .fig-bar[hidden]{display:none}
-.fig-bar button{display:inline-flex;align-items:center;height:28px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:#26251F;font-size:12.5px;white-space:nowrap;cursor:pointer}
-.fig-bar button:hover{background:#F1F4F3;color:#22392F}
-.fig-bar button.danger{color:#A24A3A}
-.fig-bar button.danger:hover{background:#F8ECE8}
+.fb-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:30px;padding:0 7px;border:0;border-radius:6px;background:transparent;color:#1F2329;font-size:13px;font-weight:500;line-height:1;font-family:inherit;white-space:nowrap;cursor:pointer;transition:background .12s ease,color .12s ease}
+.fb-btn.fb-ic{width:30px;padding:0}
+.fb-btn:hover{background:#F2F3F5}
+.fb-btn:active{background:#E8E9EC}
+.fb-btn:focus-visible{outline:2px solid #3370FF;outline-offset:1px}
+.fb-btn.on,.fb-btn[aria-expanded="true"]{color:#3370FF;background:#F0F5FF}
+.fb-svg{flex:none;display:block}
+.fb-chev{flex:none;width:12px;height:12px;color:#86909C;margin-left:-1px}
+.fb-btn.on .fb-chev,.fb-btn[aria-expanded="true"] .fb-chev{color:#3370FF}
+.fb-sep{flex:none;width:1px;height:18px;margin:0 5px;background:#E5E6EB}
+/* ---------- v0.17.0 图片悬浮工具栏（语雀风格）：小工具悬浮层 ---------- */
+.fig-pop{position:fixed;z-index:95;min-width:140px;padding:5px;border:1px solid #E5E6EB;border-radius:9px;background:#fff;box-shadow:0 8px 24px rgba(20,24,40,.16),0 1px 2px rgba(20,24,40,.06);font-family:var(--font-sans);-webkit-user-select:none;user-select:none}
+.fig-pop[hidden]{display:none}
+.fp-item{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#1F2329;font-size:13px;font-family:inherit;text-align:left;white-space:nowrap;cursor:pointer}
+.fp-item:hover{background:#F2F3F5}
+.fp-item:focus-visible{outline:2px solid #3370FF;outline-offset:-2px}
+.fp-item.on{color:#3370FF;font-weight:600}
+.fp-item.danger{color:#D83931}
+.fp-item.danger:hover{background:#FEF0EF}
+.fp-chk{flex:none;width:14px;height:14px;margin-left:auto;opacity:0}
+.fp-item.on .fp-chk{opacity:1}
+.fp-sw{flex:none;width:14px;height:14px;box-sizing:border-box;border:1px solid #C9CDD4;border-radius:2px;background:#fff}
+.fp-a-left{background:linear-gradient(#86909C,#86909C) 2px 4px/7px 1.5px no-repeat,linear-gradient(#86909C,#86909C) 2px 8px/4px 1.5px no-repeat}
+.fp-a-center{background:linear-gradient(#86909C,#86909C) 3px 4px/8px 1.5px no-repeat,linear-gradient(#86909C,#86909C) 5px 8px/4px 1.5px no-repeat}
+.fp-a-right{background:linear-gradient(#86909C,#86909C) 3px 4px/9px 1.5px no-repeat,linear-gradient(#86909C,#86909C) 7px 8px/5px 1.5px no-repeat}
+.fp-s-none{border-radius:2px}
+.fp-s-round{border-radius:6px}
+.fp-s-outline{border:2px double #86909C;background:#F7F8FA}
+.fp-s-shadow{border:0;border-radius:5px;background:#E5E6EB;box-shadow:2px 3px 0 rgba(31,35,41,.35)}
+.fig-size-pop{width:252px;padding:12px}
+.fps-row{display:flex;gap:10px}
+.fps-row label{flex:1;display:flex;align-items:center;gap:5px;min-width:0;font-size:12.5px;color:#4E5969;white-space:nowrap}
+.fps-row input{width:100%;min-width:0;height:30px;padding:0 8px;border:1px solid #E5E6EB;border-radius:6px;background:#fff;color:#1F2329;font-size:13px;font-family:inherit}
+.fps-row input:focus{outline:none;border-color:#3370FF;box-shadow:0 0 0 2px rgba(51,112,255,.16)}
+.fps-lock{display:flex;align-items:center;gap:6px;margin-top:9px;font-size:12.5px;color:#4E5969;cursor:pointer}
+.fps-lock input{margin:0;accent-color:#3370FF}
+.fps-tip{margin-top:6px;font-size:11.5px;line-height:1.55;color:#86909C}
+.fps-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:11px}
+.fp-btn{height:30px;padding:0 12px;border:1px solid #E5E6EB;border-radius:6px;background:#fff;color:#1F2329;font-size:12.5px;font-family:inherit;cursor:pointer}
+.fp-btn:hover{background:#F7F8FA}
+.fp-btn.primary{border-color:#3370FF;background:#3370FF;color:#fff}
+.fp-btn.primary:hover{background:#245BDB;border-color:#245BDB}
+/* 裁剪模式：整页遮罩（外部压暗）+ 裁剪框 + 8 个拖动点 + 底部操作条 */
+.fig-crop-layer{position:fixed;inset:0;z-index:92;font-family:var(--font-sans);-webkit-user-select:none;user-select:none;cursor:default}
+.fig-crop-box{position:fixed;box-sizing:border-box;border:1.5px solid #fff;outline:1px solid #3370FF;box-shadow:0 0 0 9999px rgba(15,18,24,.55);background:rgba(255,255,255,.04);cursor:move}
+.fch{position:absolute;box-sizing:border-box;width:11px;height:11px;border:1.5px solid #3370FF;border-radius:2px;background:#fff;z-index:2}
+.fch-nw{left:-6px;top:-6px;cursor:nwse-resize}
+.fch-n{left:50%;top:-6px;margin-left:-5.5px;cursor:ns-resize}
+.fch-ne{right:-6px;top:-6px;cursor:nesw-resize}
+.fch-e{right:-6px;top:50%;margin-top:-5.5px;cursor:ew-resize}
+.fch-se{right:-6px;bottom:-6px;cursor:nwse-resize}
+.fch-s{left:50%;bottom:-6px;margin-left:-5.5px;cursor:ns-resize}
+.fch-sw{left:-6px;bottom:-6px;cursor:nesw-resize}
+.fch-w{left:-6px;top:50%;margin-top:-5.5px;cursor:ew-resize}
+.fig-crop-hud{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:93;display:flex;align-items:center;gap:10px;height:42px;padding:0 8px 0 14px;border-radius:10px;background:rgba(23,26,32,.92);color:#fff;font-size:12.5px;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.fig-crop-hud b{font-weight:650;font-variant-numeric:tabular-nums;color:#fff}
+.fig-crop-hud .fc-hint{color:rgba(255,255,255,.62);font-size:12px}
+.fig-crop-hud .fc-btn{height:28px;padding:0 12px;border:1px solid rgba(255,255,255,.22);border-radius:6px;background:transparent;color:#fff;font-size:12.5px;font-family:inherit;cursor:pointer}
+.fig-crop-hud .fc-btn:hover{background:rgba(255,255,255,.12)}
+.fig-crop-hud .fc-btn.primary{border-color:#3370FF;background:#3370FF}
+.fig-crop-hud .fc-btn.primary:hover{background:#245BDB}
+/* 图片样式（读模式与编辑模式共用；宽高与左右对齐走行内样式） */
+.md .md-figure.fig-st-round img{border-radius:14px}
+.md .md-figure.fig-st-outline img{border:1px solid #E3E2DD;padding:6px;background:#fff;border-radius:10px;box-shadow:0 1px 2px rgba(20,20,18,.05)}
+.md .md-figure.fig-st-shadow img{border-radius:10px;box-shadow:0 12px 30px -10px rgba(20,20,18,.35)}
+
 
 /* v0.13.7：独立办公文件正文即编辑器时，舞台底色与中间工作区一致（白色，去掉原 #FAF9F6 暖灰） */
 .detail-inner.detail-body > #tabBody.of-only .body-stage{background:#fff}
@@ -3249,3 +3312,8 @@ mark{background:#FFE58A;color:inherit;padding:0 1px;border-radius:2px}
 #beAddPop{z-index:60}
 .workspace > .detail-pane .md-toc{top:calc(var(--bar-top,97px) + 78px + var(--doc-x));max-height:calc(100vh - var(--bar-top,97px) - 78px - var(--doc-x) - 16px)}
 .workspace > .detail-pane .body-stage{height:calc(100vh - var(--bar-top,97px) - 78px - var(--doc-x) - 120px)}
+
+/* ---------- v0.17.0 图片描述原位编辑框（点「描述」→ 图片下方居中，灰色占位「添加图片描述」，输入后消失） ---------- */
+.md.md-edit figure.md-figure .fig-cap-edit{display:block;width:fit-content;min-width:150px;max-width:100%;margin:8px auto 0;padding:3px 10px;border-radius:6px;text-align:center;font-size:12.5px;line-height:1.65;color:var(--ink-2);outline:none;white-space:pre-wrap;word-break:break-word;caret-color:#3370FF;cursor:text}
+.md.md-edit figure.md-figure .fig-cap-edit.is-empty::before{content:attr(data-ph);color:var(--ink-3);opacity:.75;font-weight:400;pointer-events:none}
+.md.md-edit figure.md-figure .fig-cap-edit:focus{background:rgba(51,112,255,.05);box-shadow:0 0 0 1.5px rgba(51,112,255,.35)}

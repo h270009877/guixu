@@ -154,7 +154,19 @@
             return;
           }
           const img = n.querySelector('img');
-          if (img) { const s0 = imgSrcOf(img, itemId); if (s0) push('![' + escMd(img.getAttribute('alt') || '') + '](' + s0 + ')'); return; }
+          if (img) {
+            const s0 = imgSrcOf(img, itemId);
+            if (!s0) return;
+            const a = n.querySelector('a[href]');
+            const href = a ? String(a.getAttribute('href') || '').trim() : '';
+            const one = '![' + escMd(img.getAttribute('alt') || '') + '](' + s0 + ')';
+            const line = /^https?:\/\//i.test(href) ? '[' + one + '](' + href.replace(/[)\s]/g, encodeURIComponent) + ')' : one;
+            /* v0.17.0：宽高 / 对齐 / 样式写在图片上一行的 gx-img 注释里（默认外观不写，普通图片输出不变） */
+            const gm = figMetaLine(n);
+            /* v0.17.0：注释行必须紧贴图片上一行（同一块输出，不能隔空行） */
+            push(gm ? ('<!--gx-img ' + gm + '-->\n' + line) : line);
+            return;
+          }
           return;
         }
         if (tag === 'p') {
@@ -273,10 +285,6 @@
           <button class="tb-btn txt" type="button" id="beAddBtn" aria-haspopup="true" aria-expanded="false" title="插入：表格 / 图片 / 分隔线 / 代码块（也可在空段落输入斜杠 / 唤出）">＋ 插入<svg class="ic car"><use href="#i-chevron-down"></use></svg></button>
           <div class="bb-pop ins-pop" id="beAddPop" role="menu" aria-label="插入" hidden></div>
         </div>
-        <button class="tb-btn txt" type="button" data-bcmd="table" title="插入 3×3 表格">▦ 表格</button>
-        <button class="tb-btn txt" type="button" data-bcmd="image" title="插入图片（≤ 2 MB，随正文保存）">🖼 图片</button>
-        <button class="tb-btn txt" type="button" data-bcmd="hr" title="插入分隔线">— 分隔线</button>
-        <button class="tb-btn txt tb-code-btn" type="button" id="beCodeBtn" aria-haspopup="true" aria-expanded="false" title="代码区：包裹所选文字 / 插入代码块 / 取消代码块（选择语言）">代码区<svg class="ic car"><use href="#i-chevron-down"></use></svg></button>
       </div>
       <div class="body-tb-right" id="beTbRight">
         <span class="bb-state" id="beState" role="status" aria-live="polite" aria-atomic="true">已保存</span>
@@ -454,9 +462,9 @@
       ins.innerHTML =
         '<span class="bb-pop-lb">插入到光标处</span>' +
         '<button class="bb-menu-item" type="button" role="menuitem" data-add="table"><span>▦ 表格（3×3）</span></button>' +
-        '<button class="bb-menu-item" type="button" role="menuitem" data-add="image"><span>🖼 图片（≤ 2 MB）</span></button>' +
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="image"><span>🖼 图片（≤ 100 MB）</span></button>' +
         '<button class="bb-menu-item" type="button" role="menuitem" data-add="hr"><span>— 分隔线</span></button>' +
-        '<button class="bb-menu-item" type="button" role="menuitem" data-add="code"><span>代码块 / 代码区</span></button>';
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="code" aria-haspopup="true"><span>代码块 / 代码区 ›</span></button>';
     }
   }
 
@@ -529,9 +537,11 @@
     if (/^image\//i.test(f.type || '')) return true;
     return /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(f.name || '');
   }
+  /* v0.17.0：图片大小上限放宽到 100 MB（用户要求；仍转 data URL 随正文保存） */
+  const MAX_IMG_BYTES = 100 * 1024 * 1024;
   function insertImageFile(file) {
     if (!canEdit() || !file) return;
-    if (file.size > 2 * 1024 * 1024) { toast('图片不能超过 2 MB（图片会随正文一起保存）'); return; }
+    if (file.size > MAX_IMG_BYTES) { toast('图片不能超过 100 MB（图片会随正文一起保存）'); return; }
     const rd = new FileReader();
     rd.onload = () => {
       if (!cur) return;
@@ -749,7 +759,7 @@
      ====================================================================== */
   const SLASH_ITEMS = [
     ['table', '▦ 表格', '插入 3×3 表格'],
-    ['image', '🖼 图片', '插入本机图片（≤ 2 MB）'],
+    ['image', '🖼 图片', '插入本机图片（≤ 100 MB）'],
     ['hr', '— 分隔线', '插入分隔线'],
     ['code', '⌘ 代码块', '插入代码区（可换语言）'],
     ['h2', 'H1 标题', '把当前段变成标题（Markdown 二级标题）'],
@@ -921,47 +931,317 @@
   }
 
   /* ======================================================================
-     五之一、图片对象（v0.13.5：像 Word 一样「点哪改哪」——点图片 = 选中这张图，
-     浮条提供 替换图片 / 说明文字 / 删除；选中后按 Delete 也能删，不会整篇变成一个大黑框）
+     五之一、图片对象（v0.13.5 点图选中；v0.17.0 升级为语雀风格图片悬浮工具栏）
+     - 选中图片：蓝框 + 图片上方居中白底悬浮条，按组分隔：
+       [裁剪] [旋转 90°] [宽高] ‖ [链接] [描述] ‖ [对齐 ▾] [样式 ▾] [更多 ▾]
+       更多 = 替换图片… / 恢复默认样式 / 删除图片
+     - 裁剪 / 旋转：canvas 重绘后把图片本体写回新 data URL（保存仍是普通图片行）
+     - 宽高 / 对齐 / 样式：写进 figure / img DOM；保存时在图片上一行写属性注释
+       gx-img w=480 h=300 a=left s=round（读模式 mdToHtml 认这一行还原；默认外观不写）
+     - 链接：figure 内包 a href（Markdown 复用外链图写法），仅允许 http(s)
      ====================================================================== */
-  let figBar = null;
+  let figBar = null, figPop = null, figSizePop = null, figCrop = null;
 
-  function hideFigBar() { if (figBar) figBar.hidden = true; }
+  function figSvg(d) {
+    return '<svg class="fb-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  }
+  const FIG_CHV = '<svg class="fb-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>';
+  const FIG_CHK = '<svg class="fp-chk" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-6.4"/></svg>';
+  const FIG_ICO = {
+    crop: '<path d="M6.2 1.6v14a2.2 2.2 0 0 0 2.2 2.2h14"/><path d="M1.6 6.2h14a2.2 2.2 0 0 1 2.2 2.2v14"/>',
+    rotate: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+    ruler: '<path d="M3.2 15.2l12-12 5.6 5.6-12 12z"/><path d="M6.6 11.8l2 2"/><path d="M9.4 9l2 2"/><path d="M12.2 6.2l2 2"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    desc: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8.5h8"/><path d="M8 12h5"/>',
+    align: '<path d="M4 6h16"/><path d="M4 12h11"/><path d="M4 18h16"/>',
+    style: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    more: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.4l2.8 2.8L16.2 9.6"/>'
+  };
+  const FIG_BAR_HTML =
+    '<button type="button" class="fb-btn fb-ic" data-fig="crop" title="裁剪（拖动边角或内部调整保留区域；Enter 完成，Esc 取消）" aria-label="裁剪">' + figSvg(FIG_ICO.crop) + '</button>' +
+    '<button type="button" class="fb-btn fb-ic" data-fig="rotate" title="顺时针旋转 90°" aria-label="顺时针旋转 90 度">' + figSvg(FIG_ICO.rotate) + '</button>' +
+    '<button type="button" class="fb-btn fb-tx" data-fig="size" title="宽高：设置图片显示尺寸（像素）" aria-label="宽高">' + figSvg(FIG_ICO.ruler) + '<span>宽高</span></button>' +
+    '<span class="fb-sep" aria-hidden="true"></span>' +
+    '<button type="button" class="fb-btn fb-ic" data-fig="link" title="链接：给图片加网址（留空可移除；编辑时 Ctrl / Cmd + 点击预览）" aria-label="链接">' + figSvg(FIG_ICO.link) + '</button>' +
+    '<button type="button" class="fb-btn fb-tx" data-fig="alt" title="描述：写入 Markdown 图片的 alt（读屏与图片加载失败时显示）" aria-label="描述">' + figSvg(FIG_ICO.desc) + '<span>描述</span></button>' +
+    '<span class="fb-sep" aria-hidden="true"></span>' +
+    '<button type="button" class="fb-btn fb-tx fb-menu-btn" data-fig="align" aria-haspopup="menu" aria-expanded="false" title="对齐方式：左对齐 / 居中 / 右对齐" aria-label="对齐方式">' + figSvg(FIG_ICO.align) + FIG_CHV + '</button>' +
+    '<button type="button" class="fb-btn fb-tx fb-menu-btn" data-fig="style" aria-haspopup="menu" aria-expanded="false" title="样式：默认 / 圆角 / 描边 / 阴影" aria-label="样式">' + figSvg(FIG_ICO.style) + '<span>样式</span>' + FIG_CHV + '</button>' +
+    '<button type="button" class="fb-btn fb-tx fb-menu-btn fb-more" data-fig="more" aria-haspopup="menu" aria-expanded="false" title="更多：替换图片 / 恢复默认样式 / 删除图片" aria-label="更多">' + figSvg(FIG_ICO.more) + FIG_CHV + '</button>';
+
+  /* ---------- 图片属性（DOM <-> Markdown 注释行） ---------- */
+  function figImgOf(fig) { return fig && fig.querySelector ? fig.querySelector('img') : null; }
+  function figAlignOf(fig) {
+    const al = String((fig && fig.style && fig.style.textAlign) || '').toLowerCase();
+    return (al === 'left' || al === 'right') ? al : 'center';
+  }
+  function figApplyAlign(fig, al) {
+    if (!fig) return;
+    if (al === 'left' || al === 'right') fig.style.textAlign = al; else fig.style.removeProperty('text-align');
+  }
+  function figStyleOf(fig) {
+    const a = String((fig && fig.getAttribute && fig.getAttribute('data-fig-style')) || '');
+    if (a) return a;
+    if (fig && fig.classList) {
+      if (fig.classList.contains('fig-st-round')) return 'round';
+      if (fig.classList.contains('fig-st-outline')) return 'outline';
+      if (fig.classList.contains('fig-st-shadow')) return 'shadow';
+    }
+    return '';
+  }
+  function figApplyStyle(fig, s) {
+    if (!fig) return;
+    ['round', 'outline', 'shadow'].forEach(k => { try { fig.classList.toggle('fig-st-' + k, s === k); } catch (e) { /* ignore */ } });
+    if (s === 'round' || s === 'outline' || s === 'shadow') fig.setAttribute('data-fig-style', s);
+    else fig.removeAttribute('data-fig-style');
+  }
+  function figApplySize(img, w, h) {
+    if (!img) return;
+    if (w > 0) img.style.width = Math.round(w) + 'px'; else img.style.removeProperty('width');
+    if (h > 0) img.style.height = Math.round(h) + 'px'; else img.style.removeProperty('height');
+  }
+  function figMetaLine(fig) {
+    const img = figImgOf(fig);
+    if (!img) return '';
+    const parts = [];
+    const w = parseInt(img.style.width, 10), h = parseInt(img.style.height, 10);
+    if (w > 0 && w <= 6000) parts.push('w=' + w);
+    if (h > 0 && h <= 6000) parts.push('h=' + h);
+    const al = figAlignOf(fig);
+    if (al === 'left' || al === 'right') parts.push('a=' + al);
+    const st = figStyleOf(fig);
+    if (st === 'round' || st === 'outline' || st === 'shadow') parts.push('s=' + st);
+    return parts.join(' ');
+  }
+  function figSetLink(fig, href) {
+    const img = figImgOf(fig);
+    if (!img) return;
+    let a = fig.querySelector('a');
+    if (!href) { if (a) { fig.insertBefore(img, a); a.remove(); } return; }
+    if (!a) { a = document.createElement('a'); fig.insertBefore(a, img); a.appendChild(img); }
+    a.setAttribute('href', href);
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener noreferrer');
+  }
+  /* ---------- 悬浮条 / 下拉菜单 / 宽高面板 ---------- */
+  function hideFigBar() { if (figBar) figBar.hidden = true; closeFigPops(); }
   function clearFigSel() {
+    cancelFigCrop(true);
+    if (cur && cur.figCap) figCapFinish(true, false);
     if (cur && cur.selFig) { try { cur.selFig.classList.remove('is-sel'); } catch (e) { /* ignore */ } }
     if (cur) cur.selFig = null;
     hideFigBar();
   }
+  function hideFigPop() {
+    if (figPop) figPop.hidden = true;
+    if (figSizePop) figSizePop.hidden = true;
+    if (figBar) figBar.querySelectorAll('[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  }
+  function closeFigPops() { hideFigPop(); }
   function ensureFigBar() {
     if (figBar && figBar.isConnected) return figBar;
     figBar = document.createElement('div');
     figBar.id = 'beFigBar';
     figBar.className = 'fig-bar';
     figBar.setAttribute('role', 'toolbar');
-    figBar.setAttribute('aria-label', '图片操作');
+    figBar.setAttribute('aria-label', '图片工具');
     figBar.hidden = true;
-    figBar.innerHTML =
-      '<button type="button" data-fig="replace" title="用本机图片替换这张图（≤ 2 MB，随正文保存）">替换图片</button>' +
-      '<button type="button" data-fig="alt" title="修改图片说明（写入 Markdown 图片的说明文字）">说明文字</button>' +
-      '<button type="button" data-fig="del" class="danger" title="删除这张图片（也可选中后按 Delete）">删除</button>';
+    figBar.innerHTML = FIG_BAR_HTML;
     document.body.appendChild(figBar);
     /* 点浮条不抢走正文选区，图片保持选中 */
     figBar.addEventListener('mousedown', e => e.preventDefault());
     figBar.addEventListener('click', onFigBarClick);
     return figBar;
   }
+  function ensureFigPop() {
+    if (figPop && figPop.isConnected) return figPop;
+    figPop = document.createElement('div');
+    figPop.id = 'beFigPop';
+    figPop.className = 'fig-pop';
+    figPop.setAttribute('role', 'menu');
+    figPop.hidden = true;
+    document.body.appendChild(figPop);
+    figPop.addEventListener('mousedown', e => e.preventDefault());
+    figPop.addEventListener('click', onFigPopClick);
+    return figPop;
+  }
+  function figPopItems(kind) {
+    const fig = cur && cur.selFig;
+    if (!fig) return '';
+    if (kind === 'align') {
+      return [['left', '左对齐'], ['center', '居中'], ['right', '右对齐']].map(it => {
+        const on = figAlignOf(fig) === it[0];
+        return '<button type="button" class="fp-item' + (on ? ' on' : '') + '" role="menuitemradio" aria-checked="' + (on ? 'true' : 'false') + '" data-fm="a:' + it[0] + '"><span class="fp-sw fp-swa fp-a-' + it[0] + '"></span><span>' + it[1] + '</span>' + FIG_CHK + '</button>';
+      }).join('');
+    }
+    if (kind === 'style') {
+      const curS = figStyleOf(fig);
+      return [['', '默认'], ['round', '圆角'], ['outline', '描边'], ['shadow', '阴影']].map(it => {
+        const on = curS === it[0];
+        return '<button type="button" class="fp-item' + (on ? ' on' : '') + '" role="menuitemradio" aria-checked="' + (on ? 'true' : 'false') + '" data-fm="s:' + it[0] + '"><span class="fp-sw fp-swb fp-s-' + (it[0] || 'none') + '"></span><span>' + it[1] + '</span>' + FIG_CHK + '</button>';
+      }).join('');
+    }
+    if (kind === 'more') {
+      return '<button type="button" class="fp-item" role="menuitem" data-fm="x:replace"><span>替换图片…</span></button>' +
+        '<button type="button" class="fp-item" role="menuitem" data-fm="x:reset"><span>恢复默认样式</span></button>' +
+        '<button type="button" class="fp-item danger" role="menuitem" data-fm="x:del"><span>删除图片</span></button>';
+    }
+    return '';
+  }
+  function openFigPop(kind, btn) {
+    if (!cur || !cur.selFig) return null;
+    const pop = ensureFigPop();
+    pop.innerHTML = figPopItems(kind);
+    pop.setAttribute('data-kind', kind);
+    pop.setAttribute('aria-label', kind === 'align' ? '对齐方式' : (kind === 'style' ? '图片样式' : '更多操作'));
+    pop.hidden = false;
+    const ar = btn.getBoundingClientRect();
+    const pw = pop.offsetWidth || 150, ph = pop.offsetHeight || 120;
+    let left = ar.left + ar.width / 2 - pw / 2;
+    left = Math.max(8, Math.min(window.innerWidth - pw - 8, left));
+    let top = ar.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, ar.top - ph - 6);
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+    btn.setAttribute('aria-expanded', 'true');
+    const first = pop.querySelector('.fp-item');
+    if (first) { try { first.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    return pop;
+  }
+  function toggleFigMenu(kind, btn) {
+    const same = figPop && !figPop.hidden && btn.getAttribute('aria-expanded') === 'true' && figPop.getAttribute('data-kind') === kind;
+    closeFigPops();
+    if (same) return;
+    openFigPop(kind, btn);
+  }
   function onFigBarClick(e) {
     const b = e.target && e.target.closest ? e.target.closest('[data-fig]') : null;
     if (!b || !cur || cur.readonly) return;
     if (!cur.selFig || !cur.article.contains(cur.selFig)) { clearFigSel(); return; }
     const act = b.getAttribute('data-fig');
-    if (act === 'replace') {
+    if (act === 'crop') { closeFigPops(); startFigCrop(); return; }
+    if (act === 'rotate') { closeFigPops(); rotateFig(); return; }
+    if (act === 'size') {
+      const same = figSizePop && !figSizePop.hidden && figSizePop.getAttribute('data-anchor') === 'size';
+      closeFigPops();
+      if (!same) openFigSizePop(b);
+      return;
+    }
+    if (act === 'alt') { closeFigPops(); editFigAlt(); return; }
+    if (act === 'link') { closeFigPops(); editFigLink(); return; }
+    if (act === 'align' || act === 'style' || act === 'more') { toggleFigMenu(act, b); return; }
+  }
+  function onFigPopClick(e) {
+    const it = e.target && e.target.closest ? e.target.closest('[data-fm]') : null;
+    if (!it || !cur || cur.readonly) return;
+    if (!cur.selFig || !cur.article.contains(cur.selFig)) { clearFigSel(); return; }
+    const v = it.getAttribute('data-fm') || '';
+    const fig = cur.selFig;
+    closeFigPops();
+    if (v.indexOf('a:') === 0) {
+      const al = v.slice(2);
+      if (al === figAlignOf(fig)) return;
+      commitHistoryNow(); figApplyAlign(fig, al);
+      markDirty(); commitSoon(); positionFigBar();
+      toast('对齐方式已更新，保存后写入正文');
+      return;
+    }
+    if (v.indexOf('s:') === 0) {
+      const st = v.slice(2);
+      if (st === figStyleOf(fig)) return;
+      commitHistoryNow(); figApplyStyle(fig, st);
+      markDirty(); commitSoon(); positionFigBar();
+      toast('图片样式已更新，保存后写入正文');
+      return;
+    }
+    if (v === 'x:replace') {
       const fi = cur.bar.querySelector('#beFigFile');
       if (fi) { fi.value = ''; fi.click(); }
       return;
     }
-    if (act === 'alt') { editFigAlt(); return; }
-    if (act === 'del') { deleteFig(); return; }
+    if (v === 'x:reset') {
+      commitHistoryNow();
+      figApplySize(figImgOf(fig), 0, 0);
+      figApplyAlign(fig, 'center');
+      figApplyStyle(fig, '');
+      figSetLink(fig, '');
+      markDirty(); commitSoon(); positionFigBar();
+      toast('已恢复图片默认样式，保存后写入正文');
+      return;
+    }
+    if (v === 'x:del') { deleteFig(); return; }
+  }
+  function ensureFigSizePop() {
+    if (figSizePop && figSizePop.isConnected) return figSizePop;
+    figSizePop = document.createElement('div');
+    figSizePop.id = 'beFigSizePop';
+    figSizePop.className = 'fig-pop fig-size-pop';
+    figSizePop.setAttribute('role', 'dialog');
+    figSizePop.setAttribute('aria-label', '宽高');
+    figSizePop.hidden = true;
+    document.body.appendChild(figSizePop);
+    return figSizePop;
+  }
+  function openFigSizePop(btn) {
+    const fig = cur && cur.selFig;
+    const img = figImgOf(fig);
+    if (!img) return;
+    const pop = ensureFigSizePop();
+    const r = img.getBoundingClientRect();
+    const ow = img.naturalWidth || Math.round(r.width), oh = img.naturalHeight || Math.round(r.height);
+    const cw = Math.round(r.width) || ow, ch = Math.round(r.height) || oh;
+    pop._ratio = (ow && oh) ? ow / oh : (cw / Math.max(1, ch));
+    pop.innerHTML =
+      '<div class="fps-row"><label>宽 <input id="figSizeW" type="number" min="16" max="6000" step="1" inputmode="numeric" aria-label="宽度（像素）" value="' + cw + '"> px</label>' +
+      '<label>高 <input id="figSizeH" type="number" min="16" max="6000" step="1" inputmode="numeric" aria-label="高度（像素）" value="' + ch + '"> px</label></div>' +
+      '<label class="fps-lock"><input id="figSizeLock" type="checkbox" checked> <span>锁定比例（改宽自动算高）</span></label>' +
+      '<div class="fps-tip">单位为像素（16–6000）；保存后写入正文，换设备同样生效</div>' +
+      '<div class="fps-foot"><button type="button" class="fp-btn" data-fs="reset">恢复原尺寸</button><button type="button" class="fp-btn primary" data-fs="ok">应用</button></div>';
+    pop.hidden = false;
+    pop.setAttribute('data-anchor', 'size');
+    btn.setAttribute('aria-expanded', 'true');
+    const ar = btn.getBoundingClientRect(), pw = pop.offsetWidth || 250, ph = pop.offsetHeight || 140;
+    let left = ar.left + ar.width / 2 - pw / 2;
+    left = Math.max(8, Math.min(window.innerWidth - pw - 8, left));
+    let top = ar.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, ar.top - ph - 6);
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+    const iw = pop.querySelector('#figSizeW'), ih = pop.querySelector('#figSizeH'), lk = pop.querySelector('#figSizeLock');
+    const num = (el, d) => { const n = Math.round(Number(el && el.value)); return isFinite(n) ? n : d; };
+    if (iw) iw.addEventListener('input', () => { if (!lk || !lk.checked || !ih) return; const n = num(iw, 0); if (n > 0) ih.value = String(Math.max(1, Math.round(n / pop._ratio))); });
+    if (ih) ih.addEventListener('input', () => { if (!lk || !lk.checked || !iw) return; const n = num(ih, 0); if (n > 0) iw.value = String(Math.max(1, Math.round(n * pop._ratio))); });
+    if (iw) { iw.focus({ preventScroll: true }); iw.select(); }
+    pop.onclick = (e) => {
+      const b = e.target.closest ? e.target.closest('[data-fs]') : null;
+      if (!b || !cur || cur.readonly) return;
+      const fig2 = cur.selFig; const img2 = figImgOf(fig2);
+      if (!img2) return;
+      const act = b.getAttribute('data-fs');
+      if (act === 'ok') {
+        const w = num(iw, 0), h = num(ih, 0);
+        if (w < 16 || w > 6000 || h < 16 || h > 6000) { toast('宽 / 高清在 16–6000 像素之间'); return; }
+        commitHistoryNow();
+        img2.style.width = Math.round(w) + 'px';
+        img2.style.height = (lk && lk.checked) ? 'auto' : (Math.round(h) + 'px');
+        closeFigPops(); positionFigBar();
+        markDirty(); commitSoon();
+        toast('已设置图片宽高（' + (lk && lk.checked ? Math.round(w) + ' × 按比例' : Math.round(w) + ' × ' + Math.round(h)) + '），保存后写入正文');
+        return;
+      }
+      if (act === 'reset') {
+        commitHistoryNow();
+        figApplySize(img2, 0, 0);
+        closeFigPops(); positionFigBar();
+        markDirty(); commitSoon();
+        toast('已恢复图片原始尺寸，保存后写入正文');
+        return;
+      }
+    };
+    pop.onkeydown = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFigPops(); }
+      else if (e.key === 'Enter') { e.preventDefault(); const ok = pop.querySelector('[data-fs="ok"]'); if (ok) ok.click(); }
+    };
   }
   function moveCaretAfter(node) {
     if (!cur) return;
@@ -973,62 +1253,152 @@
     } catch (e) { /* ignore */ }
   }
   function positionFigBar() {
-    if (!cur || !cur.selFig || !figBar) return;
+    if (!figBar) return;
+    if (figCrop) { figBar.hidden = true; return; }
+    if (!cur || !cur.selFig) { figBar.hidden = true; return; }
     const fig = cur.selFig;
     if (!cur.article.contains(fig)) { clearFigSel(); return; }
-    /* 以图片本身（img）为基准，而不是整行 figure：选中框与浮条都贴着这张图 */
+    /* 以图片本身（img）为基准：选中框与浮条都贴着这张图；浮条水平居中、贴在图片上方 */
     const r = (fig.querySelector('img') || fig).getBoundingClientRect();
     const pane = document.querySelector('#detailPane') || document.querySelector('.detail-pane');
     const paneTop = pane ? pane.getBoundingClientRect().top : 0;
-    /* 图片滚出可视区：先收起浮条，滚回来再出现（选中状态保留） */
-    if (r.bottom < paneTop + 56 || r.top > window.innerHeight) { figBar.hidden = true; return; }
+    if (r.bottom < paneTop + 56 || r.top > window.innerHeight) { figBar.hidden = true; closeFigPops(); return; }
     figBar.hidden = false;
-    const bw = figBar.offsetWidth || 250, bh = figBar.offsetHeight || 40;
-    const minTop = paneTop + 56; /* 吸顶栏（顶栏 + 页签 + 蓝工具栏）下方才放，避免盖住工具栏 */
+    const bw = figBar.offsetWidth || 360, bh = figBar.offsetHeight || 40;
+    const minTop = paneTop + 56;
     let top = r.top - bh - 10;
     if (top < minTop) top = Math.min(window.innerHeight - bh - 8, r.bottom + 10);
-    let left = Math.max(8, Math.min(window.innerWidth - bw - 8, r.right - bw));
+    let left = r.left + r.width / 2 - bw / 2;
+    left = Math.max(8, Math.min(window.innerWidth - bw - 8, left));
     figBar.style.left = Math.round(left) + 'px';
     figBar.style.top = Math.round(top) + 'px';
   }
   function selectFig(fig) {
     if (!cur || cur.readonly || !fig || !cur.article.contains(fig)) return;
+    if (cur.figCap) figCapFinish(true, false);
     if (cur.selFig !== fig) {
+      closeFigPops();
       if (cur.selFig) cur.selFig.classList.remove('is-sel');
       cur.selFig = fig;
       fig.classList.add('is-sel');
     }
-    /* 让键盘事件落在正文上（选中图片后 Delete / Backspace 删图、Esc 取消选中） */
     try { cur.article.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
-    /* 光标折叠到图片后面：直接打字 = 在图片后接着写 */
     moveCaretAfter(fig);
     ensureFigBar();
+    syncFigBarState();
     positionFigBar();
   }
+  function syncFigBarState() {
+    if (!figBar) return;
+    const fig = cur && cur.selFig;
+    const linkB = figBar.querySelector('[data-fig="link"]');
+    if (linkB) linkB.classList.toggle('on', !!(fig && fig.querySelector('a[href]')));
+  }
+  /* v0.17.0：图片描述原位编辑 —— 点浮条「描述」在图片下方居中显示可编辑区（灰色占位「添加图片描述」，输入后消失）；
+     回车 / 失焦把文字写进 img alt（Markdown 方括号），Esc 取消；描述为空则清空 alt */
+  function figCapPlaceCaret(el, toEnd) {
+    try { el.focus({ preventScroll: false }); } catch (e) { /* ignore */ }
+    try {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      r.collapse(!toEnd);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      if (cur) cur.lastRange = null;
+    } catch (e) { /* ignore */ }
+  }
+  function figCapAbort() {
+    const st = cur && cur.figCap;
+    if (!st) return;
+    cur.figCap = null;
+    if (st.el && st.el.isConnected) st.el.remove();
+  }
+  function figCapFinish(commit, refocus) {
+    const st = cur && cur.figCap;
+    if (!st) return;
+    cur.figCap = null;
+    const el = st.el, fig = st.fig;
+    const v = String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+    if (el && el.isConnected) el.remove();
+    const img = (fig && fig.isConnected) ? fig.querySelector('img') : null;
+    if (commit && img && v !== st.old) {
+      commitHistoryNow();
+      img.setAttribute('alt', v);
+      fig.removeAttribute('data-md-raw');
+      markDirty(); commitSoon(); positionFigBar();
+      toast('已更新图片描述，保存后写入正文');
+    }
+    if (refocus && cur) {
+      focusArticle();
+      if (fig && fig.isConnected && cur.article.contains(fig)) moveCaretAfter(fig);
+    }
+  }
   function editFigAlt() {
+    if (!cur || cur.readonly) return;
     const fig = cur && cur.selFig ? cur.selFig : null;
     const img = fig ? fig.querySelector('img') : null;
     if (!img) return;
-    const oldAlt = img.getAttribute('alt') || '';
-    modal(`<h2>图片说明</h2>
-      <div class="warn-box">说明文字会写进 Markdown 图片的方括号（读屏 / 图片加载失败时显示），不会盖在图片上。</div>
-      <div class="field"><input class="input" id="figAltIn" maxlength="200" value="${esc(oldAlt)}" placeholder="例如：品牌主视觉" autocomplete="off"></div>
-      <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="figAltOk" type="button">保存说明</button></div>`);
-    const inp = document.getElementById('figAltIn');
-    const ok = document.getElementById('figAltOk');
+    if (cur.figCap && cur.figCap.fig === fig && cur.figCap.el && cur.figCap.el.isConnected) {
+      figCapPlaceCaret(cur.figCap.el, true);
+      return;
+    }
+    if (cur.figCap) figCapFinish(true, false);
+    const old = img.getAttribute('alt') || '';
+    closeFigPops();
+    fig.querySelectorAll('.fig-cap-edit').forEach(n => n.remove());
+    const cap = document.createElement('figcaption');
+    cap.className = 'fig-cap-edit' + (old ? '' : ' is-empty');
+    cap.setAttribute('contenteditable', 'true');
+    cap.setAttribute('spellcheck', 'false');
+    cap.setAttribute('role', 'textbox');
+    cap.setAttribute('aria-label', '图片描述');
+    cap.setAttribute('data-ph', '添加图片描述');
+    if (old) cap.textContent = old;
+    cap.addEventListener('input', () => {
+      cap.classList.toggle('is-empty', !String(cap.textContent || '').trim());
+    });
+    cap.addEventListener('blur', () => {
+      if (cur && cur.figCap && cur.figCap.el === cap) figCapFinish(true, false);
+    });
+    cap.addEventListener('paste', e => {
+      e.preventDefault();
+      const dt = e.clipboardData || window.clipboardData;
+      const t = String((dt && dt.getData ? dt.getData('text/plain') : '') || '').replace(/\s+/g, ' ').trim();
+      if (t) { try { document.execCommand('insertText', false, t); } catch (err) { /* ignore */ } }
+    });
+    fig.appendChild(cap);
+    /* 描述框跟随图片对齐：左 / 右对齐时贴齐图片同侧（居中时由 CSS margin:auto 精确居中） */
+    const figAl = figAlignOf(fig);
+    if (figAl === 'left') { cap.style.marginLeft = '0'; cap.style.marginRight = 'auto'; }
+    else if (figAl === 'right') { cap.style.marginLeft = 'auto'; cap.style.marginRight = '0'; }
+    cur.figCap = { fig: fig, el: cap, old: old };
+    figCapPlaceCaret(cap, true);
+  }
+  function editFigLink() {
+    const fig = cur && cur.selFig ? cur.selFig : null;
+    if (!fig || !figImgOf(fig)) return;
+    const a = fig.querySelector('a[href]');
+    const old = a ? String(a.getAttribute('href') || '') : '';
+    modal(`<h2>图片链接</h2>
+      <div class="warn-box">链接只允许 http:// 或 https:// 开头：正文里点图片仍是选中图片，按住 Ctrl / Cmd 点击可预览；留空并保存即可移除链接。</div>
+      <div class="field"><input class="input" id="figLinkIn" maxlength="600" value="${esc(old)}" placeholder="https://" autocomplete="off"></div>
+      <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="figLinkOk" type="button">保存链接</button></div>`);
+    const inp = document.getElementById('figLinkIn');
+    const ok = document.getElementById('figLinkOk');
     if (inp) { inp.focus(); inp.select(); }
     const apply = () => {
       if (!cur || !cur.selFig || !cur.article.contains(cur.selFig)) return;
-      const im = cur.selFig.querySelector('img'); if (!im) return;
-      const v = String((inp && inp.value) || '').replace(/\s+/g, ' ').trim();
+      const f = cur.selFig;
+      const v = String((inp && inp.value) || '').trim();
+      if (v && !/^https?:\/\/[^\s]+$/i.test(v)) { toast('链接需以 http:// 或 https:// 开头'); return; }
       closeModal();
-      if (v === (im.getAttribute('alt') || '')) return;
+      if (v === old) return;
       commitHistoryNow();
-      im.setAttribute('alt', v);
-      /* 外链图原样保留的 Markdown 作废：保存时按当前说明 / 图片地址重写 */
-      cur.selFig.removeAttribute('data-md-raw');
+      figSetLink(f, v);
+      f.removeAttribute('data-md-raw');
+      syncFigBarState();
       markDirty(); commitSoon();
-      toast('已更新图片说明，保存后写入正文');
+      positionFigBar();
+      toast(v ? '已设置图片链接，保存后写入正文' : '已移除图片链接，保存后生效');
     };
     if (ok) ok.onclick = apply;
     if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
@@ -1038,9 +1408,177 @@
     const fig = cur.selFig;
     if (!cur.article.contains(fig)) { clearFigSel(); return; }
     commitHistoryNow();
+    if (cur.figCap) figCapAbort(); /* 正在编辑描述：随图一起丢弃，不单独提交 */
     clearFigSel();
-    fig.remove(); /* 选区已折叠在图片后面：删除后光标留在原位置 */
+    fig.remove();
     markDirty(); commitSoon(); syncTbState();
+  }
+  function figOutType(img) {
+    const s = String((img && img.getAttribute('src')) || '');
+    return (/^data:image\/jpe?g/i.test(s) || /\.jpe?g(\?|#|$)/i.test(s)) ? 'image/jpeg' : 'image/png';
+  }
+  function figRewriteImage(data, msg, before) {
+    if (!cur || !cur.selFig) return;
+    const fig = cur.selFig, img = figImgOf(fig);
+    if (!img) return;
+    commitHistoryNow();
+    if (typeof before === 'function') before(img);
+    img.setAttribute('src', data);
+    if (img.style.width && img.style.height) img.style.height = '';
+    fig.removeAttribute('data-md-raw');
+    markDirty(); commitSoon(); positionFigBar();
+    if (msg) toast(msg);
+  }
+  function rotateFig() {
+    if (!cur || cur.readonly || !cur.selFig) return;
+    const img = figImgOf(cur.selFig);
+    if (!img) return;
+    if (!img.naturalWidth || !img.naturalHeight) { toast('图片还没加载完，稍后再旋转'); return; }
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const cv = document.createElement('canvas'); cv.width = h; cv.height = w;
+    const ctx = cv.getContext('2d');
+    if (!ctx) { toast('当前浏览器不支持旋转图片'); return; }
+    ctx.translate(h, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(img, 0, 0);
+    const data = cv.toDataURL(figOutType(img));
+    if (!/^data:image\/(?:png|jpe?g|webp);base64,/.test(data)) { toast('旋转失败，请重试'); return; }
+    figRewriteImage(data, '已顺时针旋转 90°，保存后写入正文', function (im) {
+      if (im.style.width && im.style.height) { const sw = im.style.width; im.style.width = im.style.height; im.style.height = sw; }
+    });
+  }
+  /* ---------- 裁剪（遮罩 + 8 个拖动点 + Enter 完成 / Esc 取消） ---------- */
+  const FIG_CROP_HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+  function figCropHandleHtml() {
+    return FIG_CROP_HANDLES.map(h => '<span class="fch fch-' + h + '" data-ch="' + h + '"></span>').join('');
+  }
+  function figCropHudHtml() {
+    return '<div class="fig-crop-hud" id="figCropHud"><span>裁剪 <b id="figCropDim"></b></span><span class="fc-hint">拖动边角或内部调整保留区域</span><button type="button" class="fc-btn" data-fc="cancel">取消</button><button type="button" class="fc-btn primary" data-fc="ok">完成</button></div>';
+  }
+  function startFigCrop() {
+    if (!cur || cur.readonly || !cur.selFig) return;
+    const fig = cur.selFig, img = figImgOf(fig);
+    if (!img) return;
+    if (!img.naturalWidth || !img.naturalHeight) { toast('图片还没加载完，稍后再裁剪'); return; }
+    if (figCrop) cancelFigCrop(true);
+    const r = img.getBoundingClientRect();
+    if (r.width < 48 || r.height < 48) { toast('图片显示面积太小，无法裁剪'); return; }
+    const layer = document.createElement('div');
+    layer.id = 'beFigCrop';
+    layer.className = 'fig-crop-layer';
+    layer.innerHTML = '<div class="fig-crop-box" id="figCropBox">' + figCropHandleHtml() + '</div>' + figCropHudHtml();
+    document.body.appendChild(layer);
+    figCrop = { fig: fig, img: img, rect: r, x: r.left, y: r.top, w: r.width, h: r.height, layer: layer, drag: null };
+    closeFigPops();
+    if (figBar) figBar.hidden = true;
+    layer.addEventListener('mousedown', onFigCropDown);
+    layer.addEventListener('click', onFigCropClick);
+    window.addEventListener('scroll', onFigCropScroll, true);
+    window.addEventListener('resize', onFigCropScroll, true);
+    drawFigCropBox();
+    toast('拖动边角调整裁剪区域，Enter 完成，Esc 取消');
+  }
+  function drawFigCropBox() {
+    const c = figCrop;
+    if (!c) return;
+    const box = c.layer.querySelector('#figCropBox');
+    if (box) {
+      box.style.left = Math.round(c.x) + 'px';
+      box.style.top = Math.round(c.y) + 'px';
+      box.style.width = Math.round(c.w) + 'px';
+      box.style.height = Math.round(c.h) + 'px';
+    }
+    const dim = c.layer.querySelector('#figCropDim');
+    if (dim) {
+      const sx = c.img.naturalWidth / c.rect.width, sy = c.img.naturalHeight / c.rect.height;
+      dim.textContent = Math.max(1, Math.round(c.w * sx)) + ' × ' + Math.max(1, Math.round(c.h * sy)) + ' px';
+    }
+  }
+  function onFigCropDown(e) {
+    const c = figCrop;
+    if (!c) return;
+    if (e.target && e.target.closest && e.target.closest('.fig-crop-hud')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const box = c.layer.querySelector('#figCropBox');
+    const hEl = e.target && e.target.closest ? e.target.closest('.fch') : null;
+    if (!hEl && box && !box.contains(e.target)) { applyFigCrop(); return; }
+    c.drag = { hd: hEl ? hEl.getAttribute('data-ch') : 'move', sx: e.clientX, sy: e.clientY, x: c.x, y: c.y, w: c.w, h: c.h };
+    document.addEventListener('mousemove', onFigCropMove, true);
+    document.addEventListener('mouseup', onFigCropUp, true);
+  }
+  function onFigCropMove(e) {
+    const c = figCrop;
+    if (!c || !c.drag) return;
+    const d = c.drag, R = c.rect, MIN = 24;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    let x = d.x, y = d.y, w = d.w, h = d.h;
+    if (d.hd === 'move') {
+      x = Math.max(R.left, Math.min(R.right - w, d.x + dx));
+      y = Math.max(R.top, Math.min(R.bottom - h, d.y + dy));
+    } else {
+      let l = d.x, t = d.y, r = d.x + d.w, b = d.y + d.h;
+      if (d.hd.indexOf('w') >= 0) l = Math.max(R.left, Math.min(r - MIN, d.x + dx));
+      if (d.hd.indexOf('e') >= 0) r = Math.min(R.right, Math.max(l + MIN, d.x + d.w + dx));
+      if (d.hd.indexOf('n') >= 0) t = Math.max(R.top, Math.min(b - MIN, d.y + dy));
+      if (d.hd.indexOf('s') >= 0) b = Math.min(R.bottom, Math.max(t + MIN, d.y + d.h + dy));
+      x = l; y = t; w = r - l; h = b - t;
+    }
+    c.x = x; c.y = y; c.w = w; c.h = h;
+    drawFigCropBox();
+  }
+  function onFigCropUp() {
+    if (!figCrop) return;
+    figCrop.drag = null;
+    try { document.removeEventListener('mousemove', onFigCropMove, true); document.removeEventListener('mouseup', onFigCropUp, true); } catch (e) { /* ignore */ }
+  }
+  function onFigCropClick(e) {
+    const b = e.target && e.target.closest ? e.target.closest('[data-fc]') : null;
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    if (b.getAttribute('data-fc') === 'ok') applyFigCrop(); else cancelFigCrop();
+  }
+  function onFigCropScroll() {
+    if (!figCrop) return;
+    cancelFigCrop(true);
+    toast('页面滚动了，已退出裁剪');
+  }
+  function finishFigCrop() {
+    const c = figCrop;
+    if (!c) return;
+    figCrop = null;
+    try {
+      document.removeEventListener('mousemove', onFigCropMove, true);
+      document.removeEventListener('mouseup', onFigCropUp, true);
+      window.removeEventListener('scroll', onFigCropScroll, true);
+      window.removeEventListener('resize', onFigCropScroll, true);
+    } catch (e) { /* ignore */ }
+    if (c.layer && c.layer.parentNode) c.layer.parentNode.removeChild(c.layer);
+    if (cur && cur.selFig === c.fig) { ensureFigBar(); positionFigBar(); }
+  }
+  function cancelFigCrop(silent) {
+    if (!figCrop) return;
+    const had = figCrop.fig;
+    finishFigCrop();
+    if (!silent && had && cur && cur.selFig === had) toast('已取消裁剪');
+  }
+  function applyFigCrop() {
+    const c = figCrop;
+    if (!c) return;
+    const img = c.img, R = c.rect;
+    const full = Math.abs(c.x - R.left) < 1 && Math.abs(c.y - R.top) < 1 && Math.abs(c.w - R.width) < 1 && Math.abs(c.h - R.height) < 1;
+    if (full) { cancelFigCrop(true); toast('裁剪区域仍然是整张图：先拖动边角选出一块再点完成'); return; }
+    const sx = img.naturalWidth / R.width, sy = img.naturalHeight / R.height;
+    const px = Math.max(0, Math.round((c.x - R.left) * sx)), py = Math.max(0, Math.round((c.y - R.top) * sy));
+    const pw = Math.max(1, Math.round(c.w * sx)), ph = Math.max(1, Math.round(c.h * sy));
+    const cw = Math.min(pw, img.naturalWidth - px), ch = Math.min(ph, img.naturalHeight - py);
+    if (cw < 1 || ch < 1) { cancelFigCrop(true); toast('裁剪区域太小，请重新选择'); return; }
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const ctx = cv.getContext('2d');
+    if (!ctx) { cancelFigCrop(true); toast('当前浏览器不支持裁剪图片'); return; }
+    ctx.drawImage(img, px, py, cw, ch, 0, 0, cw, ch);
+    const data = cv.toDataURL(figOutType(img));
+    if (!/^data:image\/(?:png|jpe?g|webp);base64,/.test(data)) { cancelFigCrop(true); toast('裁剪失败，请重试'); return; }
+    finishFigCrop();
+    figRewriteImage(data, '已裁剪图片（' + cw + ' × ' + ch + '），保存后写入正文');
   }
 
   /* ======================================================================
@@ -1528,26 +2066,27 @@
     const p = cbPopEl();
     if (p && !p.hidden) p.innerHTML = cbMenuHtml();
   }
-  function cbTogglePop() {
-    const pop = cbPopEl(), btn = cbBtnEl();
-    if (!pop || !btn) return;
-    if (!pop.hidden) { cbClosePop(); return; }
-    /* 同时只开一个下拉：先收起右侧「菜单 ▾」 */
-    if (cur && cur.bar) {
-      const mp = cur.bar.querySelector('#beMenuPop'); if (mp) mp.hidden = true;
-      const mb = cur.bar.querySelector('#beMenu'); if (mb) mb.setAttribute('aria-expanded', 'false');
-    }
+  /* v0.17.0：代码区菜单入口并入「＋ 插入」下拉（工具栏不再单列重复的代码区按钮）；anchor = 触发按钮 */
+  function cbOpenPopAt(anchor) {
+    const pop = cbPopEl();
+    if (!pop || !cur || cur.readonly) return;
+    closePops();
     pop.innerHTML = cbMenuHtml();
     pop.hidden = false;
-    btn.setAttribute('aria-expanded', 'true');
     let r;
-    try { r = btn.getBoundingClientRect(); } catch (e) { return; }
+    try { r = anchor.getBoundingClientRect(); } catch (e) { return; }
     const pw = pop.offsetWidth || 252, ph = pop.offsetHeight || 250;
     const left = Math.max(8, Math.min(window.innerWidth - pw - 8, r.left));
     let top = r.bottom + 6;
     if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
     pop.style.left = Math.round(left) + 'px';
     pop.style.top = Math.round(top) + 'px';
+  }
+  function cbTogglePop(anchor) {
+    const pop = cbPopEl(), btn = anchor || cbBtnEl();
+    if (!pop || !btn) return;
+    if (!pop.hidden) { cbClosePop(); return; }
+    cbOpenPopAt(btn);
   }
 
   /* ---- 代码区复制按钮（全局委托，只读 / 锁定也能复制） ---- */
@@ -1670,6 +2209,9 @@
     if (cur.selFig && !cur.article.contains(cur.selFig)) clearFigSel();
     const r = getRange();
     if (!r) return;
+    /* v0.17.0：光标在图片描述原位框里时不记 lastRange（描述框用完即移除），免得还原选区时指向已移除的节点 */
+    const rcEl = r.commonAncestorContainer && r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : (r.commonAncestorContainer ? r.commonAncestorContainer.parentElement : null);
+    if (rcEl && rcEl.closest && rcEl.closest('.fig-cap-edit')) return;
     cur.lastRange = r.cloneRange();
     syncTbState();
   }
@@ -1863,14 +2405,29 @@
     /* ---- 引用事件（destroy 时移除） ---- */
     inst.onDocDown = (e) => {
       if (!cur || cur !== inst) return;
-      if (e.target.closest && e.target.closest('.bb-dd, #beCodeBtn, #beCodePop, #beSlashPop')) return;
+      if (e.target.closest && e.target.closest('.bb-dd, #beCodeBtn, #beCodePop, #beSlashPop, #beFigBar, .fig-pop, #beFigCrop')) return;
       closePops();
       closeSlash();
+      closeFigPops();
     };
     inst.onKeyDown = (e) => {
       if (!cur || cur !== inst) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = String(e.key || '').toLowerCase();
+      /* v0.17.0：图片描述原位编辑框（figure 内的 figcaption.fig-cap-edit）—— Enter 提交 / Esc 取消 / Ctrl+S 先提交再保存；其余按键交给输入框自己 */
+      const capT = e.target && e.target.closest ? e.target.closest('.fig-cap-edit') : null;
+      if (capT || (cur.figCap && cur.figCap.el === document.activeElement)) {
+        if (k === 'enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); figCapFinish(true, true); return; }
+        if (k === 'escape') { e.preventDefault(); e.stopPropagation(); figCapFinish(false, true); return; }
+        if (mod && k === 's') { e.preventDefault(); e.stopPropagation(); figCapFinish(true, false); if (!cur.readonly) save(); return; }
+        return;
+      }
+      /* v0.17.0 裁剪模式：Enter 完成 / Esc 取消，其余按键不进入正文编辑 */
+      if (figCrop) {
+        if (k === 'escape') { e.preventDefault(); e.stopPropagation(); cancelFigCrop(); }
+        else if (k === 'enter') { e.preventDefault(); e.stopPropagation(); applyFigCrop(); }
+        return;
+      }
       if (mod && k === 's') {
         if (!document.querySelector('#modalRoot .modal-mask')) {
           if (cur.readonly) return;
@@ -1883,7 +2440,10 @@
       /* 选中图片时 Esc 取消选中（弹窗输入框里按 Esc 不算：交给弹窗自己关闭；焦点落在弹窗外也能取消） */
       if (k === 'escape' && cur.selFig) {
         const ae0 = document.activeElement;
-        if (!ae0 || !/^(input|textarea|select)$/i.test(ae0.tagName)) { clearFigSel(); return; }
+        if (!ae0 || !/^(input|textarea|select)$/i.test(ae0.tagName)) {
+          if ((figPop && !figPop.hidden) || (figSizePop && !figSizePop.hidden)) { closeFigPops(); return; }
+          clearFigSel(); return;
+        }
       }
       const active = document.activeElement;
       const inEditor = cur.article.contains(active) || cur.article === active;
@@ -1983,6 +2543,12 @@
     /* ---- 编辑区事件 ---- */
     inst.onInput = (ev) => {
       if (!cur || cur !== inst) return;
+      const capIn = ev && ev.target && ev.target.closest ? ev.target.closest('.fig-cap-edit') : null;
+      if (capIn) {
+        /* v0.17.0：在图片描述原位框里输入：只切换占位提示，不退出图片选中、不写正文历史 */
+        capIn.classList.toggle('is-empty', !String(capIn.textContent || '').trim());
+        return;
+      }
       if (cur.selFig) clearFigSel(); /* 一旦在文字里开始敲键盘，就退出「图片选中」状态 */
       /* 代码区正文输入：同步空态占位符 / 复制按钮可用态 / 标签（标题栏 chrome 不计入正文） */
       if (ev && ev.target) cbSyncFromNode(ev.target);
@@ -2013,7 +2579,7 @@
         cbSync(inCodeBlk); markDirty(); commitSoon();
         return;
       }
-      /* v0.16.0：剪贴板里是图片（截图 / 复制的图）→ 走与工具栏「图片」相同的 insertImageFile（≤ 2 MB、类型校验、随正文保存） */
+      /* v0.16.0：剪贴板里是图片（截图 / 复制的图）→ 走「＋ 插入 → 图片」相同的 insertImageFile（≤ 100 MB、类型校验、随正文保存） */
       const fl = [];
       try { if (cd.files && cd.files.length) Array.from(cd.files).forEach(f => fl.push(f)); } catch (err) { /* ignore */ }
       let img = null;
@@ -2040,7 +2606,7 @@
       try { if (dt.files && dt.files.length) Array.from(dt.files).forEach(f => files.push(f)); } catch (err) { /* ignore */ }
       let img = null;
       for (let i = 0; i < files.length; i++) { if (isImageFile(files[i])) { img = files[i]; break; } }
-      if (!img) { if (files.length) toast('只支持拖入图片文件（png / jpg / gif / webp / bmp / avif，≤ 2 MB）'); return; }
+      if (!img) { if (files.length) toast('只支持拖入图片文件（png / jpg / gif / webp / bmp / avif，≤ 100 MB）'); return; }
       let placed = false;
       try {
         let rng = null;
@@ -2060,6 +2626,8 @@
     });
     articleEl.addEventListener('click', e => {
       if (!cur || cur !== inst || cur.readonly) return;
+      /* v0.17.0：图片描述原位框里的点击交给它自己定位光标（不重新选图、不抢焦点） */
+      if (e.target && e.target.closest && e.target.closest('.fig-cap-edit')) return;
       const fig = e.target && e.target.closest ? e.target.closest('figure.md-figure') : null;
       const a = e.target && e.target.closest ? e.target.closest('a') : null;
       if (fig) {
@@ -2095,7 +2663,7 @@
         if (ia === 'table') insertTable();
         else if (ia === 'image') { const fi = barEl.querySelector('#beFile'); if (fi) { fi.value = ''; fi.click(); } }
         else if (ia === 'hr') insertHr();
-        else if (ia === 'code') cbInsert();
+        else if (ia === 'code') cbTogglePop(barEl.querySelector('#beAddBtn') || insItem);
         return;
       }
       /* v0.14.0 代码区菜单：按钮开关 / 菜单项（包裹·插入·取消）/ 语言选择 */
@@ -2178,13 +2746,13 @@
       insertImageFile(f);
       fileIn.value = '';
     });
-    /* 替换选中的图片（≤ 2 MB，转 data URL 存进正文；外链图的 data-md-raw 作废） */
+    /* 替换选中的图片（≤ 100 MB，转 data URL 存进正文；外链图的 data-md-raw 作废） */
     const figFileIn = barEl.querySelector('#beFigFile');
     if (figFileIn) figFileIn.addEventListener('change', () => {
       const f = figFileIn.files && figFileIn.files[0];
       figFileIn.value = '';
       if (!f || !cur || cur !== inst || cur.readonly) return;
-      if (f.size > 2 * 1024 * 1024) { toast('图片不能超过 2 MB（图片会随正文一起保存）'); return; }
+      if (f.size > MAX_IMG_BYTES) { toast('图片不能超过 100 MB（图片会随正文一起保存）'); return; }
       const rd = new FileReader();
       rd.onload = () => {
         if (!cur || cur !== inst || !cur.selFig || !cur.article.contains(cur.selFig)) return;
@@ -2214,6 +2782,7 @@
     const inst = cur;
     if (!inst) return;
     try { if (inst.selFig) inst.selFig.classList.remove('is-sel'); } catch (e) { /* ignore */ }
+    cancelFigCrop(true);
     hideFigBar();
     closeSlash(); /* v0.16.0：斜杠插入菜单不属于任何实例，卸载时收起 */
     cbClearTimers(inst.article); /* v0.14.0：清掉代码区复制按钮的 1.5s 计时器与「已复制」对勾态（草稿快照 / 撤销栈里也不带它） */
@@ -2278,6 +2847,13 @@
       items: function () { return SLASH_ITEMS.map(function (x) { return x[0]; }); }
     },
     keys: showKeysPanel,
+    /* v0.17.0 图片工具（语雀风格悬浮条）：选中 / 属性 / 旋转 / 删除（测试与工具栏共用） */
+    fig: {
+      select: selectFig, meta: figMetaLine, rotate: rotateFig, del: deleteFig,
+      cropping: function () { return !!figCrop; },
+      bar: function () { return figBar; },
+      cap: { edit: editFigAlt, finish: figCapFinish, abort: figCapAbort, active: function () { return !!(cur && cur.figCap); } }
+    },
     /* 测试用：Markdown → 编辑态 HTML → Markdown 往返 */
     editHtmlToMd: editHtmlToMd,
     roundTrip: function (md, itemId, blocks) {

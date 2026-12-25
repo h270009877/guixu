@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.16.1 · 详情工作区体验增强回归测试（静态断言 + 接口数据口径 + 回归）。
+"""归墟 v0.17.0 · 详情工作区体验增强回归测试（静态断言 + 接口数据口径 + 回归）。
 运行：app/.venv/Scripts/python app/tests/test_workspace_v016.py
 """
 import os
@@ -60,8 +60,8 @@ def main():
         be = rd(os.path.join(WEB, "body-edit.js"))
         acss = rd(os.path.join(WEB, "app.css"))
 
-        check("首页 v0.16.1：静态资源版本参数与副标题同步",
-              "v=0.16.1" in idx and "v=0.15.0" not in idx and "本地知识库 · v0.16.1" in idx)
+        check("首页 v0.17.0：静态资源版本参数与副标题同步",
+              "v=0.17.0" in idx and "v=0.15.0" not in idx and "本地知识库 · v0.17.0" in idx)
         check("首页：查找条 #findBar 与 #findInput/#findCount/#findPrev/#findNext/#findClose 就位，计数 aria-live",
               all(x in idx for x in ['id="findBar"', 'id="findInput"', 'id="findCount"', 'id="findPrev"', 'id="findNext"', 'id="findClose"', 'aria-live="polite"']))
         check("首页：星标 #i-star 与向上箭头 #i-chevron-up 已补图标",
@@ -85,10 +85,10 @@ def main():
         check("＋插入菜单：工具栏 #beAddBtn + #beAddPop + #beAddDd",
               'id="beAddBtn"' in be and 'id="beAddPop"' in be and 'id="beAddDd"' in be)
         build = seg(be, "function buildPops() {", "五、编辑命令")
-        check("＋插入菜单：四项 data-add 走同一批命令函数；旧按钮保留",
+        check("＋插入菜单：四项 data-add 走同一批命令函数；表格 / 图片 / 分隔线直接执行，代码块 / 代码区展开代码区菜单；旧重复按钮已移除",
               all(x in build for x in ['data-add="table"', 'data-add="image"', 'data-add="hr"', 'data-add="code"'])
-              and "if (ia === 'table') insertTable();" in be and "else if (ia === 'code') cbInsert();" in be
-              and 'data-bcmd="table"' in be and 'id="beCodeBtn"' in be)
+              and "if (ia === 'table') insertTable();" in be and "cbTogglePop(barEl.querySelector('#beAddBtn') || insItem)" in be
+              and 'id="beCodePop"' in be and 'data-bcmd="table"' not in be and 'id="beCodeBtn"' not in be)
         check("斜杠命令：空段落输入 / 唤出 #beSlashPop，8 条命令，↑↓/Enter/Esc，删占位斜杠后走同一命令",
               "maybeSlash();" in be and "slashEl.id = 'beSlashPop'" in be
               and all(("['" + k + "',") in be for k in ["table", "image", "hr", "code", "h2", "quote", "bullet", "numbered"])
@@ -116,8 +116,9 @@ def main():
         check("拖入图片：按落点插入，非图片拦下并提示",
               "articleEl.addEventListener('drop', e => {" in be and "document.caretRangeFromPoint(e.clientX, e.clientY)" in be
               and "只支持拖入图片文件" in be)
-        check("图片限制未放宽：2 MB 上限 + data:image 白名单不变",
-              "if (file.size > 2 * 1024 * 1024)" in be and "bmp|avif);base64," in be)
+        check("图片大小上限：100 MB（MAX_IMG_BYTES）+ data:image 白名单不变",
+              "const MAX_IMG_BYTES = 100 * 1024 * 1024;" in be and "if (file.size > MAX_IMG_BYTES)" in be
+              and "bmp|avif);base64," in be)
 
         fav = seg(js, "function favKey(lib)", "function esc(s)")
         check("收藏置顶：localStorage 按库分开（gx_fav_v1_），不调接口不改后端",
@@ -138,7 +139,7 @@ def main():
               "e.shiftKey ? -1 : 1" in js and "if (findSt.open) closeFindBar(true);" in js
               and "r.collapse(false); sel.removeAllRanges(); sel.addRange(r);" in js and ".find-bar{" in acss)
 
-        check("v0.16.1 回归 · 保密级别条：sec-row 位于 #detailInfo 内，CSS 用后代选择器 .detail-inner .sec-row（display:flex 横排生效，不再用直接子元素 >）",
+        check("v0.17.0 回归 · 保密级别条：sec-row 位于 #detailInfo 内，CSS 用后代选择器 .detail-inner .sec-row（display:flex 横排生效，不再用直接子元素 >）",
               'id="detailInfo"' in js and 'class="sec-row" id="v5SecRow"' in js
               and ".detail-inner .sec-row{display:flex" in acss and ".detail-inner .sec-row:hover" in acss
               and ".detail-inner > .sec-row" not in acss)

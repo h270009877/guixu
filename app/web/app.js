@@ -656,8 +656,22 @@ function mdMediaBlock(line, itemId, edit) {
   return '';
 }
 
-function mdImageBlock(line, itemId, edit) {
-  /* 独立成行的图片，或原型常见的「图片外链原网页」写法：[![alt](img)](href)；edit=true 时加原子属性与 data-md-raw（图文编辑模式原样保留） */
+/* v0.17.0：图片属性注释行 <!--gx-img w=480 h=300 a=left s=round-->（编辑保存时写在图片上一行，读 / 写共用；只认白名单键值） */
+const IMG_META_RE = /^<!--gx-img\s+([a-z0-9= ]+?)\s*-->$/i;
+function parseImgMeta(line) {
+  const out = {};
+  String(line || '').trim().split(/\s+/).forEach(kv => {
+    const m = kv.match(/^(w|h|a|s)=([a-z0-9]+)$/i);
+    if (!m) return;
+    const k = m[1].toLowerCase(), v = m[2].toLowerCase();
+    if (k === 'w' || k === 'h') { const n = parseInt(v, 10); if (n >= 16 && n <= 6000) out[k] = n; }
+    else if (k === 'a' && (v === 'left' || v === 'center' || v === 'right')) out.a = v;
+    else if (k === 's' && (v === 'round' || v === 'outline' || v === 'shadow')) out.s = v;
+  });
+  return out;
+}
+function mdImageBlock(line, itemId, edit, meta) {
+  /* 独立成行的图片，或原型常见的「图片外链原网页」写法：[![alt](img)](href)；edit=true 时加原子属性（图文编辑模式原样保留） */
   const rawLine = String(line || '').trim();
   let m = rawLine.match(/^\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)$/);
   let alt, src, href = '';
@@ -676,12 +690,22 @@ function mdImageBlock(line, itemId, edit) {
     }
     return '<p class="md-ext-img"' + (edit ? ' contenteditable="false"' + rawAttr : '') + '><span class="chip">' + esc(alt || '图片') + '</span></p>';
   }
-  const img = '<img src="' + esc(local) + '" alt="' + esc(alt) + '" loading="lazy" decoding="async">';
+  const mt = (meta && typeof meta === 'object') ? meta : null;
+  const imgStyle = [];
+  if (mt && mt.w) imgStyle.push('width:' + mt.w + 'px');
+  if (mt && mt.h) imgStyle.push('height:' + mt.h + 'px');
+  if (imgStyle.length) imgStyle.push('max-width:100%');
+  const imgAttr = imgStyle.length ? ' style="' + imgStyle.join(';') + '"' : '';
+  const figCls = 'md-media md-figure' + (mt && mt.s ? ' fig-st-' + mt.s : '');
+  const figSty = (mt && (mt.a === 'left' || mt.a === 'right')) ? ' style="text-align:' + mt.a + '"' : '';
+  const img = '<img src="' + esc(local) + '" alt="' + esc(alt) + '"' + imgAttr + ' loading="lazy" decoding="async">';
   const linked = /^https?:\/\//i.test(href);
   const inner = linked ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' : img;
-  // 编辑模式：带外链的图块整体作为原子块（保留原 Markdown，避免编辑保存时丢失外链）
-  const at = edit ? ' contenteditable="false"' + (linked ? rawAttr : '') : '';
-  return '<figure class="md-media md-figure"' + at + '>' + inner + '</figure>';
+  // 编辑模式：图块整体作为原子块（外链现在由 [![alt](src)](href) 写法承载，编辑保存不再依赖 data-md-raw）
+  const at = edit ? ' contenteditable="false"' : '';
+  /* v0.17.0：同时回写 data-fig-style，重载后「样式」菜单能正确勾选当前项，再保存也不丢样式 */
+  const figAttr = (mt && mt.s) ? ' data-fig-style="' + mt.s + '"' : '';
+  return '<figure class="' + figCls + '"' + at + figSty + figAttr + '>' + inner + '</figure>';
 }
 
 function mdInline(t, itemId) {
@@ -804,9 +828,15 @@ function mdToHtml(md, itemId, blocks, opts) {
   else if (typeof state !== 'undefined' && state.item && state.item.id === itemId) { blkMap = {}; (state.item.office_blocks || []).forEach(b => { if (b && b.id) blkMap[b.id] = b; }); }
   const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
   const out = []; let i = 0; const para = [];
+  let imgMeta = null; /* v0.17.0：紧挨在图片上一行的 gx-img 属性注释，只作用于下一张图片 */
   const flushP = () => { if (para.length) { out.push('<p>' + mdInline(para.join(' '), itemId) + '</p>'); para.length = 0; } };
   while (i < lines.length) {
     const ln = lines[i];
+    const mm = ln.match(IMG_META_RE);
+    if (mm) { flushP(); imgMeta = parseImgMeta(mm[1]); i++; continue; }
+    /* v0.17.0 修复：gx-img 注释与图片之间允许空行（手工编辑 / 旧版序列化会留空行），空行不消耗待用属性 */
+    if (imgMeta && /^\s*$/.test(ln)) { flushP(); i++; continue; }
+    const metaHere = imgMeta; imgMeta = null;
     const bm = ln.match(OF_BLOCK_RE);
     if (bm) { flushP(); out.push(officeBlockCard(bm[1], itemId, blkMap ? (blkMap[bm[1]] || null) : null, edit)); i++; continue; }
     /* 带对齐的段落 / 标题（图文编辑模式的居左 / 居中 / 右对齐）：<p align="center">…</p>、<h2 align="right">…</h2> */
@@ -849,7 +879,7 @@ function mdToHtml(md, itemId, blocks, opts) {
     }
     const mediaHtml = mdMediaBlock(ln, itemId, edit);
     if (mediaHtml) { flushP(); out.push(mediaHtml); i++; continue; }
-    const imgHtml = mdImageBlock(ln, itemId, edit);
+    const imgHtml = mdImageBlock(ln, itemId, edit, metaHere);
     if (imgHtml) { flushP(); out.push(imgHtml); i++; continue; }
     para.push(ln.trim()); i++;
   }

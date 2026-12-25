@@ -1,6 +1,7 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
+> 图片工具栏升级（2026-12-26，v0.17.0）：**语雀风图片悬浮工具条 + 工具栏去重 + 图片上限 100 MB + 「描述」原位编辑框** —— 选中图片后图片上方居中浮出白底圆角条（裁剪 · 旋转 · 宽高 | 链接 · 描述 | 对齐 · 样式 · 更多）；工具栏删重复的表格 / 图片 / 分隔线 / 代码区按钮，统一进「＋ 插入」；图片上限 2 MB → 100 MB；点「描述」改为图片下方居中编辑框（灰色占位「添加图片描述」）。`index.html` 升 `0.17.0`；无头 Chrome 35 项全过，截图 `验收截图_v0.17.0/` 10 张。
 > 界面修复（2026-12-26，v0.16.1）：**修复「信息区 · 保密级别」整块参数排版错乱** —— v0.14.1 把信息区包进 `#detailInfo` 后，该行样式 `.detail-inner > .sec-row`（直接子元素选择器）匹配不到，横排布局丢失，盾牌图标 / 「保密级别 + 徽标」/ 说明 / 四个级别按钮竖着堆在一起；现改为后代选择器 `.detail-inner .sec-row`，恢复「图标在左 · 标题徽标与说明居中 · 公开/内部/私密/机密 四按钮靠右」一行横排（窄屏按钮整组折到下一行不溢出）。`index.html` 版本升 `0.16.1`；`test_workspace_v016.py` 加 1 条静态回归；无头 Chrome 实测 11 项全过，截图 `验收截图_v0.16.1/` 4 张。
 > 界面修正与体验增强（2026-12-26，v0.16.0）：**按《归墟对比语雀与功能追加复述模板》7 项全做 + 1 项暂缓** —— ① 总结引用小标签（`c01/c02`）点击回跳正文同名小节并黄底高亮 2.6 秒；② 菜单「快捷键」只读浮层，按 5 组列真实可用键位；③ 统一「＋ 插入 ⌄」下拉（表格 / 图片 / 分隔线 / 代码块，与旧按钮走同一批命令），空段落输入 `/` 唤出 8 项斜杠菜单（↑↓ / Enter / Esc）；④ 正文粘贴 / 拖入图片（沿用 ≤ 2 MB 与 data URL 类型校验，非图片拦下提示）；⑤ 本机收藏 / 置顶（`localStorage.gx_fav_v1_<库>`，按库分开，不联网不改后台）；⑥ 页内查找 Ctrl+F（仅焦点在详情区域时接管，只扫当前页签、CSS Highlights 全部标黄、Enter / Shift+Enter / Esc）；⑦ 高亮（`<mark>`，Ctrl+Shift+H）/ 清除格式 / 格式刷（仅做 Markdown 能往返的行内格式）。工具栏按钮变多后改为自动换行（1440 宽两行全部可见，不再裁掉「代码区 / ＋插入 / 引用」）。`index.html` 与 8 套测试升 0.16.0；新增 `test_workspace_v016.py` 32 项；全量 19 套 Python 1398 项 + 渲染 / 差异 45 项 + 无头 Chrome 62 项全过 + 截图 `验收截图_v0.16.0/` 12 张。详见下文「对照语雀的体验补充（v0.16.0）」。
 > 界面修正（2026-12-26，v0.15.0）：**按顺序补齐 P0-1 / P0-2 / P0-3 / P1-1 四项** —— ① **P0-1 安全闸门**：正文蓝工具栏「菜单 ▾ → 复制为 AI 上下文」统一读服务端 `export_blocked / export_blocked_reason`，受保护白名单 / 敏感库条目直接弹中文拒绝提示、不写剪贴板；编辑中未保存时改读 `BodyEdit.getMarkdown()` 并提示「已复制 AI 上下文（编辑中内容，尚未保存）」。② **P0-2 切库拦截 + 保存冲突三选一 + aria-live**：`#libSelect` 切库前若正文有未保存修改 → 三选一（继续编辑不切库、下拉框恢复原库 / 放弃修改 / 保存并切换知识库）；保存遇 409 `version_conflict` → `conflictBox` 三选一（继续编辑 / 复制我的修改 / 重新加载最新（放弃我的修改）），选「重新加载最新」经 `reloadLatestItem(id, after)` 重拉后仍继续原动作（打开 / 切库）；`#beState`、`#oeState`、`#oeTailState` 补 `role="status" aria-live="polite" aria-atomic="true"`。③ **P0-3 请求令牌防串条**：`state.reqSeq` + `reqToken / reqStale / invalidateDetailRequests` 覆盖打开条目、总结、相似、日志、版本列表 5 类在途请求，切库 / 切条目后旧响应一律丢弃。④ **P1-1 版本历史**：新增 `app/server/services/versions.py` + 3 个接口（`GET /items/{id}/versions`、`GET /items/{id}/versions/{n}`、`POST /items/{id}/versions/{n}/restore`），恢复 = 旧快照正文存为新版本（旧快照不删、元数据不变、写 `version_restore` 事件）；前端版本页签渲染列表 / 懒加载查看 / LCS 行级差异对比 / 确认恢复，接口不可用时回退原静态「当前版本」页。`index.html` 与 8 套测试升 0.15.0；新增 `test_workspace_v015.py` 42 项 + `test_workspace_diff.js` 8 项；无头 Chrome 实测 35 项全过 + 截图 `验收截图_v0.15.0/` 01–15。详见下文「安全闸门 · 切库守卫 · 请求令牌 · 历史版本（v0.15.0）」。
@@ -60,7 +61,8 @@
 | M6.23 | v0.14.1 | 历史 | **折叠 / 展开信息区按钮移到标题后面，折叠只收起信息区、不含标题（用户一张批注截图）**：`renderDetail` 把标题包进 `.doc-title-row`（`h1#docTitle` + `#btnInfoFold.tabs-fold`，`aria-controls="detailInfo"`，原在 `#detailTabs` 末尾已移出，页签栏只留 5 个页签）；标题以下全部信息包进 `#detailInfo`（`.detail-info`）；`#detail.info-folded` 只隐藏 `#detailInfo`，标题始终保留；样式改为标题行 flex（标题占满剩余宽、按钮贴标题行右缘并与第一行垂直居中、胶囊 / 浅绿折叠态 / 箭头翻转照旧）；`localStorage.gx_info_fold` 行为不变；`test_item_ops.py` 两条折叠静态断言同步（总数不变 102 项），全量 17 套 1374 项 + 渲染 37 项全过；无头 Chrome 实测 28 项全过 + 截图 `验收截图_v0.14.1/` 01–04 |
 | M6.24 | v0.15.0 | 本提交 | **P0-1 安全闸门 + P0-2 切库拦截 / 冲突三选一 / aria-live + P0-3 请求令牌 + P1-1 版本历史三接口与页签**：`onBodyMenu('ctx')` 读 `export_blocked / export_blocked_reason`（白名单 → 「处于『受软件保护』状态」；敏感库 → 「位于敏感库」），未保存读 `BodyEdit.getMarkdown()` 提示「编辑中内容，尚未保存」；`#libSelect.onchange` 接 `OfficeUI.closeEmbed` 关闭嵌入编辑器，再以 `BodyEdit.unsavedBox(() => go(), '并切换知识库')` 弹三选一，选「继续编辑」恢复下拉值、不切库；`save(after)` 遇 `version_conflict` 弹 `conflictBox(inst, after)`（继续编辑 / 复制我的修改 `#cfCopy` / 重新加载最新 `#cfReload` → `reloadLatestItem(id, after)`）；`#beState / #oeState / #oeTailState` 加 `role="status" aria-live="polite" aria-atomic="true"`；`reqToken / reqStale / invalidateDetailRequests` 覆盖 open / summary / similar / events / versions；`services/versions.py`：`list_versions / get_version / restore_version` 三个函数；前端 `renderVerLegacy / getVersionMd / versionLineDiff / paintVersions / bindVersionTab / versionRestorePrompt / doRestoreVersion`，接口失败回退静态页；`test_workspace_v015.py` 42 项 + `test_workspace_diff.js` 8 项，全量通过；无头 Chrome 35 项全过 + 截图 `验收截图_v0.15.0/` 01–15 |
 | M6.25 | v0.16.0 | 历史 | **对照语雀的体验补充（7 项）**：总结引用回跳（`jumpToCitation` 读 `citations[ref].heading`，切正文页签 + `.ref-flash`）、快捷键帮助（`showKeysPanel` 5 组 18 键）、统一「＋ 插入」下拉（`#beAddDd/#beAddBtn/#beAddPop`）+ 空段落 `/` 斜杠菜单（`#beSlashPop` 8 项，↑↓ / Enter / Esc）、粘贴 / 拖入图片（沿用 2 MB + data URL 校验，非图片拦下）、本机收藏置顶（`localStorage.gx_fav_v1_<库>`，列表星标 + 详情 `#btnFav`，零写请求、刷新保留、按库隔离）、页内查找 Ctrl+F（仅详情聚焦接管、只扫 `#tabBody`、CSS Highlights、Esc 收成光标）、高亮 `<mark>` / 清格式 / 格式刷（仅 Markdown 可往返的行内格式）；修复清格式祖先循环误拆 `<p>/<article>` 与斜杠命令删占位 `/` 后光标丢失；工具栏自动换行（1440 宽两行全可见）。 `test_workspace_v016.py` 32 项；全量 19 套 Python 1398 项 + JS 45 项 + 无头 Chrome 62 项全过，截图 `验收截图_v0.16.0/` 12 张 |
-| M6.26 | v0.16.1 | 本提交 | **修复「信息区 · 保密级别」参数排版错乱**：`.detail-inner > .sec-row`（直接子元素）在 v0.14.1 包进 `#detailInfo` 后失效 → 改 `.detail-inner .sec-row` / `:hover`；恢复一行横排（图标 | 标题·徽标·说明 | 四个级别按钮），卡片底 / 边 / 圆角回来；测试 `test_workspace_v016.py` 33 项；无头 Chrome 实测 11 项全过（`验收截图_v0.16.1/` 4 张） |
+| M6.26 | v0.16.1 | 历史 | **修复「信息区 · 保密级别」参数排版错乱**：`.detail-inner > .sec-row`（直接子元素）在 v0.14.1 包进 `#detailInfo` 后失效 → 改 `.detail-inner .sec-row` / `:hover`；恢复一行横排（图标 | 标题·徽标·说明 | 四个级别按钮），卡片底 / 边 / 圆角回来；测试 `test_workspace_v016.py` 33 项；无头 Chrome 实测 11 项全过（`验收截图_v0.16.1/` 4 张） |
+| M6.27 | v0.17.0 | 本提交 | **图片工具栏升级（语雀风浮条 + 去重 + 100 MB + 描述原位编辑）**：`FIG_BAR_HTML` 8 按钮三组（`data-fig=crop/rotate/size/link/alt/align/style/more`），定位在图片上方居中；选中蓝框 2px #3370FF；裁剪 `#beFigCrop` 8 手柄 / Enter 或点框外完成 / Esc 取消；旋转 90°；宽高面板 `#beFigSizePop`（16–6000、锁比例高记 auto）；链接弹窗；对齐 / 样式 / 更多菜单 `#beFigPop`（3 / 4 / 3 项）；属性写图片上一行 `<!--gx-img w= a= s=-->`。工具栏去重：旧表格 / 图片 / 分隔线 / 代码区按钮移除，统一进 `#beAddPop`（代码区入口展开原菜单）。`MAX_IMG_BYTES = 100 MB`。`editFigAlt` 改为原位框 `figcaption.fig-cap-edit`（占位「添加图片描述」、Enter / 失焦提交、Esc 取消、随图片对齐）。修复：gx-img 注释与图片同块输出 + 读入容忍空行、回写 `data-fig-style`、`figStyleOf` 兜底类名。`test_workspace_v017.py` 22 项；无头 Chrome 35 项全过，截图 `验收截图_v0.17.0/` 10 张 |
 
 ## 目录
 
@@ -355,6 +357,31 @@ node tests/test_md_render.js                             # 37 项：正文 Markd
 - **版本与测试**：`index.html` 全部 `?v=` 与副标题升 `0.16.0`，8 套测试版本号同步；新增 `app/tests/test_workspace_v016.py` 32 项；全量 19 套 Python 测试 1398 项、`test_md_render.js` 37 项、`test_workspace_diff.js` 8 项全部 `FAIL 0`。
 - **实测**（无头 Chrome 150 + CDP，1440×900；临时服务 8766 + 临时数据副本，正式 8765 未受测；截图 `验收截图_v0.16.0/` 12 张，62 项断言全过）：引用回跳与找不到提示、快捷键浮层 5 组 18 键、高亮保存重载 / 再点取消 / 快捷键两次不套娃、加粗→清格式保留文字、颜色→格式刷套用→Esc 取消 / 无格式提示、颜色 + 高亮保存重载、＋插入 4 项与 Esc 收起、斜杠菜单 8 项 ↑↓ Esc 重唤、默认 Enter 插表格 / ↓ 到图片 / 点引用、非空段与代码区不触发、粘贴 / 拖入图片 / 超过 2 MB 拒绝 / 多图只插一张 / 纯文本粘贴回归 / 保存重载、列表星标置顶零写请求、刷新仍在、详情按钮取消再收藏、按库隔离、Ctrl+F 打开 / 1-3 处计数与 CSS 高亮 / Enter Shift+Enter / 无匹配 / Esc 收成光标 / 列表焦点与弹窗不接管 / 切页签自动关 / 办公嵌入态让位。
 - **冲突与取舍**：① 暂缓 4 项（自动保存 + 刷新后草稿恢复：与敏感库「明文不落盘」底线冲突；单机批注：需新增存储与 UI，本轮不做；导出只读副本：导出闸门已由 P0-1 收紧；图片缩放：Markdown 序列化会丢尺寸）——不做假按钮；② 未触碰他人未提交的 6 个后端文件与未跟踪文件；③ 收藏只存在浏览器 `localStorage`，换电脑 / 清缓存不跟随（与「不联网、不改后台」一致）；④ 工具栏自动换行后操作条高约 77px，正文区高度 / 大纲吸顶位置同步按 78px 修正。
+
+## 图片工具栏升级（v0.17.0）
+
+**需求**（用户三张批注截图 + 上一轮要求）：① 图片选中的浮动工具条换成语雀那种；② 正文工具栏去掉重复的「表格 / 图片 / 分隔线」等按钮，只留「＋ 插入」入口（代码区也收进去）；③ 图片大小上限从 2 MB 放宽到 100 MB；④ 点「描述」不要弹窗，直接在图片下方居中出编辑框，空的时候灰字提示「添加图片描述」，输入后提示消失。
+
+**做法**（`app/web/body-edit.js`、`app/web/app.js`、`app/web/app.css`）：
+
+- **语雀风图片浮条**：选中图片 → 图片上方 10px 居中浮出白底圆角条（放不下自动翻到图片下方），8 个按钮分三组：`裁剪 · 旋转 · 宽高` | `链接 · 描述` | `对齐 ▾ · 样式 ▾ · 更多 ▾`；选中图片 2px 蓝框 `#3370FF`。
+  - 裁剪：遮罩层 + 8 个拖动手柄（`#beFigCrop`）；点框外或 Enter 完成、Esc 取消、滚动 / 改窗口大小退出；没动框不裁剪并提示。
+  - 旋转：顺时针 90°，用 canvas 重画后写回 data URL（原来设过宽高则宽高互换）。
+  - 宽高：面板输入宽 / 高（16–6000）、勾「锁定比例」时改宽自动算高、应用时高记 `auto` 保持原比例、可「恢复原尺寸」。
+  - 链接：弹窗填 `http(s)://`，包 `a[href]`，留空移除。
+  - 对齐：左 / 中 / 右；样式：默认 / 圆角 / 描边 / 阴影；更多：替换图片 / 恢复默认样式 / 删除图片（红色 danger）。
+  - 属性写在图片上一行 `<!--gx-img w=120 h=300 a=right s=round-->`（默认外观不写，普通图片输出不变）；读写共用 `parseImgMeta`（白名单键值、越界忽略、只作用于紧邻下一张图）；带链接仍写 `[![alt](src)](href)`。
+- **工具栏去重**：主工具栏移除「表格 / 图片 / 分隔线」及「代码区 ▾」旧按钮，统一进「＋ 插入」下拉（表格 / 图片 ≤ 100 MB / 分隔线 / 代码块 · 代码区 ›）；点「代码块 / 代码区 ›」展开原代码区菜单（包裹选区 / 插入 / 取消 + 7 种语言），弹出位置在「＋ 插入」按钮正下方；工具栏仍两行、不横向溢出。
+- **图片上限 100 MB**：`MAX_IMG_BYTES = 100 * 1024 * 1024`（粘贴 / 拖入 / 下拉 / 斜杠 / 替换 / 提示文案同步）；仍是转 data URL 随正文保存。
+- **描述原位编辑**：点「描述」→ 图片下方紧跟 `figcaption.fig-cap-edit`（contenteditable）；空时 `is-empty` 由 `::before` 显示灰色「添加图片描述」，一输入即消失；Enter 或失焦提交写回 `alt`（空描述即清空），Esc 取消；再次点「描述」回显已提交文字；框随图片对齐（默认在图片正下方精确居中，左 / 右对齐时贴齐图片同侧）。
+
+**实测中发现并修掉的 3 个问题**：
+
+1. 保存后 `gx-img` 注释行和图片之间多了一个空行，重新打开条目时宽高 / 对齐 / 样式全丢 → 序列化改为注释与图片同块输出（`<!--gx-img ...-->\n![...]`），读入时空行不再消耗待用属性（兼容旧版带空行的正文）。
+2. 重载后 `fig-st-round` 类有了但 `data-fig-style` 属性没回写，导致「样式」菜单显示「默认」、再保存丢样式 → `mdImageBlock` 回写属性，`figStyleOf` 同时兜底按类名判断。
+3. 图片右对齐时「描述」框按整个正文宽度居中，跑到离图片 300px 的地方 → 按图片对齐方式设置左右外边距，居中时仍由 `margin:auto` 精确居中。
+
+**测试**：新增 `app/tests/test_workspace_v017.py` 22 项（静态 + E2E）；含版本号的 11 套全部 FAIL 0（v017 22、v016 33、body_workbench 50、item_ops 102、v015 42、m6 133、office 116、office_blocks 80、office_mind_chart 55、plugin 157、sniffer 115）；JS `test_md_render.js` 43 项、`test_workspace_diff.js` 8 项全过；无头 Chrome + CDP 实测 35 项全过（截图 `验收截图_v0.17.0/` 10 张、`验收结果_v0.17.0.json`）。
 
 ## 修复保密级别条排版（v0.16.1）
 

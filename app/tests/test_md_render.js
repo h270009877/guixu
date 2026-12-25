@@ -63,5 +63,16 @@ h = ctx.mdToHtml('```cmd\n```', ID);
 check('empty code block disabled', h.includes('data-empty="1"') && h.includes('aria-disabled="true"') && h.includes('<code class="language-cmd"></code>'), h);
 check('python-repl label Python', ctx.mdToHtml('```python-repl\n>>> 1+1\n2\n```', ID).includes('<code class="language-python-repl">&gt;&gt;&gt; 1+1\n2</code>'), '');
 check('lang attr sanitized', ctx.mdToHtml('```<b>x\n1\n```', ID).includes('data-language="plaintext"') && !ctx.mdToHtml('```<b>x\n1\n```', ID).includes('data-language="<'), '');
+/* v0.17.0 图片属性注释行（gx-img w/h/a/s）→ 读模式同样还原宽高 / 对齐 / 样式 / 链接 */
+h = ctx.mdToHtml('<!--gx-img w=480 h=300 a=left s=round-->\n![主图](附件/assets/a.png)', ID);
+check('img meta w/h', h.includes('alt="主图" style="width:480px;height:300px;max-width:100%" loading="lazy"'), h);
+check('img meta align+style', h.includes('<figure class="md-media md-figure fig-st-round" style="text-align:left" data-fig-style="round"><img '), h);
+check('plain img keeps exact old html', ctx.mdToHtml('![主图](附件/assets/a.png)', ID) === '<figure class="md-media md-figure"><img src="' + imgA + '" alt="主图" loading="lazy" decoding="async"></figure>', '');
+h = ctx.mdToHtml('<!--gx-img a=right s=shadow-->\n[![外链图](附件/assets/b.webp)](https://x.test/p.html)', ID);
+check('img meta with link', h.includes('<figure class="md-media md-figure fig-st-shadow" style="text-align:right" data-fig-style="shadow"><a href="https://x.test/p.html" target="_blank" rel="noopener noreferrer"><img src="' + imgB + '" alt="外链图"'), h);
+h = ctx.mdToHtml('<!--gx-img w=99999 a=center s=<b>-->\n![图](附件/assets/a.png)', ID);
+check('img meta out of range ignored', !h.includes('width:99999') && !h.includes('fig-st-') && !h.includes('style="text-align'), h);
+h = ctx.mdToHtml('<!--gx-img w=100 onload=x-->\n![图](附件/assets/a.png)\n\n<!--gx-img w=120-->\n\n中间一段文字\n\n![图](附件/assets/a.png)', ID);
+check('img meta only next image, no injection', !h.includes('onload') && (h.match(/style="width:/g) || []).length === 1 && !ctx.mdToHtml('<!--gx-img w=120-->', ID).includes('gx-img'), h);
 console.log('PASS=' + pass + ' FAIL=' + fail);
 process.exit(fail ? 1 : 0);
