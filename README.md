@@ -1,8 +1,9 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 界面优化（2026-12-25，v0.11.1）：正文右侧「附件」每行右侧新增**独立下载按钮**（小方按钮，`#i-download` 图标，直链原件）；**点文件名改为用本机默认关联程序打开**（后端 `POST /api/v1/items/{id}/file/open` → Windows `os.startfile` / macOS `open` / Linux `xdg-open`，以独立窗口打开，WPS / Office / 播放器 / 解压软件都按系统默认程序），成功 / 失败都有 toast 提示；窄屏正文底部「附件文件」条同样如此。记录见决策记录「v0.11.1 附件行下载按钮与本机打开」。
-> 上一版（v0.11.0）：**知识文档正文内办公块** —— 新建办公类文件改为「**长在知识文档正文里**」：知识文档仍是普通条目（圈不变），在其【正文】页签顶部的「正文内办公块」插入条里选 **文档（.docx）/ 表格（.xlsx）/ 画图（单页 .pptx 画布）/ 数据表（.xlsx）/ PPT（.pptx）**，块以卡片形式嵌在正文中，可单独「打开编辑 / 下载 / 删除」；保存只更新该块与所属知识文档的版本、正文预览，**不新建条目、不替换知识文档**。标准 OOXML 原件放在这篇知识文档自己的 `附件/块-标题-xxxx.<后缀>` 里，WPS Office 与 Microsoft Office 可直接打开、编辑、再保存；详见下文「知识文档正文内办公块（v0.11.0）」。列表左上「新建文件」改为「新建知识文档」；v0.10.0 的独立办公文件接口保留兼容，历史独立办公条目原样保留。记录见决策记录「v0.11.0 知识文档正文内办公块」。
+> 功能新增（2026-12-25，v0.12.0）：**正文内办公块新增「图表」与「思维导图」** —— 插入条由五类扩为七类：文档 / 表格 / **图表** / 画图 / 数据表 / **思维导图** / PPT。**图表**：柱状图 / 条形图 / 折线图 / 面积图 / 饼图 / 环形图，左侧 SVG 实时预览 + 右侧表格改数据，保存为标准 `.xlsx`（真实 Excel 原生图表对象 + 数据表，WPS 表格 / Microsoft Excel 可继续编辑）；**思维导图**：复用开源库 **simple-mind-map 0.14.0-fix.3（MIT License，已核实允许免费商用；直接依赖全部为 MIT / BSD-3-Clause）** 做画布渲染与交互（打开时才按需动态加载），保存为标准 `.xmind`（同时写 XMind 2020+ `content.json` 与 XMind 8 `content.xml`，XMind / WPS 思维导图可打开）。详见下文「图表与思维导图（v0.12.0）」。接口 `POST|GET|PUT|DELETE /items/{item_id}/office-blocks` 的 `kind` 增加 `chart|mind`。记录见决策记录「v0.12.0 正文办公块新增图表与思维导图」。
+> 上一版（v0.11.1）：界面优化 —— 正文右侧「附件」每行右侧新增**独立下载按钮**（小方按钮，`#i-download` 图标，直链原件）；**点文件名改为用本机默认关联程序打开**（后端 `POST /api/v1/items/{id}/file/open` → Windows `os.startfile` / macOS `open` / Linux `xdg-open`，以独立窗口打开，WPS / Office / 播放器 / 解压软件都按系统默认程序），成功 / 失败都有 toast 提示；窄屏正文底部「附件文件」条同样如此。记录见决策记录「v0.11.1 附件行下载按钮与本机打开」。
+> 更早（v0.11.0）：**知识文档正文内办公块** —— 新建办公类文件改为「**长在知识文档正文里**」：知识文档仍是普通条目（圈不变），在其【正文】页签顶部的「正文内办公块」插入条里选 **文档（.docx）/ 表格（.xlsx）/ 画图（单页 .pptx 画布）/ 数据表（.xlsx）/ PPT（.pptx）**，块以卡片形式嵌在正文中，可单独「打开编辑 / 下载 / 删除」；保存只更新该块与所属知识文档的版本、正文预览，**不新建条目、不替换知识文档**。标准 OOXML 原件放在这篇知识文档自己的 `附件/块-标题-xxxx.<后缀>` 里，WPS Office 与 Microsoft Office 可直接打开、编辑、再保存；详见下文「知识文档正文内办公块（v0.11.0）」。列表左上「新建文件」改为「新建知识文档」；v0.10.0 的独立办公文件接口保留兼容，历史独立办公条目原样保留。记录见决策记录「v0.11.0 知识文档正文内办公块」。
 > 上一版：**v0.10.0（新建办公文件五类）** —— 「新建文件」直接创建 文档（.docx）/ 表格（.xlsx）/ 画图 / 数据表（.xlsx）/ PPT（.pptx）五类独立条目，内置编辑器（参考语雀体验）写回条目 `附件/` 里的标准 OOXML 原件（详见下文「旧版：独立办公文件条目（v0.10.0，保留兼容）」）。记录见决策记录「v0.10.0 新建办公文件五类」。
 > 基础版本：**v0.9.0（M1–M6 + 页面结构嗅探器 + 页面模块清单 / 站点规则库 + 浏览器采集插件 / 规则管理）** —— FastAPI 本地服务 + 原生 JS 界面 + Chrome/Edge 轻量采集插件；覆盖「浏览器采集 / 结构嗅探 → 模块勾选 → 采集 → 合规 → 密级/保护 → 检索 → 展示（工作台/总结页/标签/关系谱/相似推荐）→ AI 智能分析 → 图文笔记导出 → 本地备份与 `.kbpack` 迁移」完整闭环。
 > 实测（2026-12-25）：已用真实数据跑通全链路——文本入库、合规校验/重构/新建、总结页闭环、DeepSeek 真实分析（台账 1 条）、图文笔记与知识包导出、嗅探规则 + 按模块抓取、PDF/TXT 文档抓取、白名单保护、备份/校验（最新 `2026-12-25_v0003`，86 文件）；电商视觉知识库 10 条 · 4 条已确认总结。记录见决策记录「v0.9.0 全链路真实数据实测」。
@@ -28,7 +29,8 @@
 | M6.7 | v0.9.0 | 历史提交 | 浏览器采集插件（MV3，`app/extension/`，Chrome/Edge 开发者模式加载）：只读当前页已渲染 HTML → 本机预检 / 按模块采集 / 文档直采；配对码 + 设备令牌（`设置/插件令牌.json` 只存 sha256）· 规则库管理（列表 / 改名 / 启停 / 删除 + 设置页面板，`/plugin/rules` 与 `/sniff/rules` 增补）· 结构指纹 v2（仅资料主体默认采用模块骨架，旧规则保留不命中）· 修复 R2（网页端导入弹窗不再隐式开启出站总开关，改为显式按钮）· 版本升 v0.9.0 |
 | M6.8 | v0.10.0 | 本提交 | **新建办公文件五类**（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：语雀式内置编辑器（文档富文本 + 表格、表格公式求值 + 单元格样式、数据表字段/视图/筛选搜索、画布图形 9 工具 + 自由画笔 + 图片、多页 PPT + 版式 + 缩略图 + 备注 + 放映）；OOXML 原件存条目 `附件/`，WPS / Microsoft Office 兼容；`POST /items/new-file` 五类 + `GET|PUT /items/{id}/office`；开源基础：python-docx（MIT）/ openpyxl（MIT）/ python-pptx（MIT）/ Pillow（MIT-CMU），全部允许免费商用 |
 | M6.9 | v0.11.0 | 本提交 | **知识文档正文内办公块**（概念更正：办公文件长在知识文档正文里，不是独立文档，也不替换知识文档）：`POST|GET|PUT|DELETE /items/{item_id}/office-blocks`（`kind=doc|sheet|draw|table|ppt`）；正文标记行 `<!--office-block:blk_xxxxxxxx-->` + 卡片 `.of-block`（打开编辑 / 下载 / 删除）；块原件存知识文档自己的 `附件/块-标题-xxxx.<后缀>`，清单 `清单.json` 增 `office_blocks` 摘要数组；保存只更新块与所属知识文档版本 / 正文预览，不新增条目；锁定知识文档 → 块只读；复制知识文档 → 块与原件随副本独立复制；新增 `test_office_blocks.py` 80 项 + 浏览器实测 43 项；列表「新建文件」改为新建知识文档，旧独立接口保留兼容 |
-| M6.10 | v0.11.1 | 本提交 | 附件行交互：正文右侧「附件」每行右侧新增**下载按钮**（`a.tf-dl[download]` + `#i-download` 图标），**点文件名改为用本机默认程序打开**（`POST /items/{id}/file/open` → `os.startfile` / `open` / `xdg-open`，白名单与防穿越同下载接口，失败 500 `open_failed`，`GUXU_OPEN_NOOP=1` 供测试不真正拉起）；窄屏底部「附件文件」条同步；`test_item_ops.py` 86 → 100 项；界面实测 18 项 + 真实拉起记事本验证 |
+| M6.10 | v0.11.1 | 历史 | 附件行交互：正文右侧「附件」每行右侧新增**下载按钮**（`a.tf-dl[download]` + `#i-download` 图标），**点文件名改为用本机默认程序打开**（`POST /items/{id}/file/open` → `os.startfile` / `open` / `xdg-open`，白名单与防穿越同下载接口，失败 500 `open_failed`，`GUXU_OPEN_NOOP=1` 供测试不真正拉起）；窄屏底部「附件文件」条同步；`test_item_ops.py` 86 → 100 项；界面实测 18 项 + 真实拉起记事本验证 |
+| M6.11 | v0.12.0 | 本提交 | **正文内办公块新增图表 / 思维导图（五类 → 七类）**：`chart` → `.xlsx` Excel 原生图表（openpyxl 生成 Bar / Bar 横向 / Line / Area / Pie / Doughnut + 可见数据表「图表」+ 隐藏配置表「归墟图表配置」）；`mind` → `.xmind`（ZIP 同时写 XMind 2020+ `content.json` + `metadata.json` 与 XMind 8 `content.xml` + `meta.xml`）；前端新增 `office-chart.js`（SVG 预览 + 数据表编辑）、`office-mind.js`（复用 simple-mind-map 0.14.0-fix.3，MIT 许可证，vendor 原样引入并核验依赖许可）；新增 `test_office_mind_chart.py` 55 项 + 浏览器实测 26 项；`test_item_ops.py` / `test_office.py` / `test_office_blocks.py` 静态断言同步七类；旧 `POST /items/new-file` 的 `kind=chart`（PNG 柱状图）语义保持不变 |
 
 ## 目录
 
@@ -53,12 +55,15 @@
 │  │                       office_common（办公文件公共常量 / 图片资产）· office_service（五类创建 / 打开 / 保存 / 冲突与锁定 / 回滚）·
 │  │                       office_doc（.docx 文档）· office_sheet（.xlsx 表格 + 公式）· office_table（.xlsx 数据表 + 字段 / 视图）·
 │  │                       office_slide（画图单页 .pptx / 多页 PPT .pptx）·
-│  │                       office_blocks（v0.11.0 正文内办公块：标记行 / 块新建 / 打开 / 保存 / 删除 / 摘要）
+│  │                       office_blocks（v0.11.0 正文内办公块：标记行 / 块新建 / 打开 / 保存 / 删除 / 摘要）·
+│  │                       office_chart（v0.12.0 图表 .xlsx 原生图表读写）· office_mind（v0.12.0 思维导图 .xmind 读写，标准库实现）
 │  ├─ web/                 前端（index.html + app.css + app.js + logo.png，原生 JS 无构建；界面 v5 对齐）
 │  │                       + 办公编辑器（v0.10.0）：office.css · office-core.js（外壳 / 保存 / 撤销 / 冲突 / 弹窗）·
-│  │                       office-grid.js（表格 / 数据表）· office-canvas.js（画图画布 / PPT）
+│  │                       office-grid.js（表格 / 数据表）· office-canvas.js（画图画布 / PPT）·
+│  │                       office-chart.js（v0.12.0 图表）· office-mind.js（v0.12.0 思维导图）·
+│  │                       vendor/simple-mind-map/（MIT 开源思维导图库 simple-mind-map 0.14.0-fix.3：JS / CSS / LICENSE / NOTICE.md）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
-│  └─ tests/               15 套自动化测试（共 1236 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               17 套自动化测试（共 1331 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -90,6 +95,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 - **右侧栏「大纲 / 附件」切换标签（v0.9.3）**：`paintOutline` 先在完整状态（未折叠、未切标签）测量两模块的自然内容高度（`measureSideToc`：大纲 = 标题行 + 列表 scrollHeight；附件 = 标题行 + 列表 scrollHeight + 内边距）；`applySideTocTabs` 判断 `大纲自然高度 > 右侧栏高度 × 50%` 或 `附件自然高度 > 右侧栏高度 × 50%` 时给 `#mdToc` 加 `is-tabbed`：顶部显示 `.toc-tabs`（`大纲` / `附件` 两个 tab，选中项加粗 + 金色下划线；最右 `.toc-caret` 下拉箭头点击在两项间切换），只显示当前选中的模块并占满剩余高度（各自内部滚动）；否则保持上下排布（大纲 `flex:1` + 附件 `margin-top:auto` 贴底、附件 `max-height:55%`）。`state.tocTab` 记住用户选中的标签（再次打开条目沿用）；窗口 resize 时 `sizeSideToc` 重算高度并重新判定；无大纲条目（`no-outline`）不出现标签；标签模式下隐藏原标题行 / 折叠按钮，无附件时附件标签页显示「暂无附件」。
 - **知识文档正文内办公块（v0.11.0）**：打开一篇知识文档（普通条目）→「正文」页签顶部出现「＋ 正文内办公块」插入条（文档 / 表格 / 画图 / 数据表 / PPT 五个按钮）→ 选一类、填块标题 →「插入并开始编辑」→ 正文末尾多出一张办公块卡片（预览 + 打开编辑 / 下载 / 删除），并自动弹出全屏编辑器（顶栏标明「正文办公块 · 属于知识文档「<知识文档标题>」」）→ 编辑后 Ctrl+S 保存：只更新该块与所属知识文档的版本 / 正文预览，**列表条目数不变、知识文档标题类型不变**。知识文档被锁定时插入条与删除按钮禁用，卡片变为「只读打开」。列表左上「新建文件」改为「新建知识文档」。详见下文「知识文档正文内办公块（v0.11.0）」。
 - **附件行：右侧下载按钮 + 点文件名用本机默认程序打开（v0.11.1）**：正文右侧「附件」每一行 = 左侧「序号 + 类型图标 + 文件名」（点它 → `POST /items/{id}/file/open` → 用系统默认关联程序打开，如 .docx 用 WPS 文字 / Word、.xlsx 用表格、.pptx 用演示、.mp3 用播放器、.zip 用解压软件；成功提示「已用本机默认程序打开：文件名」，失败提示原因并建议改用下载按钮）+ 中间大小 + 右侧下载按钮（`<a download>`，下载原件）；窄屏（≤1460，右侧栏隐藏）时正文底部「附件文件」条同样每条一个打开链接 + 一个下载按钮。详见下文「附件行交互（v0.11.1）」。
+- **正文内办公块：图表 + 思维导图（v0.12.0）**：「正文」页签顶部插入条变为 7 个按钮（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT）。**图表**：6 种类型（柱 / 条 / 折线 / 面积 / 饼 / 环形），左侧实时 SVG 预览、右侧像填表格一样改类别 / 系列 / 数值，保存为带真实 Excel 图表对象的 `.xlsx`；**思维导图**：复用 MIT 开源库 simple-mind-map 渲染画布（双击节点改字、Tab 加子节点、Enter 加同级、Delete 删除、拖动画布、滚轮缩放），工具栏可切 6 种结构（思维导图 / 逻辑图右·左 / 组织结构图 / 时间轴 / 鱼骨图）与 3 套配色（松墨 / 暖棕 / 靛蓝），保存为标准 `.xmind`（XMind 2020+ 与 XMind 8 双格式）。两者仍是知识文档正文里的块（不新建条目），详见下文「图表与思维导图（v0.12.0）」。
 - **新建办公文件五类（v0.10.0，保留兼容）**：v0.10.0 的「新建文件 → 五类卡片 → 直接建独立办公条目」入口已让位给 v0.11.0；历史独立办公条目原样保留在列表里，仍可用 `GET|PUT /items/{id}/office` 打开 / 保存；`POST /items/new-file` 接口保留兼容。
 - **文本入库**（导入资料弹窗顶部「文本入库」链接）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
 - **导入资料**（左侧栏黑色按钮）：链接 →（可选）**先「嗅探页面结构」→ 弹出「检测到新页面结构」→ 原型 v5「结构分析结果 · 可逐项调整采用 / 排除」卡片**：逐区域显示「采用 / 排除」胶囊按钮（点一下切换，整张卡片也可点）、区域名（正文内容区 / 正文配图 / 作者与发布时间 / 顶部菜单栏 / 底部互动回复区 / 页脚版权区…）、摘要与页面定位选择器，配采用 / 排除计数与全选 / 恢复默认（内嵌 PDF / Markdown 内容块默认采用；**页面全部区域都列出**：正文容器之外的首屏横幅 / 相关推荐 / 侧栏 / 广告位等也各成一个模块，默认排除；命中站点规则时仍列出全部模块并按规则选好状态）结构预览图与区块明细收在「技术详情」折叠里）→ 按勾选抓取（`module_ids`，只入库勾中的模块）→ 抽成 Markdown → 入库（需开启出站总开关；敏感库始终禁止）。嗅探后可改规则名并选择：**取消**（不抓取）、**仅本次跳过**（按当前勾选抓取、不存规则）、**✓ 录入规则库并抓取**（先存/更新站点规则再抓取；同结构页面下次嗅探自动套用）。
@@ -117,13 +123,48 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_plugin.py         # 140 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2
 ./.venv/Scripts/python.exe tests/test_audit_fixes.py    # 29 项：2026-12-25 审计回归（确认令牌并发只放行一次 / 规则库损坏容错 / 原子写与临时文件清理 / 句柄关闭 / 规则单次读盘）
 ./.venv/Scripts/python.exe tests/test_offline_media.py  # 29 项：正文图片 / 视频 / 音频本地化 + 附件读取接口（200/MIME/Range 206/穿越与 XSS 拒绝）+ 导出内嵌 + 前端渲染
-./.venv/Scripts/python.exe tests/test_item_ops.py       # 100 项：条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建弹窗（v0.11.0 正文办公块）+ 附件下载安全与白名单 + 附件「点文件名用本机默认程序打开」接口（200 / 400 / 404 / 500 open_failed / GUXU_OPEN_NOOP）+ 正文右侧栏大纲与附件模块 + 附件行下载按钮 + 页签栏全宽 + 50% 阈值标签 + 办公编辑器挂载点
+./.venv/Scripts/python.exe tests/test_item_ops.py       # 100 项：条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建弹窗（v0.11.0 正文办公块，v0.12.0 扩为七类）+ 附件下载安全与白名单 + 附件「点文件名用本机默认程序打开」接口（200 / 400 / 404 / 500 open_failed / GUXU_OPEN_NOOP）+ 正文右侧栏大纲与附件模块 + 附件行下载按钮 + 页签栏全宽 + 50% 阈值标签 + 办公编辑器挂载点
 ./.venv/Scripts/python.exe tests/test_office.py        # 116 项：v0.10.0 新建办公文件五类（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：创建 / 打开 / 保存往返 / 外部软件改写后读回 / 冲突与锁定 / 回滚 / 旧条目兜底 / 许可证与静态断言
-./.venv/Scripts/python.exe tests/test_office_blocks.py # 80 项：v0.11.0 知识文档正文内办公块（文档 / 表格 / 画图 / 数据表 / PPT）：新建块不改条目数 / 原件落本文附件 / 五类保存往返与外部库重读 / 外部改写读回 / 冲突 409 / 损坏 422 / 缺失 404 / 超限 413 / 锁定只读 / 回滚 / 删除块 / 复制知识文档副本独立 / 旧独立接口兼容
+./.venv/Scripts/python.exe tests/test_office_blocks.py # 80 项：v0.11.0 知识文档正文内办公块（文档 / 表格 / 画图 / 数据表 / PPT；v0.12.0 静态断言同步七类）：新建块不改条目数 / 原件落本文附件 / 五类保存往返与外部库重读 / 外部改写读回 / 冲突 409 / 损坏 422 / 缺失 404 / 超限 413 / 锁定只读 / 回滚 / 删除块 / 复制知识文档副本独立 / 旧独立接口兼容
+./.venv/Scripts/python.exe tests/test_office_mind_chart.py # 55 项：v0.12.0 正文办公块新增图表（.xlsx 原生图表）/ 思维导图（.xmind 双格式）：vendor 与许可证校验和 + 静态断言 + 创建 / 打开 / 保存往返 / 标题文件名同步 / 外部改写读回 / 损坏 422 / 极限清洗 / 锁定只读 / 副本独立 / 删除 / 旧接口兼容
 node tests/test_md_render.js                             # 21 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越）
 ```
 
-共 15 套 1250 项断言（`smoke_test.py` 76 + 上述 14 套）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+共 17 套 1331 项断言（`smoke_test.py` 76 + 上述 16 套）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+
+## 图表与思维导图（v0.12.0）
+
+知识文档「正文」页签顶部的插入条 `#ofIns` 由五类扩为**七类**：文档 / 表格 / **图表** / 画图 / 数据表 / **思维导图** / PPT（顺序 `doc, sheet, chart, draw, table, mind, ppt`）；数据归属、标记行、清单、卡片、锁定 / 复制 / 删除 / 回滚规则与 v0.11.0 完全一致，**不新增条目、不替换知识文档**。
+
+**入口与交互**
+- 插入条点「＋ 图表」→ 弹窗选「图表 · Excel 原生图表（.xlsx）」→ 填块标题 →「插入并开始编辑」→ 图表编辑器：左侧 SVG 实时预览，右侧「图表数据」表格；工具栏 6 个类型按钮（柱状图 / 条形图 / 折线图 / 面积图 / 饼图 / 环形图）、图表标题输入、显示图例开关；数据表可改类别名、系列名、数值，`＋ 类别` / `＋ 系列` 与每行 ×；饼图 / 环形图只用第 1 个系列（「＋ 系列」禁用并提示）。任何改动即时重画预览并显示「● 未保存」，Ctrl+S / 保存 重建 `.xlsx`。
+- 插入条点「＋ 思维导图」→ 弹窗选「思维导图 · XMind 思维导图（.xmind）」（说明写明基于开源 simple-mind-map，MIT 许可证，可免费商用）→ 填标题 →「插入并开始编辑」→ 导图编辑器：画布由 simple-mind-map 渲染（打开时才按需 `import()` 1.6 MB 内核，不拖慢其它页面）；工具栏：结构（思维导图（左右发散）/ 逻辑图（向右）/ 逻辑图（向左）/ 组织结构图（向下）/ 时间轴 / 鱼骨图）、配色（松墨 / 暖棕 / 靛蓝）、↶ 撤销 / ↷ 重做 / 适应画布；画布内：双击节点改文字、Tab 加子节点、Enter 加同级节点、Delete 删除节点、拖动画布平移、滚轮缩放；节点文字编辑框由库自带（vendor CSS 为其 Quill 富文本编辑器样式，导图主体样式由库运行时注入 `<style>`）。默认模型：中心主题 = 块标题 + 3 个「分支主题」。
+- 保存后回到正文：卡片图标区分 `#i-chart`（图表，橙色）/ `#i-mind`（思维导图，靛蓝），元信息行写明「标准 Office 原件（.xlsx），WPS / Office 可打开」或「标准 XMind 原件（.xmind），XMind / WPS 思维导图可打开」；卡片「下载」直接取回 .xlsx / .xmind 原件（`.xmind` 已加入附件下载白名单，MIME `application/vnd.xmind.workbook`）。
+- 块标题同步：图表保存时取 `model.title`；思维导图取根主题（`root.title` 优先，其次 `model.title`）；块标题与原件文件名 `附件/块-<标题前16字>-<块编号后4位>.<后缀>` 一起更新（旧文件清理），所属知识文档标题 / 类型不变。
+
+**图表（`chart` → `.xlsx` 原生 Excel 图表）**
+- 后端 `app/server/services/office_chart.py`（openpyxl 3.1.5，MIT）：可见工作表「图表」A1「类别」、B 列起每系列一列（首行系列名，加粗白字深绿底 `2E4642`、冻结 `B2`），H2 锚定真实 Excel 原生图表对象（`BarChart`（col / bar 横向）、`LineChart`、`AreaChart`、`PieChart`、`DoughnutChart`（holeSize 55））；系列颜色取归墟色板 `2E4642 / B8863B / 3B6FD8 / C0392B / 2F855A / 7C5CBF / 4F7CAC / A14B38`；饼 / 环图只保留第 1 个系列并开启百分比数据标签；隐藏工作表「归墟图表配置」A1 存 JSON `{type, title, showLegend}`。
+- 解析（`parse_chart_xlsx_bytes`）：以原文件里实际图表对象类型为准，图表对象缺失（被其它工具另存丢失）时按隐藏配置 / 图例兜底；`data_only=True` 读公式缓存值；非法数值按 0；上限 60 类别 × 8 系列；坏文件 422 `office_parse_failed`。
+- 归墟模型：`{title, type: "bar|barH|line|area|pie|doughnut", showLegend, categories: [...], series: [{name, values: [...]}]}`；默认模型为柱状图、类别 1月–6月、系列「销售额」`[12, 18, 15, 24, 20, 28]`。
+- 前端 `app/web/office-chart.js`：`OE.chart.mount(root, ctx)`，纯 SVG 预览（`chartSvg`，不引第三方图表库），支持柱 / 条 / 折线 / 面积 / 饼 / 环形，含刻度、网格、图例、百分比标签；数据表用 `input` 事件实时改模型。
+- 旧接口兼容：`POST /items/new-file` 的 `kind=chart` **仍保持 v0.9.1 语义**（生成 PNG 柱状图条目，无 office 指针），不被新图表抢占；新的 `.xlsx` 图表以正文办公块 `POST /items/{id}/office-blocks {kind: chart}` 为准。
+
+**思维导图（`mind` → `.xmind`）与开源许可证核实**
+- 选型：GitHub `wanglin2/mind-map`（npm 包 `simple-mind-map`，版本 `0.14.0-fix.3`），原样放入 `app/web/vendor/simple-mind-map/`：`simpleMindMap.esm.min.js`（1,605,792 字节，SHA-256 `411e7070c212801c447158d218b6d073d8fe37944ce08eb6641a18adc3070e32`）+ `simpleMindMap.esm.min.css`（24,470 字节，SHA-256 `03b2e175936dc13438fb9cb5c4562d3183ecd090410c6bfdb81d65e07e28ca0e`）+ `LICENSE` + `NOTICE.md`；**未改动上游源码**。
+- 许可证核实结论：**MIT License**（`Copyright (c) 2021-2023 The MindMap Team`），允许免费商用、修改、再分发，仅需保留版权与许可声明。核实方式：GitHub 仓库 API 返回 `license.spdx_id = MIT`；仓库 `LICENSE` 原文与本目录 `LICENSE` 一致；npm 包 `package.json` 的 `"license": "MIT"`；再用 npm registry 逐个核对其直接依赖：`@svgdotjs/svg.js` MIT、`deepmerge` MIT、`eventemitter3` MIT、`jszip` MIT OR GPL-3.0-or-later（双许可，按 MIT 使用）、`katex` MIT、`mdast-util-from-markdown` MIT、`pdf-lib` MIT、`quill` BSD-3-Clause、`tern` MIT、`uuid` MIT、`ws` MIT、`xml-js` MIT、`y-webrtc` MIT、`yjs` MIT —— 全部为宽松许可证，可免费商用。文件名、字节数、版本与完整 SHA-256 记录在 `vendor/simple-mind-map/NOTICE.md`。
+- 使用边界：simple-mind-map 只负责画布渲染与编辑交互（前端 `office-mind.js` 动态 `import('/vendor/simple-mind-map/simpleMindMap.esm.min.js')`）；`.xmind` 原件的生成与解析由后端 `app/server/services/office_mind.py` 用 Python 标准库（`zipfile` + `xml.etree` + `json`）独立完成，保存时原子重建、外部软件改写后也能读回。库运行时用 `<style>` 注入导图主体样式（页面 CSP 的 `style-src 'self' 'unsafe-inline'` 已允许），ESM 走 `script-src 'self'` 同源加载，未放宽脚本策略。
+- `.xmind` 双格式（一份 ZIP 同时写两套，兼容新旧版本）：
+  - XMind 2020+：`content.json`（`[{id, class: "sheet", title, rootTopic: {id, class: "topic", title, structureClass, children: {attached: [...]}}}]`）+ `metadata.json`（含归墟自定义字段 `guxuTheme` 记录配色，XMind 忽略未知字段）+ `manifest.json`；
+  - XMind 8：`content.xml`（命名空间 `urn:xmind:xmap:xmlns:content:2.0`，`<sheet><topic id structure-class><title><children><topics type="attached">`）+ `meta.xml` + `META-INF/manifest.xml`。
+  - 解析优先 `content.json`，缺失 / 失败再读 `content.xml`；`structureClass` ↔ 归墟 layout：`org.xmind.ui.map.unbalanced ↔ mindMap`、`org.xmind.ui.logic.right ↔ logicalStructure`、`org.xmind.ui.logic.left ↔ logicalStructureLeft`、`org.xmind.ui.org-chart.down ↔ organizationStructure`、`org.xmind.ui.timeline.horizontal ↔ timeline`、`org.xmind.ui.fishbone.right ↔ fishbone`；配色存 `metadata.json` 的 `guxuTheme`（`default` 松墨 / `amber` 暖棕 / `indigo` 靛蓝），仅剩 XMind 8 `content.xml` 时配色回退 `default`。
+- 归墟模型：`{title, layout, theme, root: {id, title, children: [{id, title, children}]}}`；限制：节点 ≤400、深度 ≤10、单节点标题 ≤200 字（保存时清洗 HTML 标签 / 反转义实体 / 去控制字符 / 空白折叠；非法 id 重新生成；非法 layout / theme 回退；外部 `.xmind` 读取节点 ≤2000）。
+- 兼容证据：生成物用 `zipfile` 重读 `content.json` / `content.xml` 校验结构；`test_office_mind_chart.py` 还模拟外部改写（改 `content.json` 根标题并加节点、只留 XMind 8 `content.xml`、写坏原件 422）后读回。
+
+**自动化验证与界面实测**
+- `tests/test_office_mind_chart.py`（新增，55 项）：vendor 文件 / LICENSE / NOTICE 校验和与静态断言（七类插入、图标、脚本顺序、附件白名单）；思维导图块创建 → `.xmind` 6 个条目 + `content.json` / `content.xml` 结构 → 打开 → 保存（改结构、配色、根标题、加节点）→ 标题 / 文件名同步 → 重开节点 id 不变 → 下载（attachment + `application/vnd.xmind.workbook`）→ 外部改写 `content.json` 读回 → 仅 XMind 8 `content.xml` 读回 → 损坏 422 → 极限清洗（HTML 标签、重复 id、深度 10、节点 400、非法布局 / 配色）；图表块创建 → 默认柱状模型 + `.xlsx` 结构 → 保存折线图（双系列 / 无图例 / 单元格 / 系列色板 / 隐藏配置）→ openpyxl 重读 → 饼图（只留第 1 系列、百分比标签）→ 外部改单元格读回（99）→ 损坏 422；锁定只读 409；复制知识文档块独立；删除块；非法 kind 文案含 `chart（图表）` / `mind（思维导图）`；旧 `new-file` 兼容。
+- 无头 Chrome 实测（真实服务 8766 + 临时数据副本，26 项全部通过；截图在 `验收截图_v0.12.0/`：`70_insert_bar_7kinds.png`、`71_mind_new_modal.png`、`72_mind_editor.png`、`73_mind_editor_saved.png`、`74_mind_card.png`、`75_chart_editor.png`、`76_detail_two_cards.png`、`77_two_cards_scrolled.png`）：新建知识文档 → 插入条 7 按钮 → 插入思维导图 → simple-mind-map 动态 import 渲染 SVG（4 节点）→ **真实双击中心主题 → 编辑框出现 → 全选改字「2026 年度规划（浏览器实测）」→ 点击空白提交** → 点选「分支主题 3」按 **Tab** 新增子节点并输入「浏览器新增子节点」→ 工具栏改「逻辑图（向右）」/ 配色「暖棕」→「● 未保存」→ 保存版本 2（服务端 layout / theme / 新节点 / 文件名同步）→ 关闭回卡片（`#i-mind`、「标准 XMind 原件（.xmind），XMind / WPS 思维导图可打开」）→ 卡片下载 200 + ZIP 头 → 重开持久化一致 → 插入图表 → 默认柱状 6 类别预览 → 点「饼图」6 扇区 + 百分比 → 改标题「渠道占比图」/ 首值 45 / ＋类别 → 保存版本 2 → 卡片（`#i-chart`）→ 下载 200 + spreadsheetml → 重开一致 → 知识文档仍是 `note`、标题不变、正文 2 个占位标记、附件含 `.xmind` 与 `.xlsx`；console 无 error / 无未捕获异常，静态资源全部 200。
+- 回归：全量 17 套 1331 项断言（新增 55 项；`test_item_ops` 100、`test_office` 116、`test_office_blocks` 80 静态断言同步七类）+ 前端渲染 21 项，全部通过。
+- 说明：本机未安装 XMind / WPS / Microsoft Office 桌面环境做「人工点开」验证；`.xmind` 已按 XMind 2020+ 与 XMind 8 两套格式规范写全并用独立解析往返，`.xlsx` 已用 openpyxl 重读真实图表对象与单元格、并验证外部改写可读回。建议首次使用时在 XMind / WPS 思维导图 / Excel 中各打开一件实物确认。
 
 ## 知识文档正文内办公块（v0.11.0）
 
@@ -257,10 +298,10 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 | POST | `/capture-document` | 当前页为文档时按 `capture_web` 直采 |
 | GET / PATCH / DELETE | `/rules`、`/rules/{rule_id}` | 规则列表（`site` / `q`）/ 改名、启用停用 / 删除 |
 
-## 接口（v0.11.1，前缀 `/api/v1`）
+## 接口（v0.12.0，前缀 `/api/v1`）
 
 - 基础：`GET /health`、`GET|POST /libraries`、`POST /libraries/current`、`POST /libraries/{id}/egress`
-- 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`；**正文内办公块（v0.11.0）**：**`POST /items/{item_id}/office-blocks`**（`{kind: doc|sheet|draw|table|ppt, title}` → 在该知识文档正文追加块标记 + 生成 OOXML 原件放入本文 `附件/`，返回 `{ok, item, block, block_id}`，201）、**`GET /items/{item_id}/office-blocks/{block_id}`**（解析原件返回 `model + file_sig + readonly + version`）、**`PUT …`**（`model + expected_version(块版本) + file_sig` → 重建原件并更新块摘要与知识文档版本；409 `office_changed` / `version_conflict` / `item_locked`、404 `office_block_missing` / `office_file_missing`、422 `office_parse_failed`、413 `office_too_large`）、**`DELETE …`**（移除块标记、清单去项、删原件，知识文档保留）；**`POST /items/new-file`**（v0.10.0 旧接口，保留兼容：`kind=doc|sheet|draw|table|ppt` 或 `docx|xlsx|csv|chart` 直接建独立办公条目）、**`GET|PUT /items/{id}/office`**（v0.10.0 旧独立办公条目打开 / 保存，保留兼容）、**`POST /items/{id}/lock`**（`locked=true|false`）、**`POST /items/{id}/duplicate`**、**`DELETE /items/{id}`**（移入回收站，锁定条目 409 `item_locked`）、**`GET /items/{id}/file/{rel_path}`**（`附件/` 白名单文件下载）、**`POST /items/{id}/file/open`**（v0.11.1：`{rel}` → 用本机默认关联程序打开 `附件/` 白名单文件，返回 `{ok, name, rel}`；缺 rel 400 `bad_request`、不存在 / 非法 404、拉起失败 500 `open_failed`；仅本机使用，写接口拒绝跨站 Origin）
+- 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`；**正文内办公块（v0.11.0）**：**`POST /items/{item_id}/office-blocks`**（`{kind: doc|sheet|chart|draw|table|mind|ppt, title}` → 在该知识文档正文追加块标记 + 生成标准原件（OOXML 或 .xmind）放入本文 `附件/`，返回 `{ok, item, block, block_id}`，201；v0.12.0 增 `chart|mind`）、**`GET /items/{item_id}/office-blocks/{block_id}`**（解析原件返回 `model + file_sig + readonly + version`）、**`PUT …`**（`model + expected_version(块版本) + file_sig` → 重建原件并更新块摘要与知识文档版本；409 `office_changed` / `version_conflict` / `item_locked`、404 `office_block_missing` / `office_file_missing`、422 `office_parse_failed`、413 `office_too_large`）、**`DELETE …`**（移除块标记、清单去项、删原件，知识文档保留）；**`POST /items/new-file`**（v0.10.0 旧接口，保留兼容：`kind=doc|sheet|draw|table|ppt` 或 `docx|xlsx|csv|chart` 直接建独立办公条目）、**`GET|PUT /items/{id}/office`**（v0.10.0 旧独立办公条目打开 / 保存，保留兼容）、**`POST /items/{id}/lock`**（`locked=true|false`）、**`POST /items/{id}/duplicate`**、**`DELETE /items/{id}`**（移入回收站，锁定条目 409 `item_locked`）、**`GET /items/{id}/file/{rel_path}`**（`附件/` 白名单文件下载）、**`POST /items/{id}/file/open`**（v0.11.1：`{rel}` → 用本机默认关联程序打开 `附件/` 白名单文件，返回 `{ok, name, rel}`；缺 rel 400 `bad_request`、不存在 / 非法 404、拉起失败 500 `open_failed`；仅本机使用，写接口拒绝跨站 Origin）
 - 保护与治理：`GET /logs`、`GET /logs/verify`、`GET|PATCH /settings`
 - 采集：`POST /capture/web`（支持 `sniff_id`、`module_ids`）、`POST /capture/web/batch`、**`POST /capture/note`**（M6，剪贴板/AI 问答入库）
 - 结构嗅探（v0.8）：**`POST /sniff`**（返回 `modules` / `rule`）、**`GET /sniff/history`**、**`GET /sniff/{sniff_id}`**、**`POST /sniff/rules`**（M6.6，录入 / 更新站点规则：`sniff_id` + `name` + `adopted` / `excluded`，自动命名「[网站名]-[提取模块]」，同站点同结构覆盖更新）、**`GET /sniff/rules?site=&q=`**、**`PATCH /sniff/rules/{rule_id}`**（`name` / `enabled`）、**`DELETE /sniff/rules/{rule_id}`**（v0.9.0 规则管理）

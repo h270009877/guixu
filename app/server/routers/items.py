@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from core import ApiError, Core
 from deps import get_core
 from services import item_ops, notes, office_blocks, office_create, office_service
-from services.office_common import KINDS
+from services.office_common import KINDS, LEGACY_KINDS
 
 router = APIRouter(prefix="/api/v1/items", tags=["items"])
 
@@ -32,6 +32,7 @@ _FILE_MIME = {
     ".xls": "application/vnd.ms-excel",
     ".csv": "text/csv; charset=utf-8", ".md": "text/markdown; charset=utf-8",
     ".txt": "text/plain; charset=utf-8", ".json": "application/json",
+    ".xmind": "application/vnd.xmind.workbook",
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ".ppt": "application/vnd.ms-powerpoint",
     ".pdf": "application/pdf", ".zip": "application/zip",
@@ -95,15 +96,17 @@ def create_item(payload: dict | None = Body(default=None), core: Core = Depends(
 
 @router.post("/new-file", status_code=201)
 def new_office_file(payload: dict | None = Body(default=None), core: Core = Depends(get_core)):
-    """新建办公文件条目（v0.10.0 五类，均为 OOXML，WPS / Microsoft Office 兼容）：
+    """新建办公文件条目（v0.10.0 五类，v0.12.0 增补图表 / 思维导图，均为标准原件，WPS / Microsoft Office / XMind 兼容）：
 
-    doc（文档 .docx）/ sheet（表格 .xlsx）/ draw（画图 单页 .pptx）/ table（数据表 .xlsx）/ ppt（PPT .pptx）。
-    仍兼容 v0.9.1 的 docx / xlsx / csv / chart 四类旧参数。
+    doc（文档 .docx）/ sheet（表格 .xlsx）/ chart（图表 .xlsx 原生图表）/ mind（思维导图 .xmind）/
+    draw（画图 单页 .pptx）/ table（数据表 .xlsx）/ ppt（PPT .pptx）。
+    仍兼容 v0.9.1 的 docx / xlsx / csv / chart 四类旧参数：其中旧参数 chart 继续生成 PNG 柱状图条目（不抢占旧行为），
+    新的 .xlsx 原生图表请用正文办公块接口（POST /items/{id}/office-blocks kind=chart），或前端「在正文中插入 → 图表」。
     """
     b = payload or {}
     kind = str(b.get("kind") or "").strip().lower()
     with core.lock:
-        if kind in KINDS:
+        if kind in KINDS and kind not in LEGACY_KINDS:
             it = office_service.create_office_item(core, b)
         else:
             it = office_create.create_office_item(core, b)

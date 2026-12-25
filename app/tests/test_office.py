@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.11.0 · 新建办公文件（五类：文档 / 表格 / 画图 / 数据表 / PPT）集成测试。
+"""归墟 v0.11.0 · 新建办公文件（五类：文档 / 表格 / 画图 / 数据表 / PPT；v0.12.0 新增图表 / 思维导图，接口测试见 test_office_mind_chart.py）集成测试。
 
 不连接运行中的服务与互联网：临时数据目录 + 测试客户端（TestClient）逐项验证
   1) 新建：doc / sheet / draw / table / ppt 五类 201，附件生成 OOXML 原件，清单 office 指针、事件 office_create、日志；
@@ -13,7 +13,7 @@
   4) 用 python-docx / openpyxl / python-pptx 直接重读生成物，并用它们改写后保存 → 归墟 GET 能读回外部改动（WPS / Office 兼容证据）；
   5) 边界：版本冲突 409 / 外部修改 409 / 锁定 409 + readonly / 回滚（核心更新失败还原原件）/ 损坏 422 / 超大 413 /
        主文件缺失 404 / 非办公条目 400 / 旧条目（无 office 清单）按类型 + 后缀兜底识别 / 复制条目保留 office 指针；
-  6) 前端静态断言：五类弹窗关键标识、三份编辑器脚本与样式文件、开源库与许可证记录。
+  6) 前端静态断言：七类弹窗关键标识、五份编辑器脚本与样式文件、开源库与许可证记录。
 
 运行：app/.venv/Scripts/python app/tests/test_office.py
 """
@@ -217,14 +217,18 @@ def main():
         ogs = open(os.path.join(WEB, "office-grid.js"), encoding="utf-8").read()
         oca = open(os.path.join(WEB, "office-canvas.js"), encoding="utf-8").read()
         ocss = open(os.path.join(WEB, "office.css"), encoding="utf-8").read()
-        check("首页：v0.11.1 + 办公样式与三份编辑器脚本（core / grid / canvas）按顺序引入",
-              all(k in idx for k in ('href="/office.css?v=0.11.1"', 'src="/office-core.js?v=0.11.1"',
-                                     'src="/office-grid.js?v=0.11.1"', 'src="/office-canvas.js?v=0.11.1"',
-                                     'id="i-pen"', 'id="i-undo"', 'id="i-redo"'))
-              and idx.index("/office-core.js") < idx.index("/office-grid.js") < idx.index("/office-canvas.js"), "")
-        check("新建弹窗五类：文档 / 表格 / 画图 / 数据表 / PPT（kind = doc/sheet/draw/table/ppt）",
+        check("首页：v0.12.0 + 办公样式与五份编辑器脚本（core / grid / canvas / chart / mind）+ 思维导图 vendor 样式按顺序引入",
+              all(k in idx for k in ('href="/office.css?v=0.12.0"', 'src="/office-core.js?v=0.12.0"',
+                                     'src="/office-grid.js?v=0.12.0"', 'src="/office-canvas.js?v=0.12.0"',
+                                     'src="/office-chart.js?v=0.12.0"', 'src="/office-mind.js?v=0.12.0"',
+                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.12.0"',
+                                     'id="i-pen"', 'id="i-undo"', 'id="i-redo"', 'id="i-chart"', 'id="i-mind"'))
+              and idx.index("/office-core.js") < idx.index("/office-grid.js") < idx.index("/office-canvas.js")
+              < idx.index("/office-chart.js") < idx.index("/office-mind.js"), "")
+        check("新建弹窗七类：文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT（v0.10 五类 + v0.12 图表 / 思维导图）",
               all(k in js for k in ("doc: { label: '文档', ext: '.docx'", "sheet: { label: '表格', ext: '.xlsx'",
-                                    "draw: { label: '画图', ext: '.pptx'", "table: { label: '数据表', ext: '.xlsx'",
+                                    "chart: { label: '图表', ext: '.xlsx'", "draw: { label: '画图', ext: '.pptx'",
+                                    "table: { label: '数据表', ext: '.xlsx'", "mind: { label: '思维导图', ext: '.xmind'",
                                     "ppt: { label: 'PPT', ext: '.pptx'", "id=\"nfGo\"", "插入并开始编辑", "nfFmt", "nfDesc", "openNewDocModal", "office-blocks"))
               and "kind: 'pptx'" not in js, "")
         check("office-core.js：外壳 + 保存 / 撤销 / 重做 / 对话框 + 文档编辑器（OE.doc）",
@@ -236,9 +240,10 @@ def main():
         check("office-canvas.js：画布渲染器 + 画图（OE.draw）+ PPT（OE.ppt，缩略图 / 版式 / 备注 / 放映）",
               all(k in oca for k in ("OE.draw", "OE.ppt", "renderPageSvg", "createCanvas", "buildLayoutSlide",
                                      "pp-present", "pp-thumb", "enterPresent", "finishEdit")), "")
-        check("office.css：五类编辑器与弹窗样式齐全",
+        check("office.css：七类编辑器与弹窗样式齐全（含 v0.12 图表 .oe-chart/.ch-grid 与思维导图 .oe-mind/.mm-stage）",
               all(k in ocss for k in (".nf-kinds", ".nf-kind", ".nf-desc-box", ".of-hero", ".oe-top", ".oe-tb", ".oe-doc", ".oe-sheet",
-                                      ".oe-dt", ".oe-draw", ".oe-ppt", ".cv-page", ".cv-handle", ".pp-thumb", ".pp-present")), "")
+                                      ".oe-dt", ".oe-draw", ".oe-ppt", ".cv-page", ".cv-handle", ".pp-thumb", ".pp-present",
+                                      ".oe-chart", ".ch-prev", ".oe-mind", ".mm-stage")), "")
         req = open(os.path.join(SERVER, "..", "requirements.txt"), encoding="utf-8").read()
         check("requirements.txt：记录四个办公开源库及可商用许可证（MIT / MIT-CMU / BSD）",
               all(k in req for k in ("python-docx==1.2.0", "openpyxl==3.1.5", "python-pptx==1.0.2", "pillow==11.3.0", "MIT")), "")
@@ -282,7 +287,7 @@ def main():
 
         # 新建参数校验
         r = c.post("/api/v1/items/new-file", json={"kind": "pptx", "title": "未知类型"})
-        check("新建未知 kind（pptx 不是五类之一）→ 400 bad_kind", r.status_code == 400 and ecode(r) == "bad_kind", (r.status_code, r.text[:160]))
+        check("新建未知 kind（pptx 不是合法类型）→ 400 bad_kind", r.status_code == 400 and ecode(r) == "bad_kind", (r.status_code, r.text[:160]))
         r = c.post("/api/v1/items/new-file", json={"kind": "doc", "title": "   "})
         check("新建缺标题 → 400 title_required", r.status_code == 400 and ecode(r) == "title_required", (r.status_code, r.text[:160]))
         long_title = "超长标题" * 40

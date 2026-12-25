@@ -19,6 +19,7 @@ import re
 from core import clean_title, now_iso, read_json, write_json_atomic
 from errors import ApiError
 
+from services import office_mind as OM
 from services import office_service as OSVC
 from services.office_common import KINDS, MAX_BLOCKS, new_id, to_int
 
@@ -130,7 +131,7 @@ def create_block(core, item_id, payload):
     b = payload or {}
     kind = str(b.get("kind") or "").strip().lower()
     if kind not in KINDS:
-        raise ApiError("bad_kind", "办公块类型只能是 doc（文档）/ sheet（表格）/ draw（画图）/ table（数据表）/ ppt（PPT）", 400)
+        raise ApiError("bad_kind", "办公块类型只能是 doc（文档）/ sheet（表格）/ chart（图表）/ draw（画图）/ table（数据表）/ mind（思维导图）/ ppt（PPT）", 400)
     title = str(b.get("title") or "").strip()
     if not title:
         raise ApiError("title_required", "办公块标题必填", 400)
@@ -255,7 +256,13 @@ def save_block(core, item_id, block_id, payload):
     # 块标题：文档块的标题来自编辑器里改的文档标题；其余类型沿用块标题
     old_title = meta.get("title") or "未命名"
     new_title = old_title
-    if kind == "doc" and isinstance(model_in.get("title"), str) and model_in.get("title").strip():
+    if kind == "mind":
+        r_in = model_in.get("root")
+        cand = r_in.get("title") if isinstance(r_in, dict) and isinstance(r_in.get("title"), str) else None
+        cand = cand if (cand and cand.strip()) else (model_in.get("title") if isinstance(model_in.get("title"), str) else "")
+        if cand and cand.strip():
+            new_title = OM.clean_node_title(cand, old_title)[:120]
+    elif kind in ("doc", "chart") and isinstance(model_in.get("title"), str) and model_in.get("title").strip():
         new_title = model_in["title"].strip()[:120]
     fname = _fname(new_title, block_id, K["ext"])
     new_rel = "附件/" + fname
@@ -263,7 +270,7 @@ def save_block(core, item_id, block_id, payload):
     old_manifest = json.loads(json.dumps(manifest, ensure_ascii=False))
     try:
         model = OSVC._sanitize(kind, model_in, folder, new_title)
-        if kind == "doc":
+        if kind in ("doc", "mind", "chart"):
             model["title"] = new_title
         data = OSVC._build(kind, model, folder, new_title)
         if not data:

@@ -15,7 +15,8 @@ const TYPES = {
   dtable: { label: '数据表', short: 'TABLE', icon: 'i-table' },
   pptx: { label: 'PPT 演示', short: 'PPT',  icon: 'i-slides' },
   csv:  { label: 'CSV 数据表', short: 'CSV', icon: 'i-table' },
-  chart: { label: '图表',     short: 'CHART', icon: 'i-img' }
+  chart: { label: '图表',     short: 'CHART', icon: 'i-img' },
+  mind: { label: '思维导图', short: 'MIND', icon: 'i-mind' }
 };
 const CATS = ['设计规范', '提示词库', '项目资料', '客户与报价', '阅读剪藏', '未分类'];
 const SEC_DESC = {
@@ -391,7 +392,7 @@ async function runItemAction(act, id) {
     });
   }
 }
-/* ---------- 正文办公块（v0.11.0）：知识文档是「圈」，办公块（文档 / 表格 / 画图 / 数据表 / PPT）只长在圈的正文里 ----------
+/* ---------- 正文办公块（v0.11.0 五类；v0.12.0 增加 图表 / 思维导图 共七类）：知识文档是「圈」，办公块只长在圈的正文里 ----------
    在知识文档正文中新建办公块 = 在本文正文插入一块可编辑的办公内容：不新建独立条目，不改这篇知识文档的类型、标题、分类与主题；
    保存时生成标准 Office 原件（.docx / .xlsx / .pptx）放在这篇知识文档自己的 附件/ 目录，WPS / Microsoft Office 可直接打开。 */
 const NEWFILE_KINDS = {
@@ -399,10 +400,14 @@ const NEWFILE_KINDS = {
     desc: '像写笔记一样编辑：标题、段落、加粗 / 斜体 / 下划线 / 删除线 / 颜色、对齐、列表、引用、表格、图片、分隔线。保存为标准 .docx，WPS 文字 / Microsoft Word 可直接打开、继续编辑并保存。' },
   sheet: { label: '表格', ext: '.xlsx', icon: 'i-table', fmt: 'Excel 工作簿（.xlsx）',
     desc: '类 Excel 在线表格：多工作表、字体 / 颜色 / 填充 / 边框 / 对齐、合并单元格、数字格式（数值 / 货币 / 百分比 / 日期）、冻结首行、常用公式（SUM、AVERAGE、MIN、MAX、COUNT、IF…）。保存为标准 .xlsx，WPS 表格 / Microsoft Excel 可直接打开。' },
+  chart: { label: '图表', ext: '.xlsx', icon: 'i-chart', fmt: 'Excel 原生图表（.xlsx）',
+    desc: '柱状图 / 条形图 / 折线图 / 面积图 / 饼图 / 环形图：像填表格一样改类别和数值，右侧实时预览，可调图表标题与图例。保存为标准 .xlsx（真实 Excel 图表对象 + 数据表），WPS 表格 / Microsoft Excel 打开即可看到图表并继续编辑。' },
   draw: { label: '画图', ext: '.pptx', icon: 'i-pen', fmt: '单页 PowerPoint 画布（.pptx）',
     desc: '语雀式白板画图：矩形 / 圆角矩形 / 椭圆 / 菱形、文本框、直线 / 箭头、自由画笔、图片，可拖动、缩放、改色、调层级。保存为单页 16:9 .pptx 画布，WPS 演示 / Microsoft PowerPoint 可打开并继续编辑每个图形。' },
   table: { label: '数据表', ext: '.xlsx', icon: 'i-table', fmt: 'Excel 数据表（.xlsx）',
     desc: '带字段类型的数据表：文本、单选（下拉选项）、数字、日期；支持多个视图、筛选、分组、排序、搜索、行高。保存为 .xlsx：单选列是 Excel 下拉列表，日期列是真正的日期格式，WPS 表格 / Excel 均可继续编辑。' },
+  mind: { label: '思维导图', ext: '.xmind', icon: 'i-mind', fmt: 'XMind 思维导图（.xmind）',
+    desc: '基于开源 simple-mind-map（MIT 许可证，可免费商用）：双击节点改文字，Tab 加子节点、Enter 加同级，支持思维导图 / 逻辑图 / 组织结构图 / 时间轴 / 鱼骨图，可拖动画布、滚轮缩放。保存为标准 .xmind 文件，XMind / WPS 思维导图可直接打开继续编辑。' },
   ppt: { label: 'PPT', ext: '.pptx', icon: 'i-slides', fmt: 'PowerPoint 演示文稿（.pptx）',
     desc: '多页幻灯片：标题页 / 标题和内容 / 两栏 / 仅标题 / 空白版式，左侧缩略图管理（新建、复制、删除、上下移动），画布上编辑文字与形状、背景色、备注，一键全屏放映。保存为标准 .pptx。' }
 };
@@ -413,7 +418,7 @@ function openNewDocModal() {
     <div class="field"><label class="lb" for="ndTitle">标题（必填）</label><input id="ndTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘" autocomplete="off"></div>
     <div class="grid2"><div class="field"><label class="lb" for="ndCat">分类（可空，默认未分类）</label><input id="ndCat" maxlength="20" placeholder="如：项目资料" autocomplete="off"></div>
     <div class="field"><label class="lb" for="ndTopic">主题（默认 通用）</label><input id="ndTopic" maxlength="30" value="通用" autocomplete="off"></div></div>
-    <div class="hint">建好后是一篇普通的归墟知识文档。打开它，在正文上方点「＋ 文档 / 表格 / 画图 / 数据表 / PPT」，办公块就长在这篇知识文档的正文里 —— 属于这篇文档、存放在它自己的 <code>附件/</code> 目录，保存为标准 Office 文件（.docx / .xlsx / .pptx），WPS / Microsoft Office 可直接打开编辑。新建知识文档本身不会生成独立的 Office 条目。</div>
+    <div class="hint">建好后是一篇普通的归墟知识文档。打开它，在正文上方点「＋ 文档 / 表格 / 图表 / 数据表 / 思维导图 / 画图 / PPT」，办公块就长在这篇知识文档的正文里 —— 属于这篇文档、存放在它自己的 <code>附件/</code> 目录，保存为标准 Office 文件（.docx / .xlsx / .pptx）或 .xmind 思维导图，WPS / Microsoft Office / XMind 可直接打开编辑。新建知识文档本身不会生成独立的办公条目。</div>
     <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="ndGo" type="button">创建并打开</button></div>`, 'nf-modal');
   $('#ndGo').onclick = () => once($('#ndGo'), async () => {
     const title = ($('#ndTitle').value || '').trim();
@@ -439,13 +444,13 @@ function openNewFileModal(kind, forItemId) {
     <div class="nf-kinds" role="tablist" aria-label="办公块类型">${Object.keys(NEWFILE_KINDS).map(key => `<button type="button" class="nf-kind${key === k0 ? ' on' : ''}" data-nfk="${key}" aria-pressed="${key === k0}"><svg class="ic"><use href="#${NEWFILE_KINDS[key].icon}"></use></svg><b>${esc(NEWFILE_KINDS[key].label)}</b><i>${esc(NEWFILE_KINDS[key].ext)}</i></button>`).join('')}</div>
     <div class="nf-desc-box"><b id="nfFmt"></b><p class="nf-desc" id="nfDesc"></p></div>
     <div class="field"><label class="lb" for="nfTitle">办公块标题（必填）</label><input id="nfTitle" maxlength="120" placeholder="如：2026 年 1 月投流复盘报告" autocomplete="off"></div>
-    <div class="hint">这块办公内容会长在这篇知识文档的<b>正文里</b>（正文末尾出现一张卡片，可随时打开编辑或下载）：它属于这篇知识文档、不新建独立条目，也不改这篇文档的标题、分类与主题；保存时写成标准 Office 文件（.docx / .xlsx / .pptx）放在本文自己的 <code>附件/</code> 目录，WPS / Microsoft Office 可直接打开。</div>
+    <div class="hint">这块办公内容会长在这篇知识文档的<b>正文里</b>（正文末尾出现一张卡片，可随时打开编辑或下载）：它属于这篇知识文档、不新建独立条目，也不改这篇文档的标题、分类与主题；保存时写成标准 Office 文件（.docx / .xlsx / .pptx）或 .xmind 思维导图，放在本文自己的 <code>附件/</code> 目录，WPS / Microsoft Office / XMind 可直接打开。</div>
     <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="nfGo" type="button">插入并开始编辑</button></div>`, 'nf-modal');
   const setKind = (key) => {
     state._nfKind = key; const K = NEWFILE_KINDS[key];
     document.querySelectorAll('.nf-kind').forEach(b => { const on = b.dataset.nfk === key; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     $('#nfFmt').textContent = K.label + ' · ' + K.fmt; $('#nfDesc').textContent = K.desc;
-    const t = $('#nfTitle'); if (t) t.placeholder = '如：' + (key === 'doc' ? '2026 年 1 月投流复盘报告' : key === 'sheet' ? '2026 年 1 月销售统计' : key === 'draw' ? '活动流程画布' : key === 'table' ? '客户跟进台账' : '季度工作汇报');
+    const t = $('#nfTitle'); if (t) t.placeholder = '如：' + (key === 'doc' ? '2026 年 1 月投流复盘报告' : key === 'sheet' ? '2026 年 1 月销售统计' : key === 'chart' ? '2026 年 1 月销售图表' : key === 'mind' ? '2026 年度规划思维导图' : key === 'draw' ? '活动流程画布' : key === 'table' ? '客户跟进台账' : '季度工作汇报');
   };
   document.querySelectorAll('.nf-kind').forEach(b => b.onclick = () => setKind(b.dataset.nfk));
   setKind(k0);
@@ -559,6 +564,12 @@ function mdInline(t, itemId) {
   return s.replace(/\u0000(\d+)\u0000/g, (m, n) => '<code>' + esc(codes[Number(n)]) + '</code>');
 }
 
+/* 办公块原件兼容说明（卡片元信息行用）：思维导图是标准 .xmind，其余是标准 Office 原件 */
+function kindCompat(kind, ext) {
+  if (kind === 'mind') return '标准 XMind 原件（.xmind），XMind / WPS 思维导图可打开';
+  return `标准 Office 原件（${ext || ''}），WPS / Office 可打开`;
+}
+
 /* 正文里的办公块：正文.md 中单独一行 <!--office-block:blk_xxx--> → 渲染为内嵌办公块卡片（属于当前知识文档） */
 const OF_BLOCK_RE = /^\s*<!--\s*office-block:(blk_[a-z0-9]+)\s*-->\s*$/;
 function officeBlockCard(bid, itemId, b) {
@@ -576,7 +587,7 @@ function officeBlockCard(bid, itemId, b) {
     `<div class="ofb-ic"><svg class="ic"><use href="#${esc(ic)}"></use></svg></div>` +
     `<div class="ofb-main"><div class="ofb-top"><b class="ofb-title">${esc(b.title || b.filename || '未命名')}</b><span class="ofb-kind">${esc(label)} · ${esc(ext)}</span></div>` +
     `<div class="ofb-desc">${esc(pv)}</div>` +
-    `<div class="ofb-meta">${esc(b.filename || '')} · ${esc(fmtSize(b.size || 0))}${b.saved ? ' · 保存于 ' + esc(fmtTime(b.saved)) : ''} · 标准 Office 原件（${esc(ext)}），WPS / Office 可打开</div></div>` +
+    `<div class="ofb-meta">${esc(b.filename || '')} · ${esc(fmtSize(b.size || 0))}${b.saved ? ' · 保存于 ' + esc(fmtTime(b.saved)) : ''} · ${esc(kindCompat(b.kind, ext))}</div></div>` +
     `<div class="ofb-acts"><button class="btn btn-soft sm" type="button" data-ofb="open" data-bid="${esc(b.id)}">${locked ? '只读打开' : '打开编辑'}</button>` +
     `<a class="btn sm" href="${esc(href)}" download title="下载这块办公内容的标准 Office 原件">下载</a>` +
     `<button class="btn btn-ghost sm" type="button" data-ofb="del" data-bid="${esc(b.id)}"${locked ? ' disabled title="已锁定：请先解锁"' : ''}>删除</button></div></div>`;
@@ -816,6 +827,7 @@ function attIcon(f) {
   const e = String(f.ext || '').toLowerCase();
   if (e === 'xlsx' || e === 'xls' || e === 'csv') return 'i-table';
   if (e === 'pptx' || e === 'ppt') return 'i-slides';
+  if (e === 'xmind') return 'i-mind';
   if (e === 'png' || e === 'jpg' || e === 'jpeg' || e === 'gif' || e === 'webp') return 'i-img';
   return 'i-doc';
 }

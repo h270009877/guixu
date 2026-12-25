@@ -170,7 +170,7 @@ def delete_item(core, item_id):
 
 # ---------- 附件清单（详情页右侧「附件」模块 / 窄屏正文底部下载条） ----------
 _FILE_SUFFIXES = (
-    ".docx", ".doc", ".xlsx", ".xls", ".csv", ".pptx", ".ppt",
+    ".docx", ".doc", ".xlsx", ".xls", ".csv", ".pptx", ".ppt", ".xmind",
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf",
     ".mp3", ".wav", ".m4a", ".ogg", ".mp4", ".mov", ".webm",
     ".md", ".txt", ".json", ".zip", ".rar", ".7z",

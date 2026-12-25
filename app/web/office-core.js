@@ -4,7 +4,9 @@
 (function () {
   const OE = window.OfficeEditors = window.OfficeEditors || {};
   const O = window.OfficeUI = {};
-  const ICON = { doc: 'i-doc', sheet: 'i-table', draw: 'i-pen', table: 'i-table', ppt: 'i-slides' };
+  const ICON = { doc: 'i-doc', sheet: 'i-table', chart: 'i-chart', draw: 'i-pen', table: 'i-table', mind: 'i-mind', ppt: 'i-slides' };
+  /* 原件兼容说明：思维导图是标准 .xmind（XMind / WPS 思维导图），其余是标准 Office 原件 */
+  function compatOf(kind) { return kind === 'mind' ? '标准 .xmind 文件，XMind / WPS 思维导图可打开' : '与 WPS / Microsoft Office 兼容'; }
   let shell = null, mainEl = null, stateEl = null, titleEl = null, subEl = null, badgeEl = null, dlEl = null, lockEl = null, errEl = null, loadingEl = null;
 
   function el(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
@@ -62,8 +64,8 @@
     badgeEl.innerHTML = `<svg class="ic"><use href="#${ICON[k] || 'i-doc'}"></use></svg>`;
     titleEl.textContent = st.title || of.filename || '未命名';
     subEl.textContent = st.blockId
-      ? `正文办公块 · 属于知识文档「${st.ownerTitle || st.itemId}」 · ${of.label || ''} · ${of.mime || ''} · 与 WPS / Microsoft Office 兼容`
-      : `${of.label || ''} · ${of.mime || ''} · 与 WPS / Microsoft Office 兼容`;
+      ? `正文办公块 · 属于知识文档「${st.ownerTitle || st.itemId}」 · ${of.label || ''} · ${of.mime || ''} · ${compatOf(k)}`
+      : `${of.label || ''} · ${of.mime || ''} · ${compatOf(k)}`;
     if (lockEl) {
       const ltx = lockEl.querySelector('span');
       if (ltx) ltx.textContent = st.blockId
@@ -241,7 +243,7 @@
       try { st.editor.setModel(clone(d.model), { afterSave: true }); } catch (e) { console.error(e); }
       errEl.innerHTML = '';
       setHeader(); syncState();
-      toast(`已保存 v${d.version}：${d.office.filename}（WPS / Office 可直接打开）`);
+      toast(`已保存 v${d.version}：${d.office.filename}（${st.kind === 'mind' ? 'XMind / WPS 思维导图可直接打开' : 'WPS / Office 可直接打开'}）`);
       try {
         await refreshItems();
         if (typeof state !== 'undefined' && state.item && state.item.id === st.itemId) state.item = d.item;

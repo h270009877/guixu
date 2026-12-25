@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """办公文件（v0.10.0）公共工具：类型映射、颜色 / 数值清洗、图片资产存取、ID 生成。
 
-五类文件与 Office 格式的对应关系（全部为 OOXML，WPS Office 与 Microsoft Office 均可打开）：
-  doc   文档    → .docx  Word 文档
-  sheet 表格    → .xlsx  Excel 工作簿
+七类办公块与原件格式的对应关系（v0.12.0 起加入 图表 / 思维导图）：
+  doc   文档    → .docx  Word 文档（OOXML，WPS / Office 可直接打开）
+  sheet 表格    → .xlsx  Excel 工作簿（OOXML）
+  chart 图表    → .xlsx  Excel 原生图表（OOXML，openpyxl 生成 Bar/Line/Area/Pie/Doughnut 图表）
   draw  画图    → .pptx  单页矢量画布（WPS 演示 / PowerPoint 打开编辑）
   table 数据表  → .xlsx  带表头、下拉选项、日期格式的 Excel 工作表（含隐藏字段说明页）
+  mind  思维导图 → .xmind XMind 思维导图（ZIP：XMind 2020+ content.json + XMind 8 content.xml）
   ppt   PPT     → .pptx  多页演示文稿
 """
 import base64
@@ -21,6 +23,8 @@ from errors import ApiError
 KINDS = {
     "doc": {"label": "文档", "ext": ".docx", "type": "doc", "format": "docx", "mime": "Word（.docx）", "footer": "用 WPS 文字 / Microsoft Word 打开继续编辑"},
     "sheet": {"label": "表格", "ext": ".xlsx", "type": "xlsx", "format": "xlsx", "mime": "Excel（.xlsx）", "footer": "用 WPS 表格 / Microsoft Excel 打开继续编辑"},
+    "chart": {"label": "图表", "ext": ".xlsx", "type": "chart", "format": "xlsx-chart", "mime": "Excel 图表（.xlsx）", "footer": "用 WPS 表格 / Microsoft Excel 打开，图表与数据可继续编辑"},
+    "mind": {"label": "思维导图", "ext": ".xmind", "type": "mind", "format": "xmind", "mime": "XMind 思维导图（.xmind）", "footer": "用 XMind / WPS 思维导图打开继续编辑"},
     "draw": {"label": "画图", "ext": ".pptx", "type": "draw", "format": "pptx-draw", "mime": "单页画布（.pptx）", "footer": "保存为单页 .pptx 画布，用 WPS 演示 / Microsoft PowerPoint 打开编辑"},
     "table": {"label": "数据表", "ext": ".xlsx", "type": "dtable", "format": "xlsx-table", "mime": "Excel 数据表（.xlsx）", "footer": "用 WPS 表格 / Microsoft Excel 打开，下拉选项与日期格式均保留"},
     "ppt": {"label": "PPT", "ext": ".pptx", "type": "pptx", "format": "pptx", "mime": "PowerPoint 演示（.pptx）", "footer": "用 WPS 演示 / Microsoft PowerPoint 打开继续编辑"},
