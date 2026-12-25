@@ -1,7 +1,8 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 功能新增（2026-12-25，v0.12.0）：**正文内办公块新增「图表」与「思维导图」** —— 插入条由五类扩为七类：文档 / 表格 / **图表** / 画图 / 数据表 / **思维导图** / PPT。**图表**：柱状图 / 条形图 / 折线图 / 面积图 / 饼图 / 环形图，左侧 SVG 实时预览 + 右侧表格改数据，保存为标准 `.xlsx`（真实 Excel 原生图表对象 + 数据表，WPS 表格 / Microsoft Excel 可继续编辑）；**思维导图**：复用开源库 **simple-mind-map 0.14.0-fix.3（MIT License，已核实允许免费商用；直接依赖全部为 MIT / BSD-3-Clause）** 做画布渲染与交互（打开时才按需动态加载），保存为标准 `.xmind`（同时写 XMind 2020+ `content.json` 与 XMind 8 `content.xml`，XMind / WPS 思维导图可打开）。详见下文「图表与思维导图（v0.12.0）」。接口 `POST|GET|PUT|DELETE /items/{item_id}/office-blocks` 的 `kind` 增加 `chart|mind`。记录见决策记录「v0.12.0 正文办公块新增图表与思维导图」。
+> 功能新增（2026-12-25，v0.13.0）：**正文工作台** —— ① 详情面板不再 780px 居中，正文铺满整栏；② 页签栏固定在顶部（红框：上下浏览正文时一直在）；③ 页签正下方新增一条**固定的蓝工具栏**（蓝框）——打开什么正文就显示什么编辑工具：默认 / 初始是知识文档的**图文编辑模式**（撤销 / 重做 / 段落样式 / 加粗斜体下划线删除线 / 文字颜色 / 左中右对齐 / 项目符号 / 编号 / 引用 / 插入表格 / 插入图片 / 分隔线，右侧「保存」「插入 ▾」「菜单 ▾」），点正文里的办公块卡片或打开独立办公文件（如整张表格）时，蓝工具栏自动换成该编辑器自带的工具条（表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT / 文档），右侧变为「标题 · 已保存 · 下载 · 保存 · 返回正文」；④ 删除正文内旧插入条 `#ofIns`，改为蓝工具栏右侧「**插入 ▾**」下拉（＋ 文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT 七类）与「**菜单 ▾**」下拉（保存正文 / 撤销 / 重做 / 查看历史版本 / 复制为 AI 上下文 / 导出 Markdown 文件）；⑤ 图文编辑为所见即所得，保存回 Markdown 正文（`PATCH /items/{id}` 带 `expected_version`，同样受锁定 / 版本冲突保护），离开未保存时有「继续编辑 / 放弃修改 / 保存并离开」三选一。详见下文「正文工作台（v0.13.0）」。记录见决策记录「v0.13.0 正文工作台」。
+> 上一版（v0.12.0）：**正文内办公块新增「图表」与「思维导图」** —— 插入条由五类扩为七类：文档 / 表格 / **图表** / 画图 / 数据表 / **思维导图** / PPT。**图表**：柱状图 / 条形图 / 折线图 / 面积图 / 饼图 / 环形图，左侧 SVG 实时预览 + 右侧表格改数据，保存为标准 `.xlsx`（真实 Excel 原生图表对象 + 数据表，WPS 表格 / Microsoft Excel 可继续编辑）；**思维导图**：复用开源库 **simple-mind-map 0.14.0-fix.3（MIT License，已核实允许免费商用；直接依赖全部为 MIT / BSD-3-Clause）** 做画布渲染与交互（打开时才按需动态加载），保存为标准 `.xmind`（同时写 XMind 2020+ `content.json` 与 XMind 8 `content.xml`，XMind / WPS 思维导图可打开）。详见下文「图表与思维导图（v0.12.0）」。接口 `POST|GET|PUT|DELETE /items/{item_id}/office-blocks` 的 `kind` 增加 `chart|mind`。记录见决策记录「v0.12.0 正文办公块新增图表与思维导图」。
 > 上一版（v0.11.1）：界面优化 —— 正文右侧「附件」每行右侧新增**独立下载按钮**（小方按钮，`#i-download` 图标，直链原件）；**点文件名改为用本机默认关联程序打开**（后端 `POST /api/v1/items/{id}/file/open` → Windows `os.startfile` / macOS `open` / Linux `xdg-open`，以独立窗口打开，WPS / Office / 播放器 / 解压软件都按系统默认程序），成功 / 失败都有 toast 提示；窄屏正文底部「附件文件」条同样如此。记录见决策记录「v0.11.1 附件行下载按钮与本机打开」。
 > 更早（v0.11.0）：**知识文档正文内办公块** —— 新建办公类文件改为「**长在知识文档正文里**」：知识文档仍是普通条目（圈不变），在其【正文】页签顶部的「正文内办公块」插入条里选 **文档（.docx）/ 表格（.xlsx）/ 画图（单页 .pptx 画布）/ 数据表（.xlsx）/ PPT（.pptx）**，块以卡片形式嵌在正文中，可单独「打开编辑 / 下载 / 删除」；保存只更新该块与所属知识文档的版本、正文预览，**不新建条目、不替换知识文档**。标准 OOXML 原件放在这篇知识文档自己的 `附件/块-标题-xxxx.<后缀>` 里，WPS Office 与 Microsoft Office 可直接打开、编辑、再保存；详见下文「知识文档正文内办公块（v0.11.0）」。列表左上「新建文件」改为「新建知识文档」；v0.10.0 的独立办公文件接口保留兼容，历史独立办公条目原样保留。记录见决策记录「v0.11.0 知识文档正文内办公块」。
 > 上一版：**v0.10.0（新建办公文件五类）** —— 「新建文件」直接创建 文档（.docx）/ 表格（.xlsx）/ 画图 / 数据表（.xlsx）/ PPT（.pptx）五类独立条目，内置编辑器（参考语雀体验）写回条目 `附件/` 里的标准 OOXML 原件（详见下文「旧版：独立办公文件条目（v0.10.0，保留兼容）」）。记录见决策记录「v0.10.0 新建办公文件五类」。
@@ -30,7 +31,8 @@
 | M6.8 | v0.10.0 | 本提交 | **新建办公文件五类**（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：语雀式内置编辑器（文档富文本 + 表格、表格公式求值 + 单元格样式、数据表字段/视图/筛选搜索、画布图形 9 工具 + 自由画笔 + 图片、多页 PPT + 版式 + 缩略图 + 备注 + 放映）；OOXML 原件存条目 `附件/`，WPS / Microsoft Office 兼容；`POST /items/new-file` 五类 + `GET|PUT /items/{id}/office`；开源基础：python-docx（MIT）/ openpyxl（MIT）/ python-pptx（MIT）/ Pillow（MIT-CMU），全部允许免费商用 |
 | M6.9 | v0.11.0 | 本提交 | **知识文档正文内办公块**（概念更正：办公文件长在知识文档正文里，不是独立文档，也不替换知识文档）：`POST|GET|PUT|DELETE /items/{item_id}/office-blocks`（`kind=doc|sheet|draw|table|ppt`）；正文标记行 `<!--office-block:blk_xxxxxxxx-->` + 卡片 `.of-block`（打开编辑 / 下载 / 删除）；块原件存知识文档自己的 `附件/块-标题-xxxx.<后缀>`，清单 `清单.json` 增 `office_blocks` 摘要数组；保存只更新块与所属知识文档版本 / 正文预览，不新增条目；锁定知识文档 → 块只读；复制知识文档 → 块与原件随副本独立复制；新增 `test_office_blocks.py` 80 项 + 浏览器实测 43 项；列表「新建文件」改为新建知识文档，旧独立接口保留兼容 |
 | M6.10 | v0.11.1 | 历史 | 附件行交互：正文右侧「附件」每行右侧新增**下载按钮**（`a.tf-dl[download]` + `#i-download` 图标），**点文件名改为用本机默认程序打开**（`POST /items/{id}/file/open` → `os.startfile` / `open` / `xdg-open`，白名单与防穿越同下载接口，失败 500 `open_failed`，`GUXU_OPEN_NOOP=1` 供测试不真正拉起）；窄屏底部「附件文件」条同步；`test_item_ops.py` 86 → 100 项；界面实测 18 项 + 真实拉起记事本验证 |
-| M6.11 | v0.12.0 | 本提交 | **正文内办公块新增图表 / 思维导图（五类 → 七类）**：`chart` → `.xlsx` Excel 原生图表（openpyxl 生成 Bar / Bar 横向 / Line / Area / Pie / Doughnut + 可见数据表「图表」+ 隐藏配置表「归墟图表配置」）；`mind` → `.xmind`（ZIP 同时写 XMind 2020+ `content.json` + `metadata.json` 与 XMind 8 `content.xml` + `meta.xml`）；前端新增 `office-chart.js`（SVG 预览 + 数据表编辑）、`office-mind.js`（复用 simple-mind-map 0.14.0-fix.3，MIT 许可证，vendor 原样引入并核验依赖许可）；新增 `test_office_mind_chart.py` 55 项 + 浏览器实测 26 项；`test_item_ops.py` / `test_office.py` / `test_office_blocks.py` 静态断言同步七类；旧 `POST /items/new-file` 的 `kind=chart`（PNG 柱状图）语义保持不变 |
+| M6.11 | v0.12.0 | 历史 | **正文内办公块新增图表 / 思维导图（五类 → 七类）**：`chart` → `.xlsx` Excel 原生图表（openpyxl 生成 Bar / Bar 横向 / Line / Area / Pie / Doughnut + 可见数据表「图表」+ 隐藏配置表「归墟图表配置」）；`mind` → `.xmind`（ZIP 同时写 XMind 2020+ `content.json` + `metadata.json` 与 XMind 8 `content.xml` + `meta.xml`）；前端新增 `office-chart.js`（SVG 预览 + 数据表编辑）、`office-mind.js`（复用 simple-mind-map 0.14.0-fix.3，MIT 许可证，vendor 原样引入并核验依赖许可）；新增 `test_office_mind_chart.py` 55 项 + 浏览器实测 26 项；`test_item_ops.py` / `test_office.py` / `test_office_blocks.py` 静态断言同步七类；旧 `POST /items/new-file` 的 `kind=chart`（PNG 柱状图）语义保持不变 |
+| M6.12 | v0.13.0 | 本提交 | **正文工作台**：正文铺满详情面板（取消 780px 居中）；页签栏 + 页签下方固定蓝工具栏 `#bodyBar` 双态（默认图文编辑模式 `body-edit.js`，打开办公块 / 独立办公文件时由 `office-core.js` 把该编辑器自带工具条搬进蓝工具栏 + `.oe-tail` 动作组）；`#ofIns` 旧插入条移除，改为「插入 ▾」（七类办公块）与「菜单 ▾」（保存 / 撤销 / 重做 / 历史版本 / 复制为 AI 上下文 / 导出 Markdown）；图文编辑所见即所得并保存回 Markdown（PATCH 带 `expected_version`，锁定 / 冲突保护）；未保存离开三选一；重渲染不打断嵌入编辑（`OfficeUI.detachEmbed/reattachEmbed`、`BodyEdit.destroy` 暂存草稿 `{itemId, md, html}`）；嵌入后自动把舞台滚到吸顶栏下方；新增 `test_body_workbench.py` 33 项 + 浏览器实测；`test_item_ops` / `test_office_blocks` 静态断言同步，版本号升 v0.13.0 |
 
 ## 目录
 
@@ -61,9 +63,10 @@
 │  │                       + 办公编辑器（v0.10.0）：office.css · office-core.js（外壳 / 保存 / 撤销 / 冲突 / 弹窗）·
 │  │                       office-grid.js（表格 / 数据表）· office-canvas.js（画图画布 / PPT）·
 │  │                       office-chart.js（v0.12.0 图表）· office-mind.js（v0.12.0 思维导图）·
+│  │                       body-edit.js（v0.13.0 正文工作台 · 图文编辑模式：蓝工具栏 / 插入 ▾ / 菜单 ▾ / 所见即所得 ↔ Markdown）
 │  │                       vendor/simple-mind-map/（MIT 开源思维导图库 simple-mind-map 0.14.0-fix.3：JS / CSS / LICENSE / NOTICE.md）
 │  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
-│  └─ tests/               17 套自动化测试（共 1331 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
+│  └─ tests/               18 套自动化测试（共 1364 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -95,6 +98,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 - **右侧栏「大纲 / 附件」切换标签（v0.9.3）**：`paintOutline` 先在完整状态（未折叠、未切标签）测量两模块的自然内容高度（`measureSideToc`：大纲 = 标题行 + 列表 scrollHeight；附件 = 标题行 + 列表 scrollHeight + 内边距）；`applySideTocTabs` 判断 `大纲自然高度 > 右侧栏高度 × 50%` 或 `附件自然高度 > 右侧栏高度 × 50%` 时给 `#mdToc` 加 `is-tabbed`：顶部显示 `.toc-tabs`（`大纲` / `附件` 两个 tab，选中项加粗 + 金色下划线；最右 `.toc-caret` 下拉箭头点击在两项间切换），只显示当前选中的模块并占满剩余高度（各自内部滚动）；否则保持上下排布（大纲 `flex:1` + 附件 `margin-top:auto` 贴底、附件 `max-height:55%`）。`state.tocTab` 记住用户选中的标签（再次打开条目沿用）；窗口 resize 时 `sizeSideToc` 重算高度并重新判定；无大纲条目（`no-outline`）不出现标签；标签模式下隐藏原标题行 / 折叠按钮，无附件时附件标签页显示「暂无附件」。
 - **知识文档正文内办公块（v0.11.0）**：打开一篇知识文档（普通条目）→「正文」页签顶部出现「＋ 正文内办公块」插入条（文档 / 表格 / 画图 / 数据表 / PPT 五个按钮）→ 选一类、填块标题 →「插入并开始编辑」→ 正文末尾多出一张办公块卡片（预览 + 打开编辑 / 下载 / 删除），并自动弹出全屏编辑器（顶栏标明「正文办公块 · 属于知识文档「<知识文档标题>」」）→ 编辑后 Ctrl+S 保存：只更新该块与所属知识文档的版本 / 正文预览，**列表条目数不变、知识文档标题类型不变**。知识文档被锁定时插入条与删除按钮禁用，卡片变为「只读打开」。列表左上「新建文件」改为「新建知识文档」。详见下文「知识文档正文内办公块（v0.11.0）」。
 - **附件行：右侧下载按钮 + 点文件名用本机默认程序打开（v0.11.1）**：正文右侧「附件」每一行 = 左侧「序号 + 类型图标 + 文件名」（点它 → `POST /items/{id}/file/open` → 用系统默认关联程序打开，如 .docx 用 WPS 文字 / Word、.xlsx 用表格、.pptx 用演示、.mp3 用播放器、.zip 用解压软件；成功提示「已用本机默认程序打开：文件名」，失败提示原因并建议改用下载按钮）+ 中间大小 + 右侧下载按钮（`<a download>`，下载原件）；窄屏（≤1460，右侧栏隐藏）时正文底部「附件文件」条同样每条一个打开链接 + 一个下载按钮。详见下文「附件行交互（v0.11.1）」。
+- **正文工作台（v0.13.0）**：打开任意知识文档的「正文」页签，正文铺满详情面板；页签栏固定在顶部，页签下方多出一条固定的**蓝工具栏**——默认是图文编辑模式工具栏（撤销 / 重做 / 段落样式 / B I U S / 文字颜色 / 左中右对齐 / 列表 / 编号 / 引用 / 表格 / 图片 / 分隔线，右侧「已保存」「保存」「插入 ▾」「菜单 ▾」），正文可直接像写文档一样所见即所得地编辑并保存回 Markdown；点正文里的办公块卡片或打开独立办公文件时，蓝工具栏自动换成该编辑器自带的工具条（右侧变「标题 · 已保存 · 下载 · 保存 · 返回正文」）。原 `#ofIns` 插入条已移除，七类办公块从「插入 ▾」进入。详见下文「正文工作台（v0.13.0）」。
 - **正文内办公块：图表 + 思维导图（v0.12.0）**：「正文」页签顶部插入条变为 7 个按钮（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT）。**图表**：6 种类型（柱 / 条 / 折线 / 面积 / 饼 / 环形），左侧实时 SVG 预览、右侧像填表格一样改类别 / 系列 / 数值，保存为带真实 Excel 图表对象的 `.xlsx`；**思维导图**：复用 MIT 开源库 simple-mind-map 渲染画布（双击节点改字、Tab 加子节点、Enter 加同级、Delete 删除、拖动画布、滚轮缩放），工具栏可切 6 种结构（思维导图 / 逻辑图右·左 / 组织结构图 / 时间轴 / 鱼骨图）与 3 套配色（松墨 / 暖棕 / 靛蓝），保存为标准 `.xmind`（XMind 2020+ 与 XMind 8 双格式）。两者仍是知识文档正文里的块（不新建条目），详见下文「图表与思维导图（v0.12.0）」。
 - **新建办公文件五类（v0.10.0，保留兼容）**：v0.10.0 的「新建文件 → 五类卡片 → 直接建独立办公条目」入口已让位给 v0.11.0；历史独立办公条目原样保留在列表里，仍可用 `GET|PUT /items/{id}/office` 打开 / 保存；`POST /items/new-file` 接口保留兼容。
 - **文本入库**（导入资料弹窗顶部「文本入库」链接）：粘贴剪贴板摘录或 AI 问答结果 → 来源 `clipboard` / `ai` → 可选按 `##` 拆章节元素 → 原文存 `扩展/`。
@@ -127,14 +131,57 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_office.py        # 116 项：v0.10.0 新建办公文件五类（文档 .docx / 表格 .xlsx / 画图 单页 .pptx / 数据表 .xlsx / PPT .pptx）：创建 / 打开 / 保存往返 / 外部软件改写后读回 / 冲突与锁定 / 回滚 / 旧条目兜底 / 许可证与静态断言
 ./.venv/Scripts/python.exe tests/test_office_blocks.py # 80 项：v0.11.0 知识文档正文内办公块（文档 / 表格 / 画图 / 数据表 / PPT；v0.12.0 静态断言同步七类）：新建块不改条目数 / 原件落本文附件 / 五类保存往返与外部库重读 / 外部改写读回 / 冲突 409 / 损坏 422 / 缺失 404 / 超限 413 / 锁定只读 / 回滚 / 删除块 / 复制知识文档副本独立 / 旧独立接口兼容
 ./.venv/Scripts/python.exe tests/test_office_mind_chart.py # 55 项：v0.12.0 正文办公块新增图表（.xlsx 原生图表）/ 思维导图（.xmind 双格式）：vendor 与许可证校验和 + 静态断言 + 创建 / 打开 / 保存往返 / 标题文件名同步 / 外部改写读回 / 损坏 422 / 极限清洗 / 锁定只读 / 副本独立 / 删除 / 旧接口兼容
+./.venv/Scripts/python.exe tests/test_body_workbench.py # 33 项：v0.13.0 正文工作台（静态断言：铺满 / 吸顶 / 蓝工具栏 / 图文工具栏按钮与下拉 / 嵌入 API / 工具栏搬迁兜底 / 草稿暂存与恢复 + 接口：正文保存版本与冲突 / 版本快照 / 七类块标记 / 锁定拒绝 / 操作日志）
 node tests/test_md_render.js                             # 21 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越）
 ```
 
-共 17 套 1331 项断言（`smoke_test.py` 76 + 上述 16 套）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+共 18 套 1364 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+
+## 正文工作台（v0.13.0）
+
+**布局（三条固定 + 铺满）**
+- 详情面板不再 780px 居中限宽：`.detail-inner, .detail-inner.has-toc{max-width:none;margin:0;padding-left:36px;padding-right:36px}`（≤1460 窄屏同样铺满）；正文页签仍保留右侧「大纲 / 附件」栏（宽屏可见）。
+- **固定的红框（页签栏）**：`#detailTabs.detail-tabs` 改为 `position:sticky; top:var(--tabs-top)`；`.detail-top` 固定在顶栏下方（sticky top:0）；`syncTabsPad()` 实测顶栏高度与页签栏高度，写入 `#detail` 的 CSS 变量 `--tabs-top`（= 顶栏高）、`--bar-top`（= 顶栏高 + 页签高）、`--tabs-pad`（页签文字左缘），上下滚动正文时页签栏一直在顶部。
+- **固定的蓝框（蓝工具栏 `#bodyBar`）**：位于页签栏与正文之间（`<div class="body-bar" id="bodyBar" hidden></div>`），`position:sticky; top:var(--bar-top)`、全宽白底、高 48px。**打开什么正文就显示什么编辑工具**：
+  - 默认 / 初始 = 知识文档的**图文编辑模式**（`body-edit.js` 挂载）：左侧工具组 —— 撤销 ↶ / 重做 ↷ ｜ 段落样式下拉（正文 / 标题 1–3）｜ 字号 / 加粗 B / 斜体 I / 下划线 U / 删除线 S / 文字颜色 ｜ 左对齐 / 居中 / 右对齐 ｜ 项目符号 / 编号 / 引用 ｜ 插入表格 / 插入图片 / 分隔线；右侧 —— 状态「已保存 / ● 未保存 / 只读」、保存、**插入 ▾**、**菜单 ▾**。
+  - 打开正文里的办公块卡片（点卡片「打开编辑」）或打开独立办公文件条目（如实测条目「333」）→ 蓝工具栏内容切换为该编辑器自带的工具条（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT 各自的工具条由 `office-core.js` 搬进 `#bodyBar` 并加 `.in-bar`，右侧追加 `.oe-tail`：块标题 · 状态 · 下载 · 保存 · 返回正文 / 关闭），正文编辑区改为嵌入的编辑器舞台 `#bodyStage`；关闭后蓝工具栏还原为图文编辑工具条。
+  - 切到其它页签（总结 / 结构化数据 / 版本 / 操作日志）时蓝工具栏隐藏并清空。
+- 正文页签（图文模式）的容器 `#mdWrap`（`#mdArticle` + 右侧大纲）与嵌入模式互斥；嵌入模式隐藏 `#mdWrap`。进入嵌入编辑器后 `revealStage()` 自动把 `.detail-pane` 滚动到舞台正好贴在吸顶栏（顶栏 + 页签 + 蓝工具栏 ≈ 152px）下方。
+
+**「插入 ▾」与「菜单 ▾」（取代旧 `#ofIns` 插入条）**
+- `#ofIns` 与 `data-ofk` 旧插入条已从 `app.js` / `office.css` / 样式与测试中全部移除；插入入口改为蓝工具栏右侧「插入 ▾」下拉 `#beInsPop`：**＋ 文档 / ＋ 表格 / ＋ 图表 / ＋ 画图 / ＋ 数据表 / ＋ 思维导图 / ＋ PPT**（`data-bk = doc|sheet|chart|draw|table|mind|ppt`，每项标后缀 `.docx / .xlsx / .xmind / .pptx` 与「插入到正文（属于本文，不新建独立条目）」）。选一类 → `insertOfficeBlock(kind)`：先校验锁定、若正文有未保存修改先保存 → 打开「在正文中新建办公块」弹窗（`openNewFileModal(kind, it.id)`）→「插入并开始编辑」后创建块并自动进入嵌入编辑器（`openBlockEditor`）。下拉靠近窗口底部时自动向上展开（`.bb-pop.up`）。
+- 「菜单 ▾」下拉 `#beMenuPop`（`data-bm`）：保存正文（Ctrl+S）/ 撤销（Ctrl+Z）/ 重做（Ctrl+Y）/ 查看历史版本（切到「版本」页签）/ 复制为 AI 上下文（复制正文 Markdown 到剪贴板）/ 导出 Markdown 文件（`exportItem()`）。
+
+**图文编辑模式（`app/web/body-edit.js`，新增）**
+- 进入正文页签且未锁定 / 未打开嵌入编辑器时，`BodyEdit.mount(bar, article, …)` 把 `#mdArticle` 设为 `contenteditable=true` 并挂上蓝工具栏；`mdToHtml(..., { edit: true })` 在编辑态输出原子块（办公块卡片、图片 figure、视频 / 音频 figure 均 `contenteditable="false"`，带 `data-md-raw`）与对齐块（`<p align="center">` → `<tg style="text-align:center">`），其余标题 / 段落 / 列表 / 引用 / 表格 / 分隔线 / 行内（粗体、斜体、下划线、删除线、上下标、高亮、文字颜色、换行）与只读渲染一致。
+- 工具栏按钮走 `document.execCommand`（加粗 / 斜体 / 下划线 / 删除线 / 对齐 / 列表 / 编号 / 引用等）或自写 DOM 操作（段落样式、文字颜色、插入表格、插入图片、分隔线），每次改动 `markDirty()` 置「● 未保存」并压入历史栈（撤销 / 重做，上限 100 步）。
+- 保存：`editHtmlToMd(article, itemId)` 把编辑区 HTML 转回 Markdown（标题 / 段落 / 粗体 / 斜体 / 行内 HTML 白名单 u·s·sub·sup·mark·br·span[color] / 对齐段落 / 列表 / 引用 / 表格 / 分隔线 / 图片 / 视频音频 / 办公块标记行 `<!--office-block:blk_xxx-->` 原样保留，普通文字中的 `# * - |` 等转义），`PATCH /api/v1/items/{id}` 带 `expected_version`（后端 v0.11.0 起即支持，无接口变更）；`version_conflict` / `item_locked` / 网络失败均 toast 提示且保留编辑内容；成功后更新 `state.item`、版本号角标、草稿清空，刷新列表。
+- 快捷键：Ctrl+S 保存、Ctrl+Z 撤销、Ctrl+Y / Ctrl+Shift+Z 重做；粘贴一律转纯文本；`beforeunload` 有未保存修改时提醒。
+- 离开保护：切换页签 / 打开另一条目时若有未保存修改，弹窗「正文有未保存的修改」——「继续编辑 / 放弃修改 / 保存并切换（保存并打开）」；切换条目或打开嵌入编辑器时先保存再继续。
+- 重渲染不丢字：改分类 / 标签等触发 `renderDetail()` 时，`BodyEdit.destroy()` 把未保存内容暂存为 `state.bodyDraft = { itemId, md, html }`，重渲染后按 `html` 原样装回并保持「● 未保存」。
+
+**嵌入办公编辑器（`app/web/office-core.js`，脚本自增能力）**
+- `O.open(idx)`（独立办公文件）与 `O.openBlock(itemId, blockId)`（正文办公块）在正文工作台里改为**嵌入模式**：`enterEmbed()` 把编辑器外壳放进 `#bodyStage`（`.oe.is-embed`，隐藏原 `header.oe-top`），`mountOffice` 之后把编辑器自带的工具条（`.oe-tb / .mm-tb / .ch-tb / .dt-tools / .dr-tools`）搬进 `#bodyBar`（`has-office` + `.in-bar`），并追加 `.oe-tail` 动作组（`#oeTailT` 标题、`#oeTailState` 状态、`#oeTailDl` 下载、`#oeTailSave` 保存、`#oeTailBack` 返回正文 / 关闭）；`refreshTail()` 随保存状态实时更新。
+- 关闭：`O.close()` / `#oeTailBack` —— 无修改直接关闭；有修改弹三选一「继续编辑 / 放弃修改 / 保存并返回正文（保存并关闭）」；关闭后调用 `O.onEmbedClosed(state)` → `app.js` 重渲染正文页签、蓝工具栏恢复图文编辑工具条，并给刚编辑的办公块卡片加 `.ofb-flash` 高亮 + 滚动到可见位置，卡片标题与预览同步为最新内容。
+- 重渲染不打断：改分类 / 标签等导致 `renderDetail()` 重跑时，先 `OfficeUI.detachEmbed()` 把外壳与蓝工具栏内容取下、新 DOM 生成后 `OfficeUI.reattachEmbed()` 原位装回（编辑器实例、未保存内容、撤销历史都不丢）；正在编辑独立办公文件或办公块时，重渲染后若不是同一块则走 `closeEmbed` 正常收尾。
+- 工具栏搬迁兼容：`office-canvas.js`（画图 `#drTools` / PPT `#ppTb`）、`office-chart.js`（`#chTb`）的运行时控件查询改为「先在编辑器根节点找，找不到再到蓝工具栏里找」（`root.querySelector(s) || (tbEl ? tbEl.querySelector(s) : null)`）；表格 / 数据表 / 思维导图原本就是把工具条元素取成引用再绑事件，搬迁后照常工作。
+- 独立办公文件条目（v0.10.0 旧条目，如「333」）：`openItem` 检测到 `item.office.editable` 且非 `opts.editor === false` 时自动嵌入打开；关闭后回正文页签（显示旧 `#ofHero`「打开编辑器」入口，可再次进入）。
+
+**文件改动与版本**
+- `app/web/index.html`：版本号 `?v=0.13.0`（副标题 v0.13.0），在 `office-mind.js` 之后引入 `body-edit.js?v=0.13.0`。
+- `app/web/app.js`：`renderDetail / renderTabBody / switchDetailTab / openItem / syncTabsPad` 改造；新增 `leaveBodyEditForEmbed / mountBodyEdit / openBlockEditor / openOfficeItem / insertOfficeBlock / onBodyMenu / onOfficeEmbedClosed / bindBodyOfficeActs / revealStage`；`mdToHtml / mdInline / mdImageBlock / mdMediaBlock / officeBlockCard` 编辑态支持；`mdInline` 修复颜色 span 正则、补转义 / 斜体 / 行内白名单。
+- `app/web/body-edit.js`（新增）、`app/web/office-core.js`、`office-canvas.js`、`office-chart.js`、`app/web/app.css`、`office.css`、`app/tests/test_body_workbench.py`（新增 33 项）及 7 套既有测试的版本号 / 静态断言同步。
+- 后端**无改动**（沿用 v0.11.0 的 `PATCH /items/{id}`、办公块接口与锁定接口）。
+
+**验证**
+- `tests/test_body_workbench.py`（33 项）：静态断言（铺满 / 吸顶 / `#bodyBar` 位置 / 图文工具栏按钮与下拉 / `body-edit.js` 往返与保存 / `office-core.js` 嵌入 API 与三选一 / `office.css` 嵌入样式 / 工具栏搬迁兜底 / 草稿暂存与恢复 / `mdToHtml` 编辑态）+ 接口（建条目、PATCH 正文 200 且版本 +1、重读、409 version_conflict、版本快照 ≥2、插入 doc 块带标记、PATCH 保留标记行、锁定后 PATCH 409 item_locked、解锁、七类块均追加标记、操作日志 edit ≥2 且含 lock/unlock）。
+- 无头 Chrome 150 + CDP（真实服务 8766 + 临时数据副本，`验收截图_v0.13.0/` 01–23）：正文全宽 36px 内边距、页签与蓝栏滚动 900px 后紧贴吸顶；图文编辑 —— 选中文字加粗、居中、插入分隔线与表格 → 「● 未保存」→ 保存 v2（服务端 `**要加粗的文字**`、`<p align="center">`、表格 Markdown 均无多余 `<br>`）→ 刷新后加粗 / 居中 / 表格 / 分隔线仍在；插入 ▾ 七类（文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT）逐类弹窗 →「插入并开始编辑」→ 蓝工具栏变对应工具条 + `.oe-tail` → 文档块输入保存（块标题 / 文件名 / 卡片预览更新）→ 返回正文蓝栏恢复图文工具条；未保存保护三选一（切页签 / 切条目 / 切模板 / 嵌入块有未保存修改）；菜单 ▾ 6 项（历史版本、复制为 AI 上下文 toast、导出）；嵌入编辑中改分类不被打断；改分类触发重渲染时图文草稿原样恢复并仍为「● 未保存」；图文未保存时点插入 ▾ → 自动先保存正文再弹窗 → 插入表格块后嵌入表格编辑器 → 返回正文；独立办公文件「333」打开即嵌入、关闭回正文、可再次进入；全流程无 JS 异常。
+- 回归：全量 18 套 1364 项断言（新增 33 项；`test_item_ops` 100、`test_office` 116、`test_office_blocks` 80 静态断言同步，`test_body_workbench` 33 等）+ 前端渲染 21 项，全部通过。
+- 说明：图文编辑是「Markdown ⊆ HTML 子集」的往返 —— 经过编辑并保存后，正文中超出该子集的写法（如复杂内嵌 HTML、脚注、任务列表等）会被归一化为标准 Markdown；仅阅读不保存则原样不动。正文右侧保留大纲 / 附件栏；嵌入编辑器舞台高度为 `calc(100vh - 150px)`（最小 420px），窗口较矮时会随详情面板一起滚动（进入时会自动对齐到吸顶栏下方）。
 
 ## 图表与思维导图（v0.12.0）
 
-知识文档「正文」页签顶部的插入条 `#ofIns` 由五类扩为**七类**：文档 / 表格 / **图表** / 画图 / 数据表 / **思维导图** / PPT（顺序 `doc, sheet, chart, draw, table, mind, ppt`）；数据归属、标记行、清单、卡片、锁定 / 复制 / 删除 / 回滚规则与 v0.11.0 完全一致，**不新增条目、不替换知识文档**。
+知识文档「正文」页签顶部原有的插入条 `#ofIns` 由五类扩为**七类**：文档 / 表格 / **图表** / 画图 / 数据表 / **思维导图** / PPT（顺序 `doc, sheet, chart, draw, table, mind, ppt`）——**注：v0.13.0 起 `#ofIns` 插入条已移除，七类入口改到蓝工具栏右侧「插入 ▾」下拉（见上文「正文工作台（v0.13.0）」），块的能力与接口不变**；数据归属、标记行、清单、卡片、锁定 / 复制 / 删除 / 回滚规则与 v0.11.0 完全一致，**不新增条目、不替换知识文档**。
 
 **入口与交互**
 - 插入条点「＋ 图表」→ 弹窗选「图表 · Excel 原生图表（.xlsx）」→ 填块标题 →「插入并开始编辑」→ 图表编辑器：左侧 SVG 实时预览，右侧「图表数据」表格；工具栏 6 个类型按钮（柱状图 / 条形图 / 折线图 / 面积图 / 饼图 / 环形图）、图表标题输入、显示图例开关；数据表可改类别名、系列名、数值，`＋ 类别` / `＋ 系列` 与每行 ×；饼图 / 环形图只用第 1 个系列（「＋ 系列」禁用并提示）。任何改动即时重画预览并显示「● 未保存」，Ctrl+S / 保存 重建 `.xlsx`。
@@ -298,7 +345,7 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 | POST | `/capture-document` | 当前页为文档时按 `capture_web` 直采 |
 | GET / PATCH / DELETE | `/rules`、`/rules/{rule_id}` | 规则列表（`site` / `q`）/ 改名、启用停用 / 删除 |
 
-## 接口（v0.12.0，前缀 `/api/v1`）
+## 接口（v0.13.0，前缀 `/api/v1`）
 
 - 基础：`GET /health`、`GET|POST /libraries`、`POST /libraries/current`、`POST /libraries/{id}/egress`
 - 条目：`GET|POST /items`（支持 `library_id`、`tag`、`security_level`）、`GET|PATCH /items/{id}`、`POST|DELETE /items/{id}/whitelist`、`POST /items/{id}/security`、`GET /items/{id}/export?format=md|txt`；**正文内办公块（v0.11.0）**：**`POST /items/{item_id}/office-blocks`**（`{kind: doc|sheet|chart|draw|table|mind|ppt, title}` → 在该知识文档正文追加块标记 + 生成标准原件（OOXML 或 .xmind）放入本文 `附件/`，返回 `{ok, item, block, block_id}`，201；v0.12.0 增 `chart|mind`）、**`GET /items/{item_id}/office-blocks/{block_id}`**（解析原件返回 `model + file_sig + readonly + version`）、**`PUT …`**（`model + expected_version(块版本) + file_sig` → 重建原件并更新块摘要与知识文档版本；409 `office_changed` / `version_conflict` / `item_locked`、404 `office_block_missing` / `office_file_missing`、422 `office_parse_failed`、413 `office_too_large`）、**`DELETE …`**（移除块标记、清单去项、删原件，知识文档保留）；**`POST /items/new-file`**（v0.10.0 旧接口，保留兼容：`kind=doc|sheet|draw|table|ppt` 或 `docx|xlsx|csv|chart` 直接建独立办公条目）、**`GET|PUT /items/{id}/office`**（v0.10.0 旧独立办公条目打开 / 保存，保留兼容）、**`POST /items/{id}/lock`**（`locked=true|false`）、**`POST /items/{id}/duplicate`**、**`DELETE /items/{id}`**（移入回收站，锁定条目 409 `item_locked`）、**`GET /items/{id}/file/{rel_path}`**（`附件/` 白名单文件下载）、**`POST /items/{id}/file/open`**（v0.11.1：`{rel}` → 用本机默认关联程序打开 `附件/` 白名单文件，返回 `{ok, name, rel}`；缺 rel 400 `bad_request`、不存在 / 非法 404、拉起失败 500 `open_failed`；仅本机使用，写接口拒绝跨站 Origin）

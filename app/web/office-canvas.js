@@ -598,7 +598,9 @@
 
       const mainEl = root.querySelector('#drMain');
       const hintEl = document.createElement('div'); hintEl.className = 'cv-hintbar';
-      const q = function (s) { return root.querySelector(s); };
+      /* v0.13.0：嵌入正文工作台时 #drTools 会被搬进蓝工具栏（#bodyBar），工具栏内控件从 tbEl 里找 */
+      const tbEl = root.querySelector('#drTools');
+      const q = function (s) { return root.querySelector(s) || (tbEl ? tbEl.querySelector(s) : null); };
 
       const cnv = createCanvas(mainEl, {
         page: function () { return model; },
@@ -638,7 +640,7 @@
         syncTools(cnv.getSelected());
       }
       function syncTools(el) {
-        root.querySelectorAll('[data-tool]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tool') === tool); });
+        (tbEl || root).querySelectorAll('[data-tool]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tool') === tool); });
         const fillEl = q('#drFill'), strokeEl = q('#drStroke'), swEl = q('#drSw'), dashEl = q('#drDash'), bgEl = q('#drBg');
         bgEl.value = normHex(model.background, '#FFFFFF');
         if (el) {
@@ -868,7 +870,9 @@
       const canvasHost = root.querySelector('#ppCanvas');
       const hintEl = document.createElement('div'); hintEl.className = 'cv-hintbar';
       const listEl = root.querySelector('#ppList'), notesEl = root.querySelector('#ppNotes');
-      const q = function (s) { return root.querySelector(s); };
+      /* v0.13.0：嵌入正文工作台时 #ppTb 会被搬进蓝工具栏（#bodyBar），工具栏内控件从 tbEl 里找 */
+      const tbEl = root.querySelector('#ppTb');
+      const q = function (s) { return root.querySelector(s) || (tbEl ? tbEl.querySelector(s) : null); };
 
       function slide() { if (active < 0) active = 0; if (active > model.slides.length - 1) active = model.slides.length - 1; return model.slides[active]; }
 
@@ -935,7 +939,7 @@
         syncTools(cnv.getSelected());
       }
       function syncTools(el) {
-        root.querySelectorAll('[data-tool]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tool') === tool); });
+        (tbEl || root).querySelectorAll('[data-tool]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tool') === tool); });
         const fillEl = q('#ppFill'), strokeEl = q('#ppStroke'), swEl = q('#ppSw'), dashEl = q('#ppDash'), bgEl = q('#ppBg');
         const fsEl = q('#ppFs'), colorEl = q('#ppColor');
         const s = slide();
@@ -955,12 +959,12 @@
           q('[data-tx="bold"]').classList.toggle('on', !!el.bold);
           q('[data-tx="italic"]').classList.toggle('on', !!el.italic);
           q('[data-tx="underline"]').classList.toggle('on', !!el.underline);
-          root.querySelectorAll('[data-al]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-al') === (el.align || 'left')); });
+          (tbEl || root).querySelectorAll('[data-al]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-al') === (el.align || 'left')); });
         } else {
           q('[data-tx="bold"]').classList.toggle('on', !!style.bold);
           q('[data-tx="italic"]').classList.toggle('on', !!style.italic);
           q('[data-tx="underline"]').classList.toggle('on', !!style.underline);
-          root.querySelectorAll('[data-al]').forEach(function (b) { b.classList.remove('on'); });
+          (tbEl || root).querySelectorAll('[data-al]').forEach(function (b) { b.classList.remove('on'); });
         }
         if (document.activeElement !== swEl) swEl.value = String(clampSw(style.sw));
         dashEl.classList.toggle('on', !!style.dash);
@@ -1011,7 +1015,7 @@
         const el = cnv.getSelected();
         if (el && TEXT_TYPES[el.type] && String(el.color || '').toUpperCase() !== v) { O.snap(); el.color = v; O.afterChange(); renderAll(); }
       });
-      root.querySelectorAll('[data-al]').forEach(function (b) {
+      (tbEl || root).querySelectorAll('[data-al]').forEach(function (b) {
         const al = b.getAttribute('data-al');
         b.addEventListener('click', function () {
           if (ro) return;

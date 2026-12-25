@@ -8,6 +8,10 @@
   /* 原件兼容说明：思维导图是标准 .xmind（XMind / WPS 思维导图），其余是标准 Office 原件 */
   function compatOf(kind) { return kind === 'mind' ? '标准 .xmind 文件，XMind / WPS 思维导图可打开' : '与 WPS / Microsoft Office 兼容'; }
   let shell = null, mainEl = null, stateEl = null, titleEl = null, subEl = null, badgeEl = null, dlEl = null, lockEl = null, errEl = null, loadingEl = null;
+  /* v0.13.0：嵌入正文工作台（蓝工具栏 = 编辑器自带工具栏 + `.oe-tail` 动作组；编辑器外壳挂进 #bodyStage） */
+  let embedBar = null, embedStage = null;
+  function hostBar() { return document.querySelector('#bodyBar'); }
+  function hostStage() { return document.querySelector('#bodyStage'); }
 
   function el(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
   function escAttr(s) { return esc(s); }
@@ -56,6 +60,101 @@
     window.addEventListener('beforeunload', e => { if (O.state && O.state.dirty) { e.preventDefault(); e.returnValue = ''; } });
   }
 
+  /* ---------- v0.13.0 正文工作台嵌入：蓝工具栏 + 舞台 ---------- */
+  function buildTail() {
+    const t = el(`<div class="oe-tail" id="oeTail">
+      <span class="oe-tail-t" id="oeTailT"></span>
+      <span class="oe-tail-state" id="oeTailState">已保存</span>
+      <a class="oe-tail-btn" id="oeTailDl" href="#" download title="下载这块办公内容的标准原件"><svg class="ic" style="width:14px;height:14px"><use href="#i-download"></use></svg>下载</a>
+      <button class="oe-tail-btn primary" id="oeTailSave" type="button" title="保存（Ctrl+S）">保存</button>
+      <button class="oe-tail-btn" id="oeTailBack" type="button" title="返回正文（Esc）">返回正文</button>
+    </div>`);
+    t.querySelector('#oeTailSave').onclick = () => O.save();
+    t.querySelector('#oeTailBack').onclick = () => O.close();
+    return t;
+  }
+  function refreshTail() {
+    const st = O.state, t = st && st._tailEl;
+    if (!st || !t) return;
+    const of = st.office || {};
+    const tt = t.querySelector('#oeTailT'); if (tt) { tt.textContent = st.title || of.filename || '未命名'; tt.title = st.title || of.filename || ''; }
+    const sd = t.querySelector('#oeTailState');
+    if (sd) {
+      sd.classList.remove('dirty', 'saving', 'ro');
+      if (st.readonly) { sd.textContent = '只读（已锁定）'; sd.classList.add('ro'); }
+      else if (st.saving) { sd.textContent = '保存中…'; sd.classList.add('saving'); }
+      else if (st.dirty) { sd.textContent = '● 未保存'; sd.classList.add('dirty'); }
+      else sd.textContent = '已保存';
+    }
+    const dl = t.querySelector('#oeTailDl');
+    if (dl) { let href = '#'; try { href = attHref({ id: st.itemId }, { rel: of.file }); } catch (e) { /* ignore */ } dl.href = href; dl.setAttribute('download', of.filename || ''); }
+    const sb = t.querySelector('#oeTailSave'); if (sb) { sb.disabled = !!st.readonly; sb.hidden = !!st.readonly; }
+    const bk = t.querySelector('#oeTailBack');
+    if (bk) { bk.textContent = st.blockId ? '返回正文' : '关闭'; bk.title = st.blockId ? '返回正文（Esc）' : '关闭编辑器（Esc）'; }
+  }
+  function attachHost(st) {
+    const bar = embedBar || hostBar(); if (!bar) return;
+    bar.hidden = false; bar.classList.add('has-office'); bar.innerHTML = '';
+    if (st._tbEl) { st._tbEl.classList.add('in-bar'); bar.appendChild(st._tbEl); }
+    if (st._tailEl) bar.appendChild(st._tailEl);
+    refreshTail();
+  }
+  /* 把办公编辑器外壳挂进正文舞台（#bodyStage），并把外壳顶栏收起来 */
+  function enterEmbed() {
+    const bar = hostBar(), stage = hostStage();
+    if (!bar || !stage) return null;
+    ensureShell();
+    stage.hidden = false; stage.innerHTML = '';
+    stage.appendChild(shell);
+    shell.hidden = false; shell.classList.add('is-embed');
+    bar.hidden = false; bar.classList.add('has-office'); bar.innerHTML = '';
+    const mw = document.querySelector('#mdWrap'); if (mw) mw.hidden = true;
+    embedBar = bar; embedStage = stage;
+    return { bar, stage };
+  }
+  /* 撤下办公编辑器外壳与蓝工具栏（重渲染详情前暂存；关闭时还原） */
+  function leaveEmbed() {
+    const bar = embedBar || hostBar();
+    if (bar) { bar.classList.remove('has-office'); bar.innerHTML = ''; }
+    if (embedStage) { embedStage.hidden = true; embedStage.innerHTML = ''; }
+    const cur = hostStage();
+    if (cur && cur !== embedStage) { cur.hidden = true; cur.innerHTML = ''; }
+    if (shell) {
+      shell.hidden = true; shell.classList.remove('is-embed');
+      if (shell.parentNode !== document.body) { try { document.body.appendChild(shell); } catch (e) { /* ignore */ } }
+    }
+    embedBar = null; embedStage = null;
+    if (errEl) errEl.innerHTML = '';
+    if (lockEl) lockEl.hidden = true;
+    if (mainEl) mainEl.innerHTML = '';
+  }
+  function abortEmbed() {
+    leaveEmbed();
+    if (typeof O.onEmbedClosed === 'function') { try { O.onEmbedClosed(null); } catch (e) { console.error(e); } }
+  }
+  /* 关闭嵌入编辑器前询问（保存 / 放弃 / 继续编辑） */
+  function askEmbedClose(st, done) {
+    const title = st.title || (st.office && st.office.filename) || '办公内容';
+    if (typeof modal !== 'function' || typeof closeModal !== 'function') {
+      O.ask('还有未保存的修改', '离开后本次修改会丢失。确定放弃吗？', '放弃修改并离开', '继续编辑', () => { st.dirty = false; done(); });
+      return;
+    }
+    modal(`<h2>${st.blockId ? '办公块' : '办公文件'}有未保存的修改</h2>
+      <div class="warn-box">你在「${esc(title)}」里改了内容，还没保存。保存后会升一个版本（当前 v${esc(String(st.version || 1))}）；放弃则会丢失本次修改。</div>
+      <div class="foot"><button class="btn" type="button" data-close>继续编辑</button><button class="btn" id="oeUbDiscard" type="button">放弃修改</button><button class="btn primary" id="oeUbSave" type="button">保存${st.blockId ? '并返回正文' : '并关闭'}</button></div>`);
+    const bd = document.querySelector('#oeUbDiscard');
+    if (bd) bd.onclick = () => { st.dirty = false; closeModal(); done(); };
+    const bs = document.querySelector('#oeUbSave');
+    if (bs) bs.onclick = () => {
+      if (bs.disabled) return;
+      bs.disabled = true;
+      O.save().then(ok => {
+        if (ok && O.state === st) { closeModal(); done(); }
+        else if (bs) bs.disabled = false;
+      });
+    };
+  }
+
   function setHeader() {
     const st = O.state; if (!st) return;
     const of = st.office || {};
@@ -77,12 +176,16 @@
     lockEl.hidden = !st.readonly;
     const saveBtn = shell.querySelector('#oeSave');
     saveBtn.disabled = !!st.readonly; saveBtn.style.display = st.readonly ? 'none' : '';
+    refreshTail();
     if (st.editor && st.editor.updateHeader) st.editor.updateHeader();
   }
-  O.setTitle = function (t) { if (O.state) { O.state.title = t || '未命名'; if (titleEl) titleEl.textContent = O.state.title; } };
+  O.setTitle = function (t) { if (O.state) { O.state.title = t || '未命名'; if (titleEl) titleEl.textContent = O.state.title; refreshTail(); } };
 
   function syncState() {
-    const st = O.state; if (!st || !stateEl) return;
+    const st = O.state;
+    if (!st) return;
+    refreshTail();
+    if (!stateEl) return;
     stateEl.classList.remove('dirty', 'saving', 'ro');
     if (st.readonly) { stateEl.textContent = '只读（已锁定）'; stateEl.classList.add('ro'); }
     else if (st.saving) { stateEl.textContent = '保存中…'; stateEl.classList.add('saving'); }
@@ -157,7 +260,8 @@
     O.state = { itemId, blockId: blockId || null, kind, office: d.office,
       title: d.title || (d.office && d.office.filename) || '', ownerTitle: d.owner_title || '',
       version: d.version, itemVersion: d.item_version != null ? d.item_version : null, fileSig: d.file_sig,
-      readonly: !!d.readonly, model: d.model, editor: null, dirty: false, saving: false, undo: [], redo: [], pop: null };
+      readonly: !!d.readonly, model: d.model, editor: null, dirty: false, saving: false, undo: [], redo: [], pop: null,
+      embed: !!embedBar, _tbEl: null, _tailEl: null };
     setHeader(); syncState();
     mainEl.innerHTML = '';
     const host = document.createElement('div'); host.className = 'oe-host'; host.style.cssText = 'height:100%;min-height:0';
@@ -168,6 +272,14 @@
       console.error('[office] mount failed', e);
       mainEl.innerHTML = '<div class="oe-loading">编辑器初始化失败：' + esc(e && e.message || e) + '</div>';
       return;
+    }
+    /* v0.13.0 嵌入模式：把编辑器自带的工具栏搬进蓝工具栏（#bodyBar），右侧追加动作组（标题 / 状态 / 下载 / 保存 / 返回正文） */
+    if (O.state.embed) {
+      const tbEl = host.querySelector('.oe-tb, .mm-tb, .ch-tb, .dt-tools, .dr-tools');
+      if (tbEl) O.state._tbEl = tbEl;
+      O.state._tailEl = buildTail();
+      attachHost(O.state);
+      const mw = document.querySelector('#mdWrap'); if (mw) mw.hidden = true;
     }
     setHeader(); syncState();
     setTimeout(() => { try { O.state && O.state.editor && O.state.editor.focus && O.state.editor.focus(); } catch (e) { /* ignore */ } }, 20);
@@ -182,17 +294,18 @@
     mainEl.innerHTML = '<div class="oe-loading">' + esc(msg) + '</div>';
   }
 
-  /* 打开旧式独立办公文件条目（v0.10.0 兼容；v0.11.0 起界面主入口是「知识文档正文内的办公块」） */
+  /* 打开旧式独立办公文件条目（v0.10.0 兼容；v0.13.0 起同样嵌入正文工作台：蓝工具栏 = 该文件类型编辑器的工具栏） */
   O.open = async function (itemId) {
     ensureShell();
     if (O.state && O.state.itemId === itemId && !O.state.blockId) return;
     if (O.state) { O.state.dirty = false; await closeNow(); }
+    const emb = enterEmbed();
     prepShell('正在读取办公原件（' + itemId + '）…');
     let d;
     try {
       d = await api('/items/' + encodeURIComponent(itemId) + '/office', { timeout: 30000 });
     } catch (e) {
-      shell.hidden = true;
+      if (emb) abortEmbed(); else shell.hidden = true;
       toast(e.message || '打开失败');
       return;
     }
@@ -205,12 +318,13 @@
     if (!itemId || !blockId) return;
     if (O.state && O.state.itemId === itemId && O.state.blockId === blockId) return;
     if (O.state) { O.state.dirty = false; await closeNow(); }
+    const emb = enterEmbed();
     prepShell('正在读取正文里的办公块…');
     let d;
     try {
       d = await api('/items/' + encodeURIComponent(itemId) + '/office-blocks/' + encodeURIComponent(blockId), { timeout: 30000 });
     } catch (e) {
-      shell.hidden = true;
+      if (emb) abortEmbed(); else shell.hidden = true;
       toast(e.message || '打开失败');
       return;
     }
@@ -264,39 +378,87 @@
     const st = O.state; if (!st) return;
     const doIt = async () => {
       const itemId = st.itemId, blockId = st.blockId; O.state = null;
-      if (shell) shell.hidden = true;
+      if (st.embed) leaveEmbed(); else if (shell) shell.hidden = true;
       if (blockId) await O.openBlock(itemId, blockId); else await O.open(itemId);
     };
     if (st.dirty) O.ask('重新读取原件', '当前有未保存的修改，重新读取会丢失这些修改。确定继续？', '放弃修改并重新读取', '取消', doIt);
     else doIt();
   };
 
+  O.isEmbedOpen = function (itemId, blockId) {
+    const st = O.state;
+    if (!st || !st.embed) return false;
+    if (itemId && st.itemId !== itemId) return false;
+    if (blockId !== undefined && st.blockId !== blockId) return false;
+    return true;
+  };
+  /* 详情整体重渲染前：把嵌入的编辑器外壳与蓝工具栏内容从 DOM 取下（保留在内存里），渲染后由 reattachEmbed 原位装回 */
+  O.detachEmbed = function () {
+    const st = O.state; if (!st || !st.embed) return false;
+    const bar = embedBar || hostBar();
+    if (bar) {
+      if (st._tbEl && st._tbEl.parentNode) st._tbEl.parentNode.removeChild(st._tbEl);
+      if (st._tailEl && st._tailEl.parentNode) st._tailEl.parentNode.removeChild(st._tailEl);
+      bar.innerHTML = '';
+    }
+    if (shell && shell.parentNode) shell.parentNode.removeChild(shell);
+    return true;
+  };
+  O.reattachEmbed = function () {
+    const st = O.state; if (!st || !st.embed) return false;
+    const bar = hostBar(), stage = hostStage(); if (!bar || !stage) return false;
+    embedBar = bar; embedStage = stage;
+    stage.hidden = false; stage.innerHTML = ''; stage.appendChild(shell);
+    shell.hidden = false; shell.classList.add('is-embed');
+    bar.hidden = false; bar.classList.add('has-office'); bar.innerHTML = '';
+    if (st._tbEl) bar.appendChild(st._tbEl);
+    if (st._tailEl) bar.appendChild(st._tailEl);
+    const mw = document.querySelector('#mdWrap'); if (mw) mw.hidden = true;
+    refreshTail();
+    return true;
+  };
+
+  /* 关闭嵌入编辑器（有未保存修改时询问：保存并离开 / 放弃修改 / 继续编辑）；after = 关闭并清理完成后继续做的事 */
+  O.closeEmbed = function (after) {
+    const st = O.state;
+    if (!st || !st.embed) { if (after) after(); return; }
+    if (st.saving) { toast('正在保存，请稍候'); return; }
+    const finish = async () => { await closeNow(); if (after) after(); };
+    if (st.dirty) { askEmbedClose(st, finish); return; }
+    finish();
+  };
+
   O.close = function () {
     const st = O.state; if (!st) { if (shell) shell.hidden = true; return; }
     if (st.saving) { toast('正在保存，请稍候'); return; }
-    if (st.dirty) {
-      O.ask('还有未保存的修改', '关闭后本次修改会丢失。确定放弃并关闭吗？', '放弃修改并关闭', '继续编辑', () => { st.dirty = false; closeNow(); });
-      return;
-    }
-    closeNow();
+    const finish = async () => {
+      const s = await closeNow();
+      if (s && s.embed && typeof O.onEmbedClosed === 'function') { try { O.onEmbedClosed(s); } catch (e) { console.error(e); } }
+    };
+    if (st.dirty) { askEmbedClose(st, finish); return; }
+    if (st.embed) finish(); else closeNow();
   };
 
   async function closeNow() {
-    const st = O.state; if (!st) { if (shell) shell.hidden = true; return; }
+    const st = O.state; if (!st) { if (shell) shell.hidden = true; return null; }
+    const wasEmbed = !!st.embed;
     try { if (st.editor && st.editor.destroy) st.editor.destroy(); } catch (e) { /* ignore */ }
     O.state = null;
-    if (shell) shell.hidden = true;
-    if (mainEl) mainEl.innerHTML = '';
-    if (st && st.itemId) {
+    if (wasEmbed) leaveEmbed();
+    else {
+      if (shell) shell.hidden = true;
+      if (mainEl) mainEl.innerHTML = '';
+    }
+    if (st.itemId) {
       try {
         const d = await api('/items/' + encodeURIComponent(st.itemId));
-        if (typeof state !== 'undefined' && state.item && state.item.id === st.itemId) {
-          state.item = d.item;
-          if (typeof renderDetail === 'function') renderDetail();
-        }
-        await refreshItems();
+        if (typeof state !== 'undefined' && state.item && state.item.id === st.itemId) state.item = d.item;
+        if (typeof refreshItems === 'function') await refreshItems();
       } catch (e) { /* ignore */ }
     }
+    /* 旧式全屏模式自己刷新详情；嵌入模式由 app.js 的 onEmbedClosed / after 回调决定后续界面 */
+    if (!wasEmbed && st.itemId && typeof renderDetail === 'function' && typeof state !== 'undefined' && state.item && state.item.id === st.itemId) renderDetail();
+    return st;
   }
   O._closeNow = closeNow;
 

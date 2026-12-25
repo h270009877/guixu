@@ -2980,3 +2980,71 @@ body{color:var(--ink);font-size:13.5px}
 .md-toc.is-tabbed .toc-files.is-empty{justify-content:flex-start}
 .md-toc.is-tabbed .toc-files.is-empty .tf-none{font-size:0; padding-left:7px}
 .md-toc.is-tabbed .toc-files.is-empty .tf-none::after{content:"暂无附件"; font-size:12px; color:#8E939C}
+
+/* ═══════════════════════════════════════════════════════════════
+   v0.13.0 正文工作台（按 2026-12-25 三张批注图）：
+   ① 删除正文内容流里的「正文内办公块」插入条 → 改为工具栏右侧「插入 ▾」下拉（七类）
+   ② 页签栏始终固定顶部；页签正下方新增固定蓝工具栏（正文是什么内容，就显示什么内容的编辑工具）
+   ③ 默认：图文编辑模式（正文所见即所得）；打开办公块 / 办公文件：蓝工具栏换成该类型编辑器工具栏
+   ═══════════════════════════════════════════════════════════════ */
+.workspace > .detail-pane .detail-tabs{top:var(--tabs-top,53px)}
+.workspace > .detail-pane .body-bar{position:sticky;top:var(--bar-top,97px);z-index:4;display:flex;align-items:center;gap:6px;height:48px;box-sizing:border-box;padding:0 calc(var(--tabs-pad,26px) - 4px) 0 var(--tabs-pad,26px);background:#fff;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -12px rgba(22,28,52,.18)}
+.body-bar[hidden]{display:none}
+.body-tb{flex:1;min-width:0;display:flex;align-items:center;gap:4px;height:100%}
+.body-tb-main{flex:1;min-width:0;display:flex;align-items:center;gap:2px;height:100%;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none}
+.body-tb-main::-webkit-scrollbar{display:none}
+.body-tb-right{flex:none;display:flex;align-items:center;gap:6px;height:100%;padding-left:4px}
+.body-tb .tb-sep{margin:0 3px}
+.body-tb .tb-btn{height:30px;min-width:28px;padding:0 6px}
+.body-tb .tb-btn.txt{padding:0 8px;font-size:12.5px}
+.body-tb .tb-sel{height:30px;font-size:12.5px}
+.body-tb .tb-color{height:30px;padding:0 4px;gap:2px}
+.bb-state{font-size:11.5px;color:#8C8B85;white-space:nowrap;padding:2px 8px;border-radius:999px;background:#F4F3EF}
+.bb-state.dirty{color:#8A5A19;background:#FBF1DF}
+.bb-state.saving{color:#3E5E57;background:#EAF2EF}
+.bb-state.ro{color:#8A4B3E;background:#F8ECE8}
+.bb-btn{flex:none;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 10px;border:1px solid #E2E0D9;border-radius:8px;background:#fff;color:#33332F;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.bb-btn:hover{border-color:#C4C2BA;background:#FAF9F6}
+.bb-btn .ic{width:14px;height:14px}
+.bb-btn .ic.car{width:12px;height:12px;opacity:.7}
+.bb-btn.primary{background:#2E4642;border-color:#2E4642;color:#fff;font-weight:600}
+.bb-btn.primary:hover{background:#243935}
+.bb-btn.ins{border-color:#CBD8D3;color:#2E4642;font-weight:600;background:#F5F9F7}
+.bb-btn.ins:hover{background:#EBF3F0}
+.bb-btn:disabled{opacity:.45;cursor:not-allowed}
+.bb-dd{position:relative;flex:none}
+.bb-pop{position:absolute;top:calc(100% + 8px);right:0;z-index:40;min-width:212px;padding:6px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:0 18px 44px rgba(20,20,18,.16)}
+.bb-pop[hidden]{display:none}
+.bb-pop-lb{display:block;padding:5px 9px 4px;font-size:11px;font-weight:700;letter-spacing:.06em;color:#9B9A94}
+.bp-item{display:flex;align-items:center;gap:9px;width:100%;padding:7px 9px;border:0;border-radius:8px;background:transparent;color:#26251F;text-align:left;cursor:pointer}
+.bp-item:hover{background:#F4F7F6}
+.bp-item:disabled{opacity:.45;cursor:not-allowed}
+.bp-item .ic{flex:none;width:16px;height:16px;color:#2E4642}
+.bp-item b{font-size:13px;font-weight:600}
+.bp-item i{margin-left:auto;font-style:normal;font-size:11px;color:#9B9A94;font-family:var(--font-mono)}
+.bp-sep{height:1px;margin:5px 4px;background:var(--line)}
+.bb-menu-item{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:7px 9px;border:0;border-radius:8px;background:transparent;color:#26251F;font-size:12.5px;text-align:left;cursor:pointer}
+.bb-menu-item:hover{background:#F4F7F6}
+.bb-menu-item kbd{font:500 10.5px var(--font-mono);color:#9B9A94}
+/* 嵌入的办公编辑器（打开办公块 / 独立办公文件时，占页签下方整块区域） */
+.body-stage{position:relative;background:#FAF9F6;min-height:280px}
+.body-stage[hidden]{display:none}
+/* 图文编辑区（所见即所得） */
+.md.md-edit{outline:none;min-height:260px;padding:2px 0 30px;caret-color:#2E4642}
+.md.md-edit:focus{outline:none}
+.md.md-edit.is-ro{caret-color:transparent}
+.md.md-edit:empty::before{content:'在这里写正文…';color:#B7B6AF}
+.md.md-edit [contenteditable="false"]{cursor:default}
+.md.md-edit table th, .md.md-edit table td{min-width:44px}
+.md.md-edit::selection, .md.md-edit *::selection{background:#D9E8E2}
+@media (max-width:1100px){
+  .body-tb .tb-btn.txt{padding:0 6px}
+}
+
+/* ── v0.13.0 补充：① 正文/详情铺满详情面板（取消 780px 居中限宽）；② 蓝工具栏对齐；③ 嵌入舞台高度与定位高亮 ── */
+.detail-inner, .detail-inner.has-toc{max-width:none;margin:0;padding-left:36px;padding-right:36px}
+@media (max-width:1460px){.detail-inner.has-toc{max-width:none}}
+.workspace > .detail-pane .body-bar{padding-left:calc(var(--tabs-pad,26px) + 8px);padding-right:calc(var(--tabs-pad,26px) - 4px)}
+.body-stage{height:calc(100vh - 150px);min-height:420px}
+.of-block.ofb-flash{box-shadow:0 0 0 2px var(--accent,#2E4642), 0 8px 22px -10px rgba(46,70,66,.35);transition:box-shadow .25s ease}
+.bb-pop.up{top:auto;bottom:calc(100% + 8px)}

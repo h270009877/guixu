@@ -259,19 +259,36 @@ function renderList() {
 
 async function openItem(id, opts = {}) {
   ensureLibraryView();
+  /* v0.13.0：离开当前条目前的保护 —— 办公块编辑器嵌在正文里 / 图文编辑有未保存修改时，先询问或保存 */
+  if (state.item && state.item.id !== id) {
+    if (window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) {
+      OfficeUI.closeEmbed(() => openItem(id, opts));
+      return;
+    }
+    if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) {
+      BodyEdit.unsavedBox(() => openItem(id, opts), '并打开');
+      return;
+    }
+  }
+  if (state.item && state.item.id === id && window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) return;
   try {
     const d = await api('/items/' + encodeURIComponent(id));
     state.item = d.item; state.selected = id;
     state.summary = null; state.similar = null; state.itemEvents = null;
     state.detailTab = 'body';
+    /* 独立办公文件条目（v0.10.0 兼容）：打开后正文区直接嵌入办公编辑器，蓝工具栏 = 该类型编辑器的工具栏 */
+    const autoOffice = !!(opts.editor !== false && d.item.office && d.item.office.editable && window.OfficeUI);
+    state._skipBodyMount = autoOffice ? id : null;
     renderDetail();
+    state._skipBodyMount = null;
     document.querySelectorAll('.list-row .list-item').forEach(el => el.classList.toggle('active', el.dataset.id === id));
     const pane = $('#detailPane'); if (pane) pane.scrollTop = 0;
     loadSummary(id); loadSimilar(id);
-    /* 办公文件（文档 / 表格 / 画图 / 数据表 / PPT）：像语雀一样点击条目直接进入全屏编辑器；opts.editor=false 只看详情 */
-    if (opts.editor !== false && d.item.office && d.item.office.editable && window.OfficeUI) {
-      setTimeout(() => { if (state.item && state.item.id === id) window.OfficeUI.open(id); }, 40);
-    }
+    if (autoOffice) setTimeout(() => {
+      if (!state.item || state.item.id !== id || state.detailTab !== 'body') return;
+      if (window.OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) return;
+      openOfficeItem(id);
+    }, 40);
   } catch (e) { toast(e.message); }
 }
 
@@ -464,7 +481,7 @@ function openNewFileModal(kind, forItemId) {
       if (d.item) { state.item = d.item; state.detailTab = 'body'; renderDetail(); }
       await refreshItems();
       toast(`已在正文插入${NEWFILE_KINDS[kk].label}块：「${d.block.title}」`);
-      if (window.OfficeUI && window.OfficeUI.openBlock) setTimeout(() => window.OfficeUI.openBlock(forItemId, d.block.id), 60);
+      setTimeout(() => openBlockEditor(forItemId, d.block.id), 60);
     } catch (e) { toast(e.message); }
   });
   const t = $('#nfTitle'); if (t) t.focus();
@@ -493,49 +510,57 @@ function mdExtOf(url) {
   return m ? m[1] : '';
 }
 
-function mdMediaBlock(line, itemId) {
-  /* 独立成行的 [视频：xxx.mp4](附件/assets/xxx.mp4) → 本地播放器（音频同理） */
+function mdMediaBlock(line, itemId, edit) {
+  /* 独立成行的 [视频：xxx.mp4](附件/assets/xxx.mp4) → 本地播放器（音频同理）；edit=true 时加原子属性（图文编辑模式） */
   const m = String(line || '').trim().match(/^\[((?:视频|音频)[^\]\n]*)\]\(([^)\s]+)\)$/);
   if (!m) return '';
   const label = m[1], src = m[2], ext = mdExtOf(src), local = mdAssetUrl(src, itemId);
   if (!local) return '';
+  const at = edit ? ' contenteditable="false"' : '';
   if (MD_VIDEO_EXT.test(ext)) {
-    return '<figure class="md-media md-video"><video controls preload="metadata" playsinline src="' + esc(local) + '"></video>' +
+    return '<figure class="md-media md-video"' + at + '><video controls preload="metadata" playsinline src="' + esc(local) + '"></video>' +
       '<figcaption>' + esc(label) + '</figcaption></figure>';
   }
   if (MD_AUDIO_EXT.test(ext)) {
-    return '<figure class="md-media md-audio"><audio controls preload="metadata" src="' + esc(local) + '"></audio>' +
+    return '<figure class="md-media md-audio"' + at + '><audio controls preload="metadata" src="' + esc(local) + '"></audio>' +
       '<figcaption>' + esc(label) + '</figcaption></figure>';
   }
   return '';
 }
 
-function mdImageBlock(line, itemId) {
-  /* 独立成行的图片，或原型常见的「图片外链原网页」写法：[![alt](img)](href) */
-  let m = String(line || '').trim().match(/^\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)$/);
+function mdImageBlock(line, itemId, edit) {
+  /* 独立成行的图片，或原型常见的「图片外链原网页」写法：[![alt](img)](href)；edit=true 时加原子属性与 data-md-raw（图文编辑模式原样保留） */
+  const rawLine = String(line || '').trim();
+  let m = rawLine.match(/^\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)$/);
   let alt, src, href = '';
   if (m) { alt = m[1]; src = m[2]; href = m[3]; }
   else {
-    m = String(line || '').trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    m = rawLine.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
     if (!m) return '';
     alt = m[1]; src = m[2];
   }
+  const rawAttr = edit ? ' data-md-raw="' + esc(rawLine) + '"' : '';
   const local = mdAssetUrl(src, itemId);
   if (!local) {
     if (/^https?:\/\//i.test(src)) {
-      return '<p class="md-ext-img"><a class="md-ext-link" href="' + esc(href || src) +
+      return '<p class="md-ext-img"' + (edit ? ' contenteditable="false"' + rawAttr : '') + '><a class="md-ext-link" href="' + esc(href || src) +
         '" target="_blank" rel="noopener noreferrer">外链图片（未本地化）：' + esc(alt || src) + '</a></p>';
     }
-    return '<p class="md-ext-img"><span class="chip">' + esc(alt || '图片') + '</span></p>';
+    return '<p class="md-ext-img"' + (edit ? ' contenteditable="false"' + rawAttr : '') + '><span class="chip">' + esc(alt || '图片') + '</span></p>';
   }
   const img = '<img src="' + esc(local) + '" alt="' + esc(alt) + '" loading="lazy" decoding="async">';
-  const inner = /^https?:\/\//i.test(href) ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' : img;
-  return '<figure class="md-media md-figure">' + inner + '</figure>';
+  const linked = /^https?:\/\//i.test(href);
+  const inner = linked ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' : img;
+  // 编辑模式：带外链的图块整体作为原子块（保留原 Markdown，避免编辑保存时丢失外链）
+  const at = edit ? ' contenteditable="false"' + (linked ? rawAttr : '') : '';
+  return '<figure class="md-media md-figure"' + at + '>' + inner + '</figure>';
 }
 
 function mdInline(t, itemId) {
-  const codes = [];
+  const codes = [], lits = [];
   let s = String(t == null ? '' : t).replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+  /* 反斜杠转义的字面字符（图文编辑模式保存时对 * _ [ ] < > 等做了转义）：先占位保护，最后按普通文字还原 */
+  s = s.replace(/\\([\\`*_[\]<>#+\-.!>~|()])/g, (m, c) => { lits.push(c); return '\u0001' + (lits.length - 1) + '\u0001'; });
   s = esc(s);
   // 1) 图片外链原网页：[![alt](img)](href)
   s = s.replace(/\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)/g, (m, alt, src, href) => {
@@ -560,7 +585,14 @@ function mdInline(t, itemId) {
     return m;
   });
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/(?<![*\w])\*([^*\n]+)\*(?![*\w])/g, '<em>$1</em>');
+  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  /* 行内 HTML 白名单（图文编辑模式保存的下划线 / 删除线 / 文字颜色 / 换行 / 上下标 / 高亮）：只放行这几种固定写法，其余 < > 仍是普通文字 */
+  s = s.replace(/&lt;(\/?)(u|s|sub|sup|mark)&gt;/g, '<$1$2>');
+  s = s.replace(/&lt;br\s*\/?&gt;/g, '<br>');
+  s = s.replace(/&lt;span style=&quot;color:\s*(#[0-9a-fA-F]{3,6})&quot;&gt;/g, '<span style="color:$1">');
+  s = s.replace(/&lt;\/span&gt;/g, '</span>');
+  /* 还原反斜杠转义字面字符（esc 后再输出，仍是普通文字） */
+  s = s.replace(/\u0001(\d+)\u0001/g, (m, n) => esc(lits[Number(n)]));
   return s.replace(/\u0000(\d+)\u0000/g, (m, n) => '<code>' + esc(codes[Number(n)]) + '</code>');
 }
 
@@ -572,9 +604,9 @@ function kindCompat(kind, ext) {
 
 /* 正文里的办公块：正文.md 中单独一行 <!--office-block:blk_xxx--> → 渲染为内嵌办公块卡片（属于当前知识文档） */
 const OF_BLOCK_RE = /^\s*<!--\s*office-block:(blk_[a-z0-9]+)\s*-->\s*$/;
-function officeBlockCard(bid, itemId, b) {
+function officeBlockCard(bid, itemId, b, edit) {
   if (!b) {
-    return `<div class="of-block of-block-missing" data-bid="${esc(bid)}"><div class="ofb-ic"><svg class="ic"><use href="#i-doc"></use></svg></div><div class="ofb-main"><div class="ofb-top"><b class="ofb-title">办公块数据缺失</b></div><div class="ofb-desc">正文里有这块办公内容的占位标记，但本文的办公块清单里找不到它（可能被外部程序改动过清单）。</div></div></div>`;
+    return `<div class="of-block of-block-missing" data-bid="${esc(bid)}"${edit ? ' contenteditable="false"' : ''}><div class="ofb-ic"><svg class="ic"><use href="#i-doc"></use></svg></div><div class="ofb-main"><div class="ofb-top"><b class="ofb-title">办公块数据缺失</b></div><div class="ofb-desc">正文里有这块办公内容的占位标记，但本文的办公块清单里找不到它（可能被外部程序改动过清单）。</div></div></div>`;
   }
   const K = NEWFILE_KINDS[b.kind] || {};
   const ic = K.icon || 'i-doc';
@@ -583,7 +615,7 @@ function officeBlockCard(bid, itemId, b) {
   const ext = b.ext || K.ext || '';
   const pv = String(b.preview || '').trim() || '（空白，打开编辑器开始编辑）';
   const href = attHref({ id: itemId }, { rel: b.file || '' });
-  return `<div class="of-block k-${esc(b.kind || 'doc')}" data-bid="${esc(b.id)}" data-kind="${esc(b.kind || '')}">` +
+  return `<div class="of-block k-${esc(b.kind || 'doc')}" data-bid="${esc(b.id)}" data-kind="${esc(b.kind || '')}"${edit ? ' contenteditable="false"' : ''}>` +
     `<div class="ofb-ic"><svg class="ic"><use href="#${esc(ic)}"></use></svg></div>` +
     `<div class="ofb-main"><div class="ofb-top"><b class="ofb-title">${esc(b.title || b.filename || '未命名')}</b><span class="ofb-kind">${esc(label)} · ${esc(ext)}</span></div>` +
     `<div class="ofb-desc">${esc(pv)}</div>` +
@@ -593,7 +625,8 @@ function officeBlockCard(bid, itemId, b) {
     `<button class="btn btn-ghost sm" type="button" data-ofb="del" data-bid="${esc(b.id)}"${locked ? ' disabled title="已锁定：请先解锁"' : ''}>删除</button></div></div>`;
 }
 
-function mdToHtml(md, itemId, blocks) {
+function mdToHtml(md, itemId, blocks, opts) {
+  const edit = !!(opts && opts.edit);
   let blkMap = null;
   if (Array.isArray(blocks)) { blkMap = {}; blocks.forEach(b => { if (b && b.id) blkMap[b.id] = b; }); }
   else if (typeof state !== 'undefined' && state.item && state.item.id === itemId) { blkMap = {}; (state.item.office_blocks || []).forEach(b => { if (b && b.id) blkMap[b.id] = b; }); }
@@ -603,7 +636,15 @@ function mdToHtml(md, itemId, blocks) {
   while (i < lines.length) {
     const ln = lines[i];
     const bm = ln.match(OF_BLOCK_RE);
-    if (bm) { flushP(); out.push(officeBlockCard(bm[1], itemId, blkMap ? (blkMap[bm[1]] || null) : null)); i++; continue; }
+    if (bm) { flushP(); out.push(officeBlockCard(bm[1], itemId, blkMap ? (blkMap[bm[1]] || null) : null, edit)); i++; continue; }
+    /* 带对齐的段落 / 标题（图文编辑模式的居左 / 居中 / 右对齐）：<p align="center">…</p>、<h2 align="right">…</h2> */
+    const am = ln.match(/^<(p|h[2-4])(?:\s+align="(center|right|left)")?>([\s\S]*)<\/\1>\s*$/);
+    if (am) {
+      flushP();
+      const tg = am[1], al = am[2];
+      const st = (al && al !== 'left') ? ' style="text-align:' + al + '"' : '';
+      out.push('<' + tg + st + '>' + mdInline(am[3], itemId) + '</' + tg + '>'); i++; continue;
+    }
     if (/^```/.test(ln)) { flushP(); const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; } i++; out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>'); continue; }
     if (/^\s*$/.test(ln)) { flushP(); i++; continue; }
     if (/^#{1,4}\s+/.test(ln)) { flushP(); const lvl = Math.max(2, Math.min(4, ln.match(/^#+/)[0].length)); const tx = ln.replace(/^#{1,4}\s+/, ''); out.push('<h' + lvl + '>' + mdInline(tx, itemId) + '</h' + lvl + '>'); i++; continue; }
@@ -619,9 +660,9 @@ function mdToHtml(md, itemId, blocks) {
       out.push('<table><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
       continue;
     }
-    const mediaHtml = mdMediaBlock(ln, itemId);
+    const mediaHtml = mdMediaBlock(ln, itemId, edit);
     if (mediaHtml) { flushP(); out.push(mediaHtml); i++; continue; }
-    const imgHtml = mdImageBlock(ln, itemId);
+    const imgHtml = mdImageBlock(ln, itemId, edit);
     if (imgHtml) { flushP(); out.push(imgHtml); i++; continue; }
     para.push(ln.trim()); i++;
   }
@@ -629,21 +670,122 @@ function mdToHtml(md, itemId, blocks) {
   return out.join('\n');
 }
 
-/* 知识文档正文内办公块的点击事件：打开编辑（全屏编辑器块模式）/ 删除（二次确认）/ 引用复制 */
+/* ---------- v0.13.0 正文工作台：图文编辑模式（蓝工具栏默认态）/ 办公块嵌入编辑器（蓝工具栏切换为该类型编辑器工具栏） ---------- */
+/* 进入办公编辑器前：图文编辑有未保存修改就先保存，然后卸下图文编辑（不暂存草稿，关闭编辑器后按已保存内容重渲染正文） */
+async function leaveBodyEditForEmbed() {
+  if (!(window.BodyEdit && BodyEdit.isActive())) return true;
+  if (BodyEdit.isDirty()) {
+    const ok = await BodyEdit.save();
+    if (!ok) return false;
+  }
+  BodyEdit.destroy({ stash: false });
+  return true;
+}
+/* 在正文区挂载图文编辑模式（#bodyBar 蓝工具栏 + #mdArticle 编辑区） */
+function mountBodyEdit(isDraft) {
+  const bar = $('#bodyBar'), art = $('#mdArticle'), it = state.item;
+  if (!bar || !art || !it) return;
+  bar.classList.remove('has-office');
+  bar.hidden = false;
+  if (!window.BodyEdit) { bar.hidden = true; return; }
+  BodyEdit.mount(bar, art, {
+    item: it, readonly: !!it.locked, draft: !!isDraft, kinds: NEWFILE_KINDS,
+    onInsert: (kind) => insertOfficeBlock(kind),
+    onMenu: (act) => onBodyMenu(act)
+  });
+}
+/* 打开正文里的办公块：蓝工具栏换成该类型编辑器的工具栏，编辑器占满正文区（#bodyStage） */
+/* v0.13.0：进入嵌入编辑器后，把舞台滚动到吸顶栏（顶栏 + 页签 + 蓝工具栏 ≈ 150px）正下方，避免编辑区落在首屏之外 */
+function revealStage() {
+  const pane = document.querySelector('.detail-pane'); const st = document.querySelector('#bodyStage');
+  if (!pane || !st || st.hidden) return;
+  const pr = pane.getBoundingClientRect(), sr = st.getBoundingClientRect();
+  if (sr.top <= pr.top + 152 && sr.top >= pr.top + 140) return; /* 已正好贴在吸顶栏下方 */
+  try { pane.scrollTo({ top: Math.max(0, pane.scrollTop + (sr.top - pr.top) - 152), behavior: 'auto' }); } catch (e) { /* ignore */ }
+}
+function openBlockEditor(itemId, bid) {
+  if (!window.OfficeUI || !OfficeUI.openBlock) { toast('编辑器未加载，请刷新页面后重试'); return; }
+  (async () => {
+    if (!itemId || !bid) return;
+    if (!(await leaveBodyEditForEmbed())) return;
+    if (!state.item || state.item.id !== itemId) return;
+    try { await OfficeUI.openBlock(itemId, bid); } catch (e) { /* 失败提示由编辑器内部处理 */ }
+    revealStage();
+  })();
+}
+/* 独立办公文件条目：打开后直接进入嵌入编辑器 */
+function openOfficeItem(itemId) {
+  if (!window.OfficeUI || !OfficeUI.open) return;
+  (async () => {
+    if (!(await leaveBodyEditForEmbed())) return;
+    if (!state.item || state.item.id !== itemId) return;
+    try { await OfficeUI.open(itemId); } catch (e) { /* 失败提示由编辑器内部处理 */ }
+    revealStage();
+  })();
+}
+/* 「插入 ▾」下拉：选中一类办公块 → 先保存正文修改，再打开「新建办公块」弹窗（创建后自动进入其编辑器） */
+function insertOfficeBlock(kind) {
+  const it = state.item; if (!it) return;
+  if (it.locked) { toast('条目已锁定：请先解锁'); return; }
+  (async () => {
+    if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) {
+      const ok = await BodyEdit.save();
+      if (!ok) return;
+    }
+    if (!state.item || state.item.id !== it.id) return;
+    openNewFileModal(kind, it.id);
+  })();
+}
+/* 「菜单 ▾」下拉：保存 / 撤销 / 重做由图文编辑自己处理；这里是 历史版本 / 复制为 AI 上下文 / 导出 Markdown */
+function onBodyMenu(act) {
+  const it = state.item; if (!it) return;
+  if (act === 'versions') { switchDetailTab('ver'); return; }
+  if (act === 'export') {
+    if (it.export_blocked) { toast('受保护条目禁止导出'); return; }
+    exportItem(); return;
+  }
+  if (act === 'ctx') {
+    if (window.BodyEdit && BodyEdit.isActive()) { copyText(BodyEdit.getMarkdown(), '已复制 AI 上下文（正文 Markdown）'); return; }
+    api('/items/' + encodeURIComponent(it.id) + '/export?format=md')
+      .then(d => copyText(d.content, '已复制 AI 上下文（Markdown 全文）'))
+      .catch(e => toast(e.message));
+  }
+}
+/* 关闭嵌入的办公编辑器后（返回正文 / Esc / 保存并返回）：重渲染正文，焦点回到刚刚编辑的办公块卡片 */
+function onOfficeEmbedClosed(st) {
+  if (!state.item) return;
+  if (state.detailTab !== 'body') { renderTabBody(); return; }
+  renderTabBody();
+  if (st && st.blockId) {
+    const card = document.querySelector('#mdArticle .of-block[data-bid="' + st.blockId + '"]');
+    if (card) {
+      card.classList.add('ofb-flash');
+      try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* ignore */ }
+      setTimeout(() => card.classList.remove('ofb-flash'), 1500);
+    }
+  }
+}
+
+/* 知识文档正文内办公块的点击事件：打开编辑（嵌入正文工作台的办公编辑器）/ 删除（二次确认） */
 function bindBodyOfficeActs(it) {
   if (!it) return;
   const art = $('#mdArticle');
   if (art) {
-    art.querySelectorAll('[data-ofb="open"]').forEach(b => { b.onclick = () => {
-      const bid = b.dataset.bid;
-      if (window.OfficeUI && window.OfficeUI.openBlock) window.OfficeUI.openBlock(it.id, bid);
-      else toast('编辑器未加载，请刷新页面后重试');
+    art.querySelectorAll('[data-ofb="open"]').forEach(b => { b.onclick = (ev) => {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      openBlockEditor(it.id, b.dataset.bid);
     }; });
-    art.querySelectorAll('[data-ofb="del"]').forEach(b => { b.onclick = () => {
+    art.querySelectorAll('[data-ofb="del"]').forEach(b => { b.onclick = (ev) => {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
       const bid = b.dataset.bid;
       const blk = (it.office_blocks || []).find(x => x.id === bid) || {};
       confirmBox('删除办公块', `确定删除正文里的${blk.label || '办公块'}「${blk.title || ''}」吗？\n会从本文正文移除这张卡片，并删除它在附件里的办公原件（${blk.filename || blk.ext || ''}）。\n只影响这一块办公内容，知识文档本身保留。`, '删除', async () => {
         try {
+          if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) {
+            const ok = await BodyEdit.save();
+            if (!ok) return;
+          }
+          if (window.BodyEdit && BodyEdit.isActive()) BodyEdit.destroy({ stash: false });
           const d = await api('/items/' + encodeURIComponent(it.id) + '/office-blocks/' + encodeURIComponent(bid), { method: 'DELETE' });
           if (d.item) { state.item = d.item; state.detailTab = 'body'; renderDetail(); }
           await refreshItems();
@@ -652,11 +794,6 @@ function bindBodyOfficeActs(it) {
       });
     }; });
   }
-  const ins = $('#ofIns');
-  if (ins) ins.querySelectorAll('[data-ofk]').forEach(b => { b.onclick = () => {
-    if (it.locked) { toast('条目已锁定：请先解锁'); return; }
-    openNewFileModal(b.dataset.ofk, it.id);
-  }; });
 }
 const SUM_ST = { draft: ['draft', '草稿'], confirmed: ['ok', '已确认'], stale: ['stale', '已过期'], failed: ['fail', '失败'] };
 const REL_TEXT = { prerequisite: '前置依据', complement: '互补', contrast: '可对照', same_topic: '同主题', related: '相关' };
@@ -703,6 +840,12 @@ async function patchItem(fields, okMsg) {
 function renderDetail() {
   const it = state.item, box = $('#detail');
   if (!it) { box.innerHTML = '<div class="detail-empty"><svg class="ic"><use href="#i-book"></use></svg><span>从左侧选一篇资料开始阅读</span></div>'; return; }
+  /* v0.13.0：重渲染详情前，先把正文里的两种编辑态安顿好 ——
+     ① 图文编辑模式：卸下工具栏与监听；若有未保存修改，暂存到 state.bodyDraft，渲染后原样恢复（不丢字）
+     ② 嵌入的办公编辑器：把外壳与蓝工具栏内容取下来放内存，渲染后由 OfficeUI.reattachEmbed() 原位装回（不打断编辑） */
+  const keepEmbed = !!(window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen());
+  if (keepEmbed && OfficeUI.detachEmbed) OfficeUI.detachEmbed();
+  if (window.BodyEdit && BodyEdit.isActive()) BodyEdit.destroy();
   const T = typeOf(it.type);
   const wl = it.whitelist || { state: 'unmarked' };
   const lvl = it.security_level || 'public';
@@ -770,6 +913,7 @@ function renderDetail() {
     <div class="detail-tabs" id="detailTabs" role="tablist">
       ${tabs.map(([k, label, extra]) => `<button class="dtab${k === tab ? ' active' : ''}" type="button" role="tab" data-tab="${k}">${label}${extra}</button>`).join('')}
     </div>
+    <div class="body-bar" id="bodyBar" hidden></div>
     <div class="detail-inner detail-body" id="detailBody">
       <div class="tab-body" id="tabBody"></div>
       <div id="egressOut"></div>
@@ -777,6 +921,12 @@ function renderDetail() {
   paintSumBar();
   renderTabBody();
   syncTabsPad();
+  if (keepEmbed && window.OfficeUI && OfficeUI.reattachEmbed) {
+    if (!OfficeUI.reattachEmbed()) {
+      /* 原则上不会走到：新详情里没有正文舞台时，放弃嵌入编辑并按最新数据重渲染正文 */
+      try { if (OfficeUI.state) { OfficeUI.state.dirty = false; OfficeUI._closeNow().then(() => { if (state.detailTab === 'body') renderTabBody(); }); } } catch (e) { /* ignore */ }
+    }
+  }
   // —— 绑定 ——
   const catSel = $('#metaCat');
   if (catSel) catSel.onchange = () => patchItem({ category: catSel.value }, '已修改分类');
@@ -806,6 +956,14 @@ function renderDetail() {
   box.querySelectorAll('#detailTabs .dtab').forEach(b => b.onclick = () => switchDetailTab(b.dataset.tab));
 }
 function switchDetailTab(k) {
+  if (k === state.detailTab) return;
+  const go = () => doSwitchDetailTab(k);
+  /* 离开正文页签前：嵌入的办公编辑器 / 图文编辑有未保存修改先询问（保存并切换 / 放弃 / 继续编辑） */
+  if (window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) { OfficeUI.closeEmbed(go); return; }
+  if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) { BodyEdit.unsavedBox(go, '并切换'); return; }
+  go();
+}
+function doSwitchDetailTab(k) {
   state.detailTab = k;
   document.querySelectorAll('#detailTabs .dtab').forEach(b => b.classList.toggle('active', b.dataset.tab === k));
   renderTabBody();
@@ -839,6 +997,11 @@ function renderTabBody() {
   setDetailWide(false);
   state.tocHeads = null;
   const tab = state.detailTab || 'summary';
+  if (tab !== 'body') {
+    /* 非正文页签：蓝工具栏隐藏、图文编辑卸下 */
+    if (window.BodyEdit && BodyEdit.isActive()) BodyEdit.destroy();
+    const bar = $('#bodyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; bar.classList.remove('has-office'); }
+  }
   if (tab === 'summary') {
     box.innerHTML = '<div id="summaryPanel"><div class="detail-loading">正在读取总结页…</div></div><div id="similarPanel"></div>';
     paintSummaryTab();
@@ -846,20 +1009,21 @@ function renderTabBody() {
     return;
   }
   if (tab === 'body') {
+    if (window.BodyEdit && BodyEdit.isActive()) BodyEdit.destroy();
+    /* 关闭嵌入编辑器后的回调（app.js 先于 office-core.js 加载，这里挂上确保一定生效） */
+    if (window.OfficeUI) OfficeUI.onEmbedClosed = onOfficeEmbedClosed;
     const flist = it.attachments || [];
     const of = (it.office && it.office.editable) ? it.office : null;
-    let inner = '<div class="md-wrap"><div class="md-main">';
+    const embedOn = !!(window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen(it.id));
+    const skipMount = state._skipBodyMount === it.id;
+    let inner = '<div class="body-stage" id="bodyStage" hidden></div>';
+    inner += '<div class="md-wrap" id="mdWrap"><div class="md-main">';
     if (of) {
       const oic = (TYPES[of.type] || TYPES.doc).icon;
       inner += `<div class="of-hero" id="ofHero"><div class="of-hero-ic"><svg class="ic"><use href="#${oic}"></use></svg></div><div class="of-hero-tx"><b>${esc(of.label)} · ${esc(of.mime || '')}</b><span>${esc(of.filename)} · ${esc(fmtSize(of.size))} · 在归墟编辑器里修改，保存后自动写回这份 Office 原件</span></div><div class="of-hero-acts"><button class="btn primary" id="btnOpenOffice" type="button">${it.locked ? '只读打开' : '打开编辑器'}</button><a class="btn" href="${esc(attHref(it, { rel: of.file }))}" download>下载原件</a></div></div>`;
     }
-    if (!of) {
-      const lk = !!it.locked;
-      inner += `<div class="of-ins" id="ofIns"><span class="of-ins-lb"><svg class="ic"><use href="#i-sparkle"></use></svg>正文内办公块</span><span class="of-ins-tip">办公块只长在这篇知识文档的正文里：属于本文，不新建独立文件</span><span class="of-ins-acts">` +
-        Object.keys(NEWFILE_KINDS).map(k => `<button class="btn btn-soft sm" type="button" data-ofk="${k}"${lk ? ' disabled title="条目已锁定：请先解锁"' : ''} title="在正文末尾插入一个${esc(NEWFILE_KINDS[k].label)}块（${esc(NEWFILE_KINDS[k].ext)}）"><svg class="ic"><use href="#${NEWFILE_KINDS[k].icon}"></use></svg>＋ ${esc(NEWFILE_KINDS[k].label)}</button>`).join('') +
-        `</span></div>`;
-    }
-    inner += '<article class="md" id="mdArticle">' + mdToHtml(it.body || '', it.id, it.office_blocks || []) + '</article>';
+    /* v0.13.0：正文 = 图文编辑模式（内容由 mdToHtml(..., {edit:true}) 渲染后交给 BodyEdit.mount 接管）；不再有旧的「正文内办公块」插入条，改为蓝工具栏右侧「插入 ▾」 */
+    inner += '<article class="md" id="mdArticle"></article>';
     // 正文底部的附件下载条：窄屏（≤1460，右侧栏隐藏）时可见；宽屏由右侧「附件」模块展示
     // v0.11.1：与右侧「附件」一致——点文件名用本机默认程序打开，右侧独立下载按钮
     if (flist.length) {
@@ -873,9 +1037,23 @@ function renderTabBody() {
     if (it.source && it.source.url) inner += `<div class="doc-path" style="margin-top:12px">来源链接：<a href="${esc(it.source.url)}" target="_blank" rel="noopener noreferrer" style="color:#8B5A26;word-break:break-all">${esc(it.source.url)}</a>${it.source.site ? ' · ' + esc(it.source.site) : ''}${it.source.captured_at ? ' · 抓取于 ' + esc(fmtTime(it.source.captured_at)) : ''}</div>`;
     inner += '</div><aside class="md-toc" id="mdToc" aria-label="正文大纲与附件" hidden></aside></div>';
     box.innerHTML = inner;
-    const ob = $('#btnOpenOffice'); if (ob) ob.onclick = () => { if (window.OfficeUI) window.OfficeUI.open(it.id); };
+    const art = $('#mdArticle');
+    /* 有暂存的未保存草稿（如改了分类 / 标签导致详情重渲染）：原样恢复编辑区内容，不丢字 */
+    const draft = (!embedOn && state.bodyDraft && state.bodyDraft.itemId === it.id && (typeof state.bodyDraft.html === 'string' || typeof state.bodyDraft.md === 'string')) ? state.bodyDraft : null;
+    if (art) art.innerHTML = draft ? (typeof draft.html === 'string' ? draft.html : mdToHtml(draft.md || '', it.id, it.office_blocks || [], { edit: true })) : mdToHtml(it.body || '', it.id, it.office_blocks || [], { edit: true });
+    const ob = $('#btnOpenOffice'); if (ob) ob.onclick = () => openOfficeItem(it.id);
     bindLocalOpen($('#docFilesBar'), it);
     bindBodyOfficeActs(it);
+    if (embedOn) {
+      /* 办公编辑器仍嵌在正文里（详情因改分类 / 标签等重渲染）：舞台与蓝工具栏由 renderDetail 里的 OfficeUI.reattachEmbed() 原位装回 */
+      const mw = $('#mdWrap'); if (mw) mw.hidden = true;
+      paintOutline();
+      return;
+    }
+    if (!skipMount) mountBodyEdit(!!draft);
+    else {
+      const bar = $('#bodyBar'); if (bar) { bar.hidden = false; bar.innerHTML = ''; bar.classList.remove('has-office'); }
+    }
     paintOutline();
     return;
   }
@@ -913,12 +1091,23 @@ function setDetailWide(on) {
   if (b) b.classList.toggle('has-toc', !!on);
   syncTabsPad();
 }
-/* 页签栏全宽白底，但页签文字与正文内容左缘对齐（按当前内容容器实测偏移设置 --tabs-pad） */
+/* 页签栏全宽白底，但页签文字与正文内容左缘对齐（按当前内容容器实测偏移设置 --tabs-pad）；
+   v0.13.0：蓝工具栏（#bodyBar）紧贴页签栏正下方吸顶，--bar-top = 顶栏高度 + 页签栏实测高度 */
 function syncTabsPad() {
-  const tabs = $('#detailTabs'), pane = $('#detailPane'), body = $('#detailBody');
+  const tabs = $('#detailTabs'), pane = $('#detailPane'), body = $('#detailBody'), detail = $('#detail');
   if (!tabs || !pane || !body) return;
   const pad = body.getBoundingClientRect().left - pane.getBoundingClientRect().left + (parseFloat(getComputedStyle(body).paddingLeft) || 0);
-  tabs.style.setProperty('--tabs-pad', Math.max(16, Math.round(pad)) + 'px');
+  const padPx = Math.max(16, Math.round(pad)) + 'px';
+  if (detail) {
+    detail.style.setProperty('--tabs-pad', padPx);
+    const topEl = document.querySelector('#detail .detail-top');
+    const topH = topEl ? Math.round(topEl.getBoundingClientRect().height) || 53 : 53;
+    const th = Math.round(tabs.getBoundingClientRect().height || 41);
+    detail.style.setProperty('--tabs-top', topH + 'px');
+    detail.style.setProperty('--bar-top', (topH + th) + 'px');
+  } else {
+    tabs.style.setProperty('--tabs-pad', padPx);
+  }
 }
 function sizeSideToc() {
   const toc = $('#mdToc'), pane = $('#detailPane');

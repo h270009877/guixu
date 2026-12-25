@@ -221,12 +221,14 @@
       </div>`;
       const titleInput = root.querySelector('#chTitle'), legendInput = root.querySelector('#chLegend');
       const gridWrap = root.querySelector('#chGridWrap');
+      /* v0.13.0：嵌入正文工作台时 #chTb 会被搬进蓝工具栏（#bodyBar），类型按钮要从 chTb 里找 */
+      const chTb = root.querySelector('#chTb');
 
       function visIdx() { return isPieType(model.type) ? [0] : model.series.map((_, i) => i); }
       function syncTop() {
         titleInput.value = model.title;
         legendInput.checked = !!model.showLegend;
-        root.querySelectorAll('[data-ct]').forEach(x => x.classList.toggle('on', x.dataset.ct === model.type));
+        (chTb || root).querySelectorAll('[data-ct]').forEach(x => x.classList.toggle('on', x.dataset.ct === model.type));
       }
       function renderGrid() {
         const vis = visIdx(), pie = isPieType(model.type);

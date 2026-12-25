@@ -61,13 +61,13 @@ def main():
     css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
 
     # ---------- 0) 前端静态断言 ----------
-    check("首页：静态资源版本 v=0.12.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
-          all(k in idx for k in ('href="/app.css?v=0.12.0"', 'src="/app.js?v=0.12.0"', 'id="btnNewFile"',
+    check("首页：静态资源版本 v=0.13.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
+          all(k in idx for k in ('href="/app.css?v=0.13.0"', 'src="/app.js?v=0.13.0"', 'id="btnNewFile"',
                                  'id="i-lock"', 'id="i-unlock"',
-                                 'href="/office.css?v=0.12.0"', 'src="/office-core.js?v=0.12.0"',
-                                 'src="/office-grid.js?v=0.12.0"', 'src="/office-canvas.js?v=0.12.0"',
-                                 'src="/office-chart.js?v=0.12.0"', 'src="/office-mind.js?v=0.12.0"',
-                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.12.0"',
+                                 'href="/office.css?v=0.13.0"', 'src="/office-core.js?v=0.13.0"',
+                                 'src="/office-grid.js?v=0.13.0"', 'src="/office-canvas.js?v=0.13.0"',
+                                 'src="/office-chart.js?v=0.13.0"', 'src="/office-mind.js?v=0.13.0"',
+                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.13.0"',
                                  'id="i-undo"', 'id="i-redo"', 'id="i-pen"', 'id="i-chart"', 'id="i-mind"')), "")
     check("前端：右键菜单（语雀式分组：图标 + 文字 + 分隔线）+ 动作分发；悬停快捷图标已删除",
           all(k in js for k in ("openItemMenu", "closeItemMenu", "runItemAction", "exportItemById",
@@ -78,26 +78,28 @@ def main():
     check("前端：锁定态的编辑拦截（详情 / 右键菜单）",
           all(k in js for k in ("item.locked", "btnUnlock", "lock-row", "已锁定，先解锁",
                                 "条目已锁定：请先解锁后再编辑", "条目已锁定：请先解锁后再删除")), "")
-    check("前端：正文内办公块（v0.11.0，v0.12.0 扩为七类）：新建知识文档弹窗 + 在正文中插入七类办公块 + 卡片渲染 / 打开 / 删除",
+    check("前端：正文内办公块七类 + v0.13.0 正文工作台：新建知识文档弹窗 + 蓝工具栏「插入 ▾ / 菜单 ▾」+ 图文编辑模式 + 卡片渲染 / 打开 / 删除（旧 ofIns 插入条已删除）",
           all(k in js for k in ("NEWFILE_KINDS", "openNewDocModal", "openNewFileModal(kind, forItemId)", "data-nfk",
                                 "文档", "表格", "图表", "数据表", "思维导图", "画图", "PPT",
                                 "doc: { label: '文档', ext: '.docx'", "sheet: { label: '表格', ext: '.xlsx'",
                                 "chart: { label: '图表', ext: '.xlsx'", "draw: { label: '画图', ext: '.pptx'",
                                 "table: { label: '数据表', ext: '.xlsx'", "mind: { label: '思维导图', ext: '.xmind'",
                                 "ppt: { label: 'PPT', ext: '.pptx'", "插入并开始编辑", "创建并打开", "nfFmt", "nfDesc", "nfTitle", "nfGo",
-                                "/office-blocks'", "officeBlockCard", "OF_BLOCK_RE", "bindBodyOfficeActs", "ofIns",
-                                "data-ofk", "data-ofb", "OfficeUI.openBlock", "of-block"))
-          and "'/items/new-file'" not in js, "")
+                                "/office-blocks'", "officeBlockCard", "OF_BLOCK_RE", "bindBodyOfficeActs",
+                                "data-ofb", "OfficeUI.openBlock", "of-block", "bodyBar", "bodyStage", "BodyEdit", "openBlockEditor",
+                                "insertOfficeBlock", "onBodyMenu", "mountBodyEdit", "onOfficeEmbedClosed"))
+          and "'/items/new-file'" not in js and "ofIns" not in js and "data-ofk" not in js, "")
     check("前端：办公编辑器脚本（文档 / 表格 / 图表 / 数据表 / 思维导图 / 画图 / PPT 七类挂载点齐全）",
           all(k in open(os.path.join(web, "office-core.js"), encoding="utf-8").read() for k in ("OE.doc", "OfficeUI", "O.save", "O.undo", "O.ask"))
           and all(k in open(os.path.join(web, "office-grid.js"), encoding="utf-8").read() for k in ("OE.sheet", "OE.table", "evalFormula"))
           and all(k in open(os.path.join(web, "office-canvas.js"), encoding="utf-8").read() for k in ("OE.draw", "OE.ppt", "renderPageSvg", "enterPresent"))
           and all(k in open(os.path.join(web, "office-chart.js"), encoding="utf-8").read() for k in ("OE.chart", "chartSvg", "doughnut"))
           and all(k in open(os.path.join(web, "office-mind.js"), encoding="utf-8").read() for k in ("OE.mind", "/vendor/simple-mind-map/simpleMindMap.esm.min.js")), "")
-    check("样式：正文办公块插入条 / 办公块卡片 / 新建弹窗七类卡片 / 详情办公入口 / 编辑器外壳（office.css）",
-          all(k in open(os.path.join(web, "office.css"), encoding="utf-8").read() for k in (".nf-kinds", ".nf-kind", ".nf-desc-box", ".of-hero", ".of-ins", ".of-block", ".ofb-acts", ".oe-top", ".oe-tb",
+    check("样式：办公块卡片 / 新建弹窗七类卡片 / 详情办公入口 / 编辑器外壳 / v0.13.0 嵌入蓝工具栏（office.css；旧 .of-ins 已删除）",
+          all(k in open(os.path.join(web, "office.css"), encoding="utf-8").read() for k in (".nf-kinds", ".nf-kind", ".nf-desc-box", ".of-hero", ".of-block", ".ofb-acts", ".oe-top", ".oe-tb",
                                 ".oe-doc", ".oe-sheet", ".oe-dt", ".oe-draw", ".oe-ppt", ".cv-page", ".pp-thumb", ".pp-present",
-                                ".oe-chart", ".ch-grid", ".oe-mind", ".mm-stage")), "")
+                                ".oe-chart", ".ch-grid", ".oe-mind", ".mm-stage", ".oe.is-embed", ".oe-tail", ".body-bar.has-office"))
+          and ".of-ins" not in open(os.path.join(web, "office.css"), encoding="utf-8").read(), "")
     check("前端：右侧栏大纲（生成 / 点击跳转 / 滚动高亮 / 可收起）+ 附件模块（贴底 / 无附件显示「无」）",
           all(k in js for k in ("paintOutline", "scrollToHeading", "updateTocActive", "bindTocScroll",
                                 "md-toc", "toc-item", "has-toc", "gx_toc_collapsed", "doc-files",
