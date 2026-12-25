@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.13.5 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
+"""归墟 v0.13.6 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
 
 界面按 2026-12-25 三张批注图落地：
   ① 正文铺满详情面板（取消 780px 居中限宽）；
   ② 页签栏吸顶；页签正下方新增固定蓝工具栏（#bodyBar）——正文是什么内容，就显示什么编辑工具；
      默认「图文编辑模式」（#mdArticle 可编辑、保存回 Markdown）；打开办公块 / 独立办公文件时换成该类型编辑器工具栏；
   ③ 删除正文内旧「正文内办公块」插入条（#ofIns），改为蓝工具栏右侧「插入 ▾」（七类办公块）与「菜单 ▾」下拉。
-     v0.13.5（用户批注「删除这个插入」）：蓝工具栏右侧「插入 ▾」按钮与下拉（#beIns / #beInsPop / data-bk / .bb-btn.ins）已删除，右侧只保留「已保存 · 保存 · 菜单 ▾」。
+     v0.13.6（用户批注「删除这个插入」）：蓝工具栏右侧「插入 ▾」按钮与下拉（#beIns / #beInsPop / data-bk / .bb-btn.ins）已删除，右侧只保留「已保存 · 保存 · 菜单 ▾」。
 
 运行：app/.venv/Scripts/python app/tests/test_body_workbench.py
 """
@@ -65,14 +65,14 @@ def main():
         chart = rd(os.path.join(WEB, "office-chart.js"))
 
         # ================= 0) 静态断言 =================
-        check("首页 v0.13.5：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
-              'v0.13.5' in idx and 'src="/body-edit.js?v=0.13.5"' in idx
+        check("首页 v0.13.6：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
+              'v0.13.6' in idx and 'src="/body-edit.js?v=0.13.6"' in idx
               and idx.index("/office-mind.js") < idx.index("/body-edit.js"), "")
 
         # ① 正文铺满详情面板
-        check("app.css：v0.13.5 取消详情 780px 居中限宽（.detail-inner / .detail-inner.has-toc max-width:none）",
+        check("app.css：v0.13.6 取消详情 780px 居中限宽（.detail-inner / .detail-inner.has-toc max-width:none）",
               ".detail-inner, .detail-inner.has-toc{max-width:none" in acss, "")
-        check("app.css：v0.13.5 正文资料区显示比例（--doc-x 顶部间距 X、左右各 3X：.md-main padding var(--doc-x) calc(var(--doc-x) * 3)；正文页签 detail-body 去左右内边距；.md-wrap gap:0；嵌入舞台同步按比例留白）",
+        check("app.css：v0.13.6 正文资料区显示比例（--doc-x 顶部间距 X、左右各 3X：.md-main padding var(--doc-x) calc(var(--doc-x) * 3)；正文页签 detail-body 去左右内边距；.md-wrap gap:0；嵌入舞台同步按比例留白）",
               all(k in acss for k in ("--doc-x:clamp(20px, 2.2vw, 40px)", ".detail-inner.detail-body:has(.md-wrap){padding-left:0;padding-right:0}",
                                       ".workspace > .detail-pane .md-wrap{gap:0}", ".md-main{padding:var(--doc-x) calc(var(--doc-x) * 3) 40px}",
                                       ".body-stage{margin:var(--doc-x) calc(var(--doc-x) * 3) 0;")), "")
@@ -114,7 +114,7 @@ def main():
                                     'data-bcmd="underline"', 'data-bcmd="strike"', 'id="beColor"', 'data-bcmd="align-left"',
                                     'data-bcmd="align-center"', 'data-bcmd="align-right"', 'data-bcmd="bullet"', 'data-bcmd="numbered"',
                                     'data-bcmd="quote"', 'data-bcmd="table"', 'data-bcmd="image"', 'data-bcmd="hr"')), "")
-        check("body-edit.js：右侧 状态 / 保存 / 菜单 ▾（#beMenu + #beMenuPop，data-bm）；v0.13.5 按用户批注已删除「插入 ▾」（#beIns / #beInsPop / data-bk 不再存在）",
+        check("body-edit.js：右侧 状态 / 保存 / 菜单 ▾（#beMenu + #beMenuPop，data-bm）；v0.13.6 按用户批注已删除「插入 ▾」（#beIns / #beInsPop / data-bk 不再存在）",
               all(k in be for k in ('id="beState"', 'id="beSave"', 'id="beMenu"',
                                     'id="beMenuPop"', 'data-bm="save"', 'data-bm="undo"', 'data-bm="redo"', 'data-bm="versions"',
                                     'data-bm="ctx"', 'data-bm="export"'))
@@ -127,22 +127,22 @@ def main():
               and "beforeunload" in be, "")
         check("body-edit.js：编辑态原子块（办公块卡片 / 图片 figure）contenteditable=false；粘贴为纯文本；Ctrl+S / Ctrl+Z / Ctrl+Y",
               all(k in be for k in ("contenteditable", "contenteditable=\"false\"", "getData('text/plain')", "k === 's'", "k === 'z'", "k === 'y'")), "")
-        check("v0.13.5：点正文不再整篇黑框（BodyEdit.mount 给 #mdArticle 挂 .md-edit 类 → .md.md-edit:focus{outline:none} 生效；destroy 移除 md-edit / is-ro）",
+        check("v0.13.6：点正文不再整篇黑框（BodyEdit.mount 给 #mdArticle 挂 .md-edit 类 → .md.md-edit:focus{outline:none} 生效；destroy 移除 md-edit / is-ro）",
               "articleEl.classList.add('md-edit')" in be and "inst.article.classList.remove('md-edit', 'is-ro')" in be
               and ".md.md-edit:focus{outline:none}" in acss, "")
-        check("v0.13.5：点图片 = 选中这张图（figure.is-sel 只框图片 img + 浮条 替换图片 / 说明文字 / 删除；Delete / Backspace 删图；Esc 取消；撤销快照不保存高亮类）",
+        check("v0.13.6：点图片 = 选中这张图（figure.is-sel 只框图片 img + 浮条 替换图片 / 说明文字 / 删除；Delete / Backspace 删图；Esc 取消；撤销快照不保存高亮类）",
               all(k in be for k in ("figure.md-figure", "function selectFig", "function deleteFig", "function editFigAlt",
                                     "function positionFigBar", "data-fig=\"replace\"", "data-fig=\"alt\"", "data-fig=\"del\"",
                                     "替换图片", "说明文字", "cur.selFig && (k === 'delete' || k === 'backspace')",
                                     "if (selfig) selfig.classList.remove('is-sel')", "id=\"beFigFile\""))
               and all(k in acss for k in (".md.md-edit .md-figure{cursor:pointer}", ".md.md-edit .md-figure.is-sel img{outline:2px solid #2E4642",
                                           ".fig-bar{position:fixed", ".fig-bar button.danger")), "")
-        check("v0.13.5：点正文左右留白 / 底部空白也能落光标（.md-main 内边距点击 → 纵向最近一段末尾）；图片浮条随滚动 / 缩放重新定位",
+        check("v0.13.6：点正文左右留白 / 底部空白也能落光标（.md-main 内边距点击 → 纵向最近一段末尾）；图片浮条随滚动 / 缩放重新定位",
               all(k in be for k in ("inst.onMainDown", "e.target !== mainEl", "inst.onReposition", "positionFigBar()",
                                     "paneScr.addEventListener('scroll', inst.onReposition")), "")
 
         # ③ 蓝工具栏：嵌入办公编辑器
-        check("office-core.js：v0.13.5 嵌入工作台 API（enterEmbed / leaveEmbed / attachHost / buildTail / refreshTail / isEmbedOpen / detachEmbed / reattachEmbed / closeEmbed / askEmbedClose）",
+        check("office-core.js：v0.13.6 嵌入工作台 API（enterEmbed / leaveEmbed / attachHost / buildTail / refreshTail / isEmbedOpen / detachEmbed / reattachEmbed / closeEmbed / askEmbedClose）",
               all(k in oc for k in ("function enterEmbed", "function leaveEmbed", "function attachHost", "function buildTail",
                                     "function refreshTail", "O.isEmbedOpen", "O.detachEmbed", "O.reattachEmbed", "O.closeEmbed",
                                     "function askEmbedClose", "classList.add('is-embed')", "classList.add('has-office')",
@@ -153,7 +153,7 @@ def main():
         check("office-core.js：关闭嵌入编辑器有未保存修改时三选一（继续编辑 / 放弃修改 / 保存并返回正文；独立办公文件嵌入态为保存并离开 / 全屏为保存并关闭）",
               all(k in oc for k in ("oeUbDiscard", "oeUbSave", "继续编辑", "放弃修改",
                                     "保存${st.blockId ? '并返回正文' : (st.embed ? '并离开' : '并关闭')}")), "")
-        check("v0.13.5：独立办公文件条目「正文即编辑器」（无 ofHero 卡片 / btnOpenOffice；#tabBody.of-only；_officeFail 失败不重试死循环；office-core 独立文件嵌入态隐藏关闭按钮、Esc 不关闭）",
+        check("v0.13.6：独立办公文件条目「正文即编辑器」（无 ofHero 卡片 / btnOpenOffice；#tabBody.of-only；_officeFail 失败不重试死循环；office-core 独立文件嵌入态隐藏关闭按钮、Esc 不关闭）",
               all(k in js for k in ("of && window.OfficeUI", "box.classList.add('of-only')", "state._officeFail",
                                     "正在打开编辑器…", "编辑器打开失败：请检查该文件是否损坏", "if (!embedOn && !fail && !skipMount)",
                                     "if (!st) state._officeFail = state.item.id"))

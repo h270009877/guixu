@@ -76,6 +76,118 @@ function chipLabel(it) {
   return it.title || it.kind_label || it.kind;
 }
 
+/* ---------------- v0.13.6：模块行「内容统计」+「页面定位」 ---------------- */
+/* 标题下方小字：把模块里有什么直接写成统计，如「图 2 张 · 文字 3333 字 · PDF 1 件」。
+   数据来自后端模块字段 chars（字数）/ images（图数）/ count（段数 / 行数 / 链接数 / 条数）/ attachment（附件）。 */
+function itemStats(it) {
+  const parts = [];
+  const kind = it.kind || '';
+  const chars = Number(it.chars) || 0;
+  const count = Number(it.count) || 0;
+  const att = it.attachment || null;
+  const imgs = Number(it.images) || ((kind === 'image' || kind === 'gallery') ? count : 0);
+  if (imgs > 0) parts.push(`图 ${imgs} 张`);
+  if (chars > 0) parts.push(`文字 ${chars} 字`);
+  if (att) parts.push(`${att.label || (att.ext ? String(att.ext).toUpperCase() : '文档')} ${Math.max(1, count)} 件`);
+  else if (kind === 'pdf') parts.push(`PDF ${Math.max(1, count)} 件`);
+  if (kind === 'table' && count > 0) parts.push(`表格 ${count} 行`);
+  else if ((kind === 'list' || kind === 'cards') && count > 0) parts.push(`共 ${count} 项`);
+  else if (kind === 'form' && count > 0) parts.push(`字段 ${count} 个`);
+  else if ((kind === 'header' || kind === 'nav') && count > 0) parts.push(`链接 ${count} 个`);
+  else if (kind === 'video') parts.push(`视频 ${Math.max(1, count)} 个`);
+  else if (kind === 'audio') parts.push(`音频 ${Math.max(1, count)} 个`);
+  else if (kind === 'embed') parts.push(`嵌入 ${Math.max(1, count)} 个`);
+  return parts.length ? parts.join(' · ') : (it.kind_label || '内容');
+}
+
+/* 注入到被采集页面里执行的定位函数（必须自包含：不能引用 popup 作用域里的任何变量）。
+   做三件事：① 找到页面里对应模块的元素；② 平滑滚动到它（屏幕中间）；
+   ③ 在它外侧画一个 1 秒一闪的蓝色光圈 + 模块名标签，9 秒后自动消失。
+   同一个选择器可能命中多个元素（例如很多段落都叫 .translated）：传入模块摘要 hint，
+   在候选元素里挑文字 / 链接 / alt 与摘要对得上的那个；都对不上才退回第一个可见元素。 */
+function gxLocateModule(sel, label, hint) {
+  const CLS = 'gx-locate-on';
+  const STY = 'gx-locate-style';
+  try { document.querySelectorAll('.' + CLS).forEach(n => n.remove()); } catch (e) { /* 忽略 */ }
+  const oldSty = document.getElementById(STY); if (oldSty) oldSty.remove();
+  if (window.__gxLocTimer) { clearTimeout(window.__gxLocTimer); window.__gxLocTimer = 0; }
+  let list = [];
+  try { list = Array.prototype.slice.call(document.querySelectorAll(sel)); } catch (e) { list = []; }
+  const visible = list.filter(n => { const r = n.getBoundingClientRect(); return r.width > 1 && r.height > 1; });
+  const pool = (visible.length ? visible : list).slice(0, 80);
+  if (!pool.length) return { ok: false, reason: 'not_found' };
+  const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, '').toLowerCase();
+  const clean = String(hint || '').replace(/（[^）]*）/g, '').replace(/…+/g, '');
+  const toks = clean.split(' · ').map(norm).filter(t => t.length >= 4).map(t => (t.length > 16 ? t.slice(0, 16) : t));
+  let el = pool[0], best = -1;
+  pool.forEach((n, i) => {
+    let sc = i === 0 ? 1 : 0;
+    if (toks.length) {
+      const txt = norm(n.innerText || n.textContent || '');
+      const href = norm((n.getAttribute && (n.getAttribute('href') || n.getAttribute('src'))) || '');
+      const alt = norm((n.getAttribute && n.getAttribute('alt')) || '');
+      toks.forEach(t => {
+        if (txt && txt.indexOf(t) >= 0) sc += 4;
+        if (href && (href.indexOf(t) >= 0 || (t.length >= 8 && href.indexOf(t.slice(-12)) >= 0))) sc += 3;
+        if (alt && alt.length >= 3 && (alt.indexOf(t) >= 0 || t.indexOf(alt) >= 0)) sc += 3;
+      });
+    }
+    if (sc > best) { best = sc; el = n; }
+  });
+  const pad = 8;
+  const r = el.getBoundingClientRect();
+  const box = document.createElement('div');
+  box.className = CLS;
+  box.setAttribute('data-label', label || '定位区域');
+  box.style.left = Math.max(0, Math.round(r.left + window.scrollX - pad)) + 'px';
+  box.style.top = Math.max(0, Math.round(r.top + window.scrollY - pad)) + 'px';
+  box.style.width = Math.max(12, Math.round(r.width + pad * 2)) + 'px';
+  box.style.height = Math.max(12, Math.round(r.height + pad * 2)) + 'px';
+  const sty = document.createElement('style');
+  sty.id = STY;
+  sty.textContent =
+    '.' + CLS + '{position:absolute!important;z-index:2147483645!important;pointer-events:none!important;box-sizing:border-box!important;' +
+    'border:2px solid #2F7BFF!important;border-radius:12px!important;background:rgba(47,123,255,.06)!important;' +
+    'animation:gxLocBlink 1s ease-in-out infinite!important}' +
+    '.' + CLS + '::after{content:attr(data-label);position:absolute;left:-2px;top:-34px;max-width:360px;white-space:nowrap;overflow:hidden;' +
+    'text-overflow:ellipsis;background:#2F7BFF;color:#fff;font:600 12px/1.4 "Microsoft YaHei UI","PingFang SC",sans-serif;' +
+    'padding:5px 10px;border-radius:7px;box-shadow:0 6px 16px rgba(20,70,180,.3)}' +
+    '@keyframes gxLocBlink{0%,100%{border-color:#2F7BFF;box-shadow:0 0 0 3px rgba(47,123,255,.22),0 0 10px 2px rgba(47,123,255,.35)}' +
+    '50%{border-color:#7FB2FF;box-shadow:0 0 0 12px rgba(47,123,255,0),0 0 30px 12px rgba(47,123,255,.9)}}';
+  document.documentElement.appendChild(sty);
+  document.body.appendChild(box);
+  try { el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' }); } catch (e) { el.scrollIntoView(); }
+  window.__gxLocTimer = setTimeout(() => { try { box.remove(); const s = document.getElementById(STY); if (s) s.remove(); } catch (e) { /* 忽略 */ } }, 9000);
+  return { ok: true, w: Math.round(r.width), h: Math.round(r.height) };
+}
+
+/* 点模块行右侧「瞄准」小图标：让被采集标签页滚到对应位置并闪烁蓝框 */
+async function locateOnPage(mid) {
+  const it = itemsById()[mid];
+  if (!it || !S.tab || typeof S.tab.id !== 'number') return;
+  const msg = $('#modMsg');
+  if (msg) { msg.textContent = ''; msg.style.color = ''; }
+  if (!it.selector) {
+    if (msg) { msg.style.color = '#8E5046'; msg.textContent = '这个模块没有可定位的选择器，无法在页面中定位'; }
+    return;
+  }
+  const btn = $('#modList .v5loc-btn[data-loc="' + String(mid).replace(/"/g, '') + '"]');
+  const row = btn && btn.closest ? btn.closest('.v5st-reg') : null;
+  if (btn) btn.classList.add('is-on');
+  if (row) row.classList.add('is-loc');
+  setTimeout(() => { if (btn) btn.classList.remove('is-on'); if (row) row.classList.remove('is-loc'); }, 1600);
+  try {
+    const rs = await chrome.scripting.executeScript({ target: { tabId: S.tab.id }, func: gxLocateModule, args: [it.selector, it.title || '', it.summary || ''] });
+    const out = rs && rs[0] && rs[0].result;
+    if (out && out.ok === false && msg) {
+      msg.style.color = '#8E5046';
+      msg.textContent = '页面上没有找到这个区域（页面可能已刷新或结构变化），可刷新页面后重试';
+    }
+  } catch (e) {
+    if (msg) { msg.style.color = '#8E5046'; msg.textContent = '无法在当前标签页定位（页面可能已关闭或不允许脚本访问）'; }
+  }
+}
+
 async function gxApi(path, opts) {
   const o = opts || {};
   const ctl = new AbortController();
@@ -564,11 +676,14 @@ function modulesHtml() {
     const on = S.selected.has(it.id);
     const att = it.attachment;
     const tag = att ? `<span class="m-tag">内嵌 ${esc(att.label || '附件')}</span>` : '';
+    /* v0.13.6：标题下方小字改为「内容统计」（图 N 张 · 文字 N 字 · PDF N 件…）；原始摘要保留在悬停提示里 */
+    const stats = itemStats(it);
     const sum = (it.summary || it.reason || '') + (it.default_keep ? '' : ' · 默认排除');
     return `<div class="v5st-reg ${on ? 'is-use' : 'is-drop'}" data-mid="${esc(it.id)}" data-keep="${on ? '1' : '0'}" title="点击卡片或左侧按钮：在「采用」与「排除」之间切换">
       <button type="button" class="v5reg-tog ${on ? 'is-use' : ''}" data-mid="${esc(it.id)}" aria-pressed="${on ? 'true' : 'false'}" title="${on ? '当前：采用（点击改为排除）' : '当前：排除（点击改为采用）'}">${on ? '采用' : '排除'}</button>
-      <div class="v5st-reg-tx"><b>${esc(it.title)}${tag}</b><span title="${esc(it.summary || it.reason || '')}">${esc(sum)}</span></div>
+      <div class="v5st-reg-tx"><b>${esc(it.title)}${tag}</b><span class="v5st-stats" title="${esc(sum || stats)}">${esc(stats)}</span></div>
       <code title="页面内定位选择器 · ${esc(it.kind_label || it.kind || '')}">${esc(it.selector || '')}</code>
+      <button type="button" class="v5loc-btn" data-loc="${esc(it.id)}" title="在页面中定位：页面自动滚到这个区域，并用闪烁的蓝框标出" aria-label="在页面中定位这个模块"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.2v2.6M8 12.2v2.6M1.2 8h2.6M12.2 8h2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="8" r="1" fill="currentColor"/></svg></button>
     </div>`;
   }).join('');
   const nameField = (S.mode === 'adjust' || S.mode === 'hit') ? '' : `<div class="field"><div class="lab"><span>规则名称</span><span>自动命名，可修改</span></div>
@@ -650,6 +765,13 @@ function bindModules() {
   const list = $('#modList');
   if (list) list.onclick = (ev) => {
     const t = ev.target;
+    /* v0.13.6：点模块行右侧「瞄准」小图标 = 在页面上定位这个区域（不切换采用 / 排除） */
+    const locBtn = (t && t.closest) ? t.closest('.v5loc-btn') : null;
+    if (locBtn && list.contains(locBtn)) {
+      ev.stopPropagation();
+      locateOnPage(locBtn.getAttribute('data-loc'));
+      return;
+    }
     const btn = t && t.closest ? t.closest('.v5reg-tog') : null;
     const row = (!btn && t && t.closest) ? t.closest('.v5st-reg') : null;
     const hit = btn || row;

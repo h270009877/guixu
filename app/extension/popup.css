@@ -219,3 +219,14 @@ a { color: var(--ochre); }
 .loading-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 34px 10px; color: var(--muted); font-size: 12px; text-align: center; }
 .spin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--ink2); animation: spin .9s linear infinite; }
 .inline-libs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* ---------- v0.13.6：模块行「内容统计」+「页面瞄准定位」 ---------- */
+.v5st-reg-tx > span.v5st-stats { color: #8A8F99; letter-spacing: .1px; }
+.v5st-reg.is-use .v5st-reg-tx > span.v5st-stats { color: #8B7A5E; }
+.v5loc-btn { flex: none; width: 22px; height: 22px; border-radius: 7px; border: 1px solid #E4E3DF; background: #fff; color: #8A8F99; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: color .12s, border-color .12s, background .12s, box-shadow .12s; }
+.v5loc-btn:hover { color: #2F7BFF; border-color: #A9C8FF; background: #F1F6FF; box-shadow: 0 0 0 3px rgba(47, 123, 255, .12); }
+.v5loc-btn:active { transform: translateY(1px); }
+.v5loc-btn.is-on { color: #fff; background: #2F7BFF; border-color: #2F7BFF; animation: gxlocpulse .8s ease-in-out infinite; }
+.v5loc-btn svg { display: block; }
+.v5st-reg.is-loc { border-color: #7FB2FF; box-shadow: 0 0 0 3px rgba(47, 123, 255, .16); }
+@keyframes gxlocpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(47, 123, 255, .5); } 50% { box-shadow: 0 0 0 6px rgba(47, 123, 255, 0); } }

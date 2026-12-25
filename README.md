@@ -1,7 +1,8 @@
 # 归墟 · 本地知识库
 
 > 个人本地知识库软件。策划阶段已收口（全部 162 条决策已定，见 `00_策划与规范/归墟知识库_决策记录_v1.0.md`）。
-> 界面修正（2026-12-25，v0.13.5）：**正文「点哪改哪」两处修正 + 扩展弹窗底部按钮拆分（两张批注）** —— ① 用户批注截图（网页采集条目「原创餐饮品牌设计｜滇味美学直接拿捏」正文，蓝字：「错了，中间点击后是一个整体，无法直接编辑；我要的是：点击后像 WORD 一样想改哪里改哪里」）：根因是 v0.13.0 起 `BodyEdit.mount` 漏给 `#mdArticle` 挂 `.md-edit` 类，`.md.md-edit:focus{outline:none}` 不生效，点正文就出现 Chrome 默认 `:focus-visible` 整圈 2px 黑框（像整篇被选中成一个整体）；图片 `figure.md-figure` 是 `contenteditable=false` 死区，点图片既不移光标也不能换图。修复：`mount` 加 `md-edit` 类、`destroy` 移除 `md-edit` / `is-ro`（整篇黑框消失，光标色 / 选区色 / 表格最小列宽生效）；编辑态图片成为可选中的「图片对象」—— 点图片即选中（只框图片 `img`，绿色 2px 外框），浮条「替换图片 / 说明文字 / 删除」，选中后 Delete / Backspace 删图、Esc 取消、撤销/重做快照不保存高亮类；点正文左右留白 / 底部空白也能落光标（放到纵向最近一段末尾）。② 扩展弹窗「归墟 · 网页采集」未命中规则视图（红框圈住原二合一长按钮，蓝框两个按钮，红字「将长按钮拆分成两个功能两个按钮」，蓝字「取消勾选『同时保存为站点规则』→ 按钮变为『仅本次抓取（不存规则）』」）：底部改为「取消 | 保存规则 | 抓取入库」，取消勾选后右按钮变「仅本次抓取（不存规则）」；后端新增 `POST /api/v1/plugin/rules`（`plugin_capture.plugin_save_rule`，只存规则不抓取不入库，日志 `plugin_save_rule`），点「保存规则」后进入「站点规则已保存」回执（可直接点「抓取入库」按当前勾选采集，不再重复写规则）。`index.html` 与 8 套测试版本号升 0.13.5；`test_body_workbench.py` 37 → 40 项、`test_plugin.py` 140 → 152 项。记录见决策记录「v0.13.5 正文点哪改哪 + 插件保存规则拆分」。
+> 界面修正（2026-12-25，v0.13.6）：**扩展弹窗模块列表：标题下方小字改成「内容统计」+ 每个模块行加「瞄准」定位小图标（用户批注截图）** —— 批注 ①（蓝框圈住模块行标题下的小字，箭头指向右侧列表）：蓝字「标题下方小字显示内容统计：如：图2张，文字3333字，PDF1件，等」→ `modulesHtml` 每行标题下改为 `itemStats(it)` 统计：`图 N 张 · 文字 N 字 · PDF N 件`，并按模块类型补 `表格 N 行` / `共 N 项` / `链接 N 个` / `视频 / 音频 / 嵌入 N 个`；原始内容摘要（含「默认排除」）移到该行的悬停提示，不再直接显示。批注 ②（红框圈住模块行右侧，蓝字）：「每个标题后建议加个瞄准小图标，点击后，左侧页面自动跳到对应标题的位置，另外可以在页面对应位置外侧添加不断闪烁的蓝光来强调突出显示」→ 每行最右加 `.v5loc-btn`（瞄准镜 SVG，`data-loc=模块 id`），点它不切换采用 / 排除：`locateOnPage(mid)` 通过 `chrome.scripting.executeScript` 注入 `gxLocateModule(selector, title, summary)` → 平滑滚动到该元素（屏幕中间）→ 在元素外侧 8px 画一圈 1 秒一闪的蓝色光圈（`border 2px #2F7BFF` + `box-shadow` 呼吸动画 `gxLocBlink`）+ 左上角蓝色模块名标签，9 秒后自动消失；同名选择器命中多个元素（如很多段落都叫 `.translated`）时，按模块摘要里的文字 / 链接 / alt 在候选里挑对得上的那个，对不上才用第一个可见元素；页面里找不到时行内提示「页面上没有找到这个区域…」，被点的行与图标短暂变蓝。纯扩展改动（`popup.js` / `popup.css`），后端零改动；`index.html` 与 8 套测试版本号升 0.13.6；`test_plugin.py` 152 → 157 项。记录见决策记录「v0.13.6 插件模块行内容统计 + 瞄准定位闪烁蓝框」。
+> 上一版（v0.13.5）：**正文「点哪改哪」两处修正 + 扩展弹窗底部按钮拆分（两张批注）** —— ① 用户批注截图（网页采集条目「原创餐饮品牌设计｜滇味美学直接拿捏」正文，蓝字：「错了，中间点击后是一个整体，无法直接编辑；我要的是：点击后像 WORD 一样想改哪里改哪里」）：根因是 v0.13.0 起 `BodyEdit.mount` 漏给 `#mdArticle` 挂 `.md-edit` 类，`.md.md-edit:focus{outline:none}` 不生效，点正文就出现 Chrome 默认 `:focus-visible` 整圈 2px 黑框（像整篇被选中成一个整体）；图片 `figure.md-figure` 是 `contenteditable=false` 死区，点图片既不移光标也不能换图。修复：`mount` 加 `md-edit` 类、`destroy` 移除 `md-edit` / `is-ro`（整篇黑框消失，光标色 / 选区色 / 表格最小列宽生效）；编辑态图片成为可选中的「图片对象」—— 点图片即选中（只框图片 `img`，绿色 2px 外框），浮条「替换图片 / 说明文字 / 删除」，选中后 Delete / Backspace 删图、Esc 取消、撤销/重做快照不保存高亮类；点正文左右留白 / 底部空白也能落光标（放到纵向最近一段末尾）。② 扩展弹窗「归墟 · 网页采集」未命中规则视图（红框圈住原二合一长按钮，蓝框两个按钮，红字「将长按钮拆分成两个功能两个按钮」，蓝字「取消勾选『同时保存为站点规则』→ 按钮变为『仅本次抓取（不存规则）』」）：底部改为「取消 | 保存规则 | 抓取入库」，取消勾选后右按钮变「仅本次抓取（不存规则）」；后端新增 `POST /api/v1/plugin/rules`（`plugin_capture.plugin_save_rule`，只存规则不抓取不入库，日志 `plugin_save_rule`），点「保存规则」后进入「站点规则已保存」回执（可直接点「抓取入库」按当前勾选采集，不再重复写规则）。`index.html` 与 8 套测试版本号升 0.13.5；`test_body_workbench.py` 37 → 40 项、`test_plugin.py` 140 → 152 项。记录见决策记录「v0.13.5 正文点哪改哪 + 插件保存规则拆分」。
 > 上一版（v0.13.4）：**独立办公文件条目的「正文」就是编辑器本身 —— 打开文档就能像 Word 一样点哪改哪** —— 用户批注（红框圈住「文档 · Word (.docx)」卡片，蓝框圈住只读预览，蓝字：修改时要通点红框的「打开编辑器」才能编辑，这是错的；要的是直接在画面中编辑，像 Word 一样，点哪里直接修改，不要通过「打开编辑器」才能操作）。实现：`app.js` 的 `renderTabBody` 对 `it.office.editable` 的独立办公文件条目不再渲染 `#ofHero`「打开编辑器」卡片与只读 Markdown 预览（`ofHero` / `btnOpenOffice` 已删除），`#tabBody` 加 `.of-only` 只留 `#bodyStage` 编辑器舞台并自动进入嵌入编辑器（打开条目 / 从其它页签切回「正文」都会自动打开；`_officeFail` 标记失败避免死循环，失败时舞台给出提示可切页签或重开条目重试）。嵌入态右侧动作组对独立办公文件只显示「标题 · 状态 · 下载 · 保存」，**隐藏「关闭」按钮**（`office-core.js` `refreshTail` 对 `st.embed && !st.blockId` 设 `bk.hidden`，`O.close` 对该状态直接返回，Esc 也不再关闭）；从该页签离开（切页签 / 换条目）仍走 `closeEmbed` 三选一（文案「保存并离开 / 放弃修改 / 继续编辑」）。知识文档正文里的办公块卡片（「打开编辑」）与图文编辑模式不变。`index.html` 与 8 套测试版本号升 0.13.4；`test_body_workbench.py` 36 → 37 项。记录见决策记录「v0.13.4 独立办公文件正文即编辑器」。
 > 上一版（v0.13.3）：**删除正文蓝工具栏右侧的「插入 ▾」** —— 用户批注（红叉标在「插入 ▾」上）「删除这个插入」。`body-edit.js` 移除 `#beInsDd`（`#beIns` 按钮 + `#beInsPop` 七类办公块下拉）及其只读禁用、点击与 `buildPops` 逻辑；`app.css` 移除 `.bb-btn.ins` 样式；图文工具栏右侧只剩「已保存 · 保存 · 菜单 ▾」。正文「菜单 ▾」（6 项）、图文编辑、嵌入编辑器（蓝栏换工具条 + `.oe-tail` 返回正文）、列表栏「＋」新建独立办公文件均不受影响。`app.js` 底层 `insertOfficeBlock` / `openNewFileModal(forItemId)` 代码保留但当前无 UI 入口（正文里不再能新增办公块，已有办公块卡片照常可打开编辑 / 下载 / 删除）；「新建知识文档」弹窗提示文案同步改为指向列表栏「＋」新建独立办公文件。`index.html` 与 8 套测试版本号升 0.13.3；`test_body_workbench.py` 断言改为「#beIns / #beInsPop / data-bk / .bb-btn.ins 不再存在」。记录见决策记录「v0.13.3 删除正文蓝工具栏「插入」按钮」。
 > 上一版（v0.13.2）：**列表栏「＋」改为弹出菜单** —— 用户批注：原来点「＋」直接弹「新建知识文档」弹窗，改为与正文「插入到正文」同款的下拉菜单，**第一项就是「新建知识文档」**，其后是七类**独立办公文件**：文档（.docx）/ 表格（.xlsx）/ 图表（.xlsx）/ 画图（.pptx）/ 数据表（.xlsx）/ 思维导图（.xmind）/ PPT（.pptx）。选「新建知识文档」→ 原「新建知识文档」弹窗（创建并打开）；选任一办公文件 →「新建独立办公文件」弹窗（填标题 / 可填分类与主题）→ `POST /items/new-file` 在本库生成一条**独立办公文件条目**并直接打开嵌入编辑器。菜单固定定位跟随「＋」按钮、下方放不下自动向上展开，点空白 / Esc / 滚动自动收起。记录见决策记录「v0.13.2 列表栏 ＋ 弹出菜单」。
@@ -42,7 +43,8 @@
 | M6.14 | v0.13.2 | 历史 | **列表栏「＋」改为弹出菜单（用户批注：第一项新建知识文档，其后七类独立办公文件）**：`#btnNewFile` 外包 `#newFileDd` + `#newFilePop`（`.bb-pop.new-pop` 固定定位）；`buildNewFilePop/openNewFilePop/toggleNewFilePop/closeNewFilePop/onNewFilePick`；第一项 `data-nnew="knowledge"`，其余 7 项 `data-nnew=doc|sheet|chart|draw|table|mind|ppt`；`openNewFileModal(kind, forItemId)` 兼容两种用法 —— 传 `forItemId` 走正文办公块 `/items/{id}/office-blocks`（「插入并开始编辑」），不传走独立办公文件 `/items/new-file`（「创建并打开」，可填分类 / 主题，创建后 `openItem` 自动嵌入编辑器）；`openNewDocModal` 提示文案同步「插入 ▾」；点空白 / Esc / 滚动收起；`test_item_ops`、`test_office_blocks` 静态断言同步，8 套测试版本号升 0.13.2 |
 | M6.15 | v0.13.3 | 历史 | **删除正文蓝工具栏「插入 ▾」（用户批注「删除这个插入」）**：`body-edit.js` 移除 `#beInsDd`（`#beIns` / `#beInsPop` / `data-bk`）及其 `buildPops` / `closePops` / `openPop` / 只读禁用 / 点击分支；`app.css` 移除 `.bb-btn.ins`；`app.js` 同步「新建知识文档」弹窗提示（不再指向已删的「插入 ▾」），底层 `insertOfficeBlock` 保留无 UI 入口；`test_body_workbench.py` 断言改为「`beIns` / `beInsPop` / `data-bk=` / `插入到正文（属于本文，不新建独立条目）` 不在 body-edit.js」「`.bb-btn.ins{` 不在 app.css」；8 套测试版本号升 0.13.3 |
 | M6.16 | v0.13.4 | 历史 | **独立办公文件正文即编辑器（用户批注：文档要像 Word 一样在画面里直接编辑，不要点「打开编辑器」）**：`renderTabBody` 对 `office.editable` 条目提前返回 —— 不渲染 `#ofHero` 卡片 / 只读预览（`ofHero` / `btnOpenOffice` 删除），`#tabBody.of-only` 仅留 `#bodyStage` 并自动 `openOfficeItem`；`_officeFail` 失败标记 + `.of-fail` 提示防死循环；`openItem` / `doSwitchDetailTab('body')` 重置标记；`onOfficeEmbedClosed(null)` 记失败；`office-core.js` `refreshTail` 对 `st.embed && !st.blockId` 隐藏 `#oeTailBack`、`O.close` 直接返回（Esc 不关闭）、`askEmbedClose` 独立办公文件嵌入态按钮文案「保存并离开」；`app.css` 末尾 `#tabBody.of-only{padding-top:0}` 等；`test_body_workbench.py` 36 → 37 项；`index.html` 与 8 套测试版本号升 0.13.4 |
-| M6.17 | v0.13.5 | 本提交 | **正文「点哪改哪」修正 + 插件弹窗「保存规则 / 抓取入库」拆分（用户两张批注）**：`BodyEdit.mount` 给 `#mdArticle` 挂 `.md-edit`（v0.13.0 漏挂 → 点正文出现整篇黑框；`.md.md-edit:focus{outline:none}` 生效），`destroy` 移除 `md-edit` / `is-ro`；图片变可选对象：`selectFig / positionFigBar / onFigBarClick / editFigAlt / deleteFig / clearFigSel`，浮条 `.fig-bar`「替换图片 / 说明文字 / 删除」、`#beFigFile` 替换图（≤2 MB data URL，作废 `data-md-raw`）、选中后 Delete / Backspace 删图、Esc 取消、`commitHistoryNow` 快照去掉 `.is-sel`、`onInput` 打字即退出选中；`onMainDown` 点正文留白落光标到最近一段末尾；`onReposition` 滚动 / 缩放跟随；`app.css` 末尾 `.fig-bar` / `.md-figure.is-sel img{outline:2px solid #2E4642}`；扩展 `popup.js` 未命中视图底部「保存规则」+「抓取入库」（取消勾选「同时保存为站点规则」→「仅本次抓取（不存规则）」），`saveRuleOnly` → `POST /api/v1/plugin/rules`（`plugin_capture.plugin_save_rule`，只存规则不入库，日志 `plugin_save_rule`），新视图 `rulesaved`（`ruleSavedHtml / bindRuleSaved`：抓取入库 / 完成）；`app.py` `_PLUGIN_EXT_PATHS` 加 `/api/v1/plugin/rules`；`test_body_workbench.py` 37 → 40 项、`test_plugin.py` 140 → 152 项；`index.html` 与 8 套测试版本号升 0.13.5 |
+| M6.17 | v0.13.5 | 历史 | **正文「点哪改哪」修正 + 插件弹窗「保存规则 / 抓取入库」拆分（用户两张批注）**：`BodyEdit.mount` 给 `#mdArticle` 挂 `.md-edit`（v0.13.0 漏挂 → 点正文出现整篇黑框；`.md.md-edit:focus{outline:none}` 生效），`destroy` 移除 `md-edit` / `is-ro`；图片变可选对象：`selectFig / positionFigBar / onFigBarClick / editFigAlt / deleteFig / clearFigSel`，浮条 `.fig-bar`「替换图片 / 说明文字 / 删除」、`#beFigFile` 替换图（≤2 MB data URL，作废 `data-md-raw`）、选中后 Delete / Backspace 删图、Esc 取消、`commitHistoryNow` 快照去掉 `.is-sel`、`onInput` 打字即退出选中；`onMainDown` 点正文留白落光标到最近一段末尾；`onReposition` 滚动 / 缩放跟随；`app.css` 末尾 `.fig-bar` / `.md-figure.is-sel img{outline:2px solid #2E4642}`；扩展 `popup.js` 未命中视图底部「保存规则」+「抓取入库」（取消勾选「同时保存为站点规则」→「仅本次抓取（不存规则）」），`saveRuleOnly` → `POST /api/v1/plugin/rules`（`plugin_capture.plugin_save_rule`，只存规则不入库，日志 `plugin_save_rule`），新视图 `rulesaved`（`ruleSavedHtml / bindRuleSaved`：抓取入库 / 完成）；`app.py` `_PLUGIN_EXT_PATHS` 加 `/api/v1/plugin/rules`；`test_body_workbench.py` 37 → 40 项、`test_plugin.py` 140 → 152 项；`index.html` 与 8 套测试版本号升 0.13.5 |
+| M6.18 | v0.13.6 | 本提交 | **扩展弹窗模块列表：内容统计 + 瞄准定位（用户一张批注截图）**：`itemStats(it)` 把标题下方小字改成统计（`图 N 张 · 文字 N 字 · PDF N 件` + 表格行数 / 项数 / 链接数 / 视频·音频·嵌入数；原始摘要与「默认排除」移到悬停提示）；每行最右加 `.v5loc-btn` 瞄准小图标，点它不切换采用 / 排除，`locateOnPage(mid)` 调 `chrome.scripting.executeScript` 注入 `gxLocateModule(selector, title, summary)`：平滑滚动到对应元素 + 元素外侧 8px 闪烁蓝光（`gxLocBlink` 1s 呼吸）+ 模块名蓝标签，9 秒自动消失；同选择器多元素按摘要文字 / 链接 / alt 匹配，找不到行内提示；`popup.css` 末尾加 `.v5loc-btn` / `.v5st-reg.is-loc` / `gxlocpulse`；`test_plugin.py` 152 → 157 项（+5 条静态断言），`index.html` 与 8 套测试版本号升 0.13.6 |
 
 ## 目录
 
@@ -75,8 +77,8 @@
 │  │                       office-chart.js（v0.12.0 图表）· office-mind.js（v0.12.0 思维导图）·
 │  │                       body-edit.js（v0.13.0 正文工作台 · 图文编辑模式：蓝工具栏 / 菜单 ▾ / 所见即所得 ↔ Markdown；v0.13.3 起已删「插入 ▾」；v0.13.5 图片选中浮条 替换图片 / 说明文字 / 删除）
 │  │                       vendor/simple-mind-map/（MIT 开源思维导图库 simple-mind-map 0.14.0-fix.3：JS / CSS / LICENSE / NOTICE.md）
-│  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons）
-│  └─ tests/               18 套自动化测试（共 1383 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
+│  ├─ extension/           浏览器采集插件（MV3：manifest / background.js / popup.html·css·js / icons；v0.13.6 模块行内容统计 + 瞄准定位闪烁蓝框）
+│  └─ tests/               18 套自动化测试（共 1388 项断言 + 前端渲染脚本 21 项）+ real_web_check.py（可选联网抽查）
 ├─ run.bat / run.sh        启动脚本（Windows / Linux·macOS）
 ├─ data/                   默认运行数据（不纳入源码备份；首次启动自动建示例库；`嗅探/` 存嗅探结果，`设置/嗅探规则库.json` 存站点规则，`设置/插件令牌.json` 存已配对设备令牌摘要）
 └─ README.md
@@ -134,7 +136,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 ./.venv/Scripts/python.exe tests/test_m6.py             # 133 项：M6 文本入库 / 图文笔记 / 备份 / kbpack / 脚本 / 界面 v5 对齐
 ./.venv/Scripts/python.exe tests/test_sniffer.py        # 115 项：v0.8 结构嗅探 / 预览 SVG / 复用接口 / 异常与出站策略 / 采用排除切换
 ./.venv/Scripts/python.exe tests/test_page_modules.py   # 58 项：M6.6 模块清单（含内嵌 PDF·Markdown 默认采用 / 全页区域补全）/ 按勾选抓取 / 站点规则库 / v5 结构分析卡片
-./.venv/Scripts/python.exe tests/test_plugin.py         # 140 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2
+./.venv/Scripts/python.exe tests/test_plugin.py         # 157 项：v0.9 插件配对/令牌/Origin/预检/渲染后采集/指纹 v2/规则管理/文档直采/R2 + v0.13.6 模块统计 / 定位蓝框
 ./.venv/Scripts/python.exe tests/test_audit_fixes.py    # 29 项：2026-12-25 审计回归（确认令牌并发只放行一次 / 规则库损坏容错 / 原子写与临时文件清理 / 句柄关闭 / 规则单次读盘）
 ./.venv/Scripts/python.exe tests/test_offline_media.py  # 29 项：正文图片 / 视频 / 音频本地化 + 附件读取接口（200/MIME/Range 206/穿越与 XSS 拒绝）+ 导出内嵌 + 前端渲染
 ./.venv/Scripts/python.exe tests/test_item_ops.py       # 100 项：条目快捷操作（锁定 / 复制 / 移入回收站）+ 新建弹窗（v0.11.0 正文办公块，v0.12.0 扩为七类）+ 附件下载安全与白名单 + 附件「点文件名用本机默认程序打开」接口（200 / 400 / 404 / 500 open_failed / GUXU_OPEN_NOOP）+ 正文右侧栏大纲与附件模块 + 附件行下载按钮 + 页签栏全宽 + 50% 阈值标签 + 办公编辑器挂载点
@@ -145,7 +147,7 @@ python 归墟/app/server/main.py --port 9000 --data D:/my_guxu_data
 node tests/test_md_render.js                             # 21 项：正文 Markdown 渲染（本地图片 / 外链包裹图片 / 视频 / 音频 / 转义 / 路径穿越）
 ```
 
-共 18 套 1383 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
+共 18 套 1388 项断言（`smoke_test.py` 76 + 上述 17 套，含 `test_regressions_2026_12_25.py` 26 项）+ 前端渲染脚本 21 项，全部使用临时数据目录、默认不联网。
 
 ## 正文工作台（v0.13.0）
 
@@ -227,6 +229,35 @@ node tests/test_md_render.js                             # 21 项：正文 Markd
 **验证**
 - `test_body_workbench.py` 36 → 37 项（新增静态断言：`app.js` 含 `of && window.OfficeUI` / `box.classList.add('of-only')` / `_officeFail` / 「正在打开编辑器…」 / 「编辑器打开失败：请检查该文件是否损坏」 / `if (!embedOn && !fail && !skipMount)` / `if (!st) state._officeFail = state.item.id`，且 `id="ofHero"`、`btnOpenOffice` 不再存在；`office-core.js` 含 `const stand = !!(st.embed && !st.blockId)` / `bk.hidden = stand` / `if (st.embed && !st.blockId) return;` 与「保存并离开」文案；`app.css` 含 `#tabBody.of-only{padding-top:0}`）；8 套测试版本号升 0.13.4；全量 18 套 1368 项 + `test_md_render.js` 21 项全过。
 - 无头 Chrome 150 + CDP（1440×900，临时服务 8766 + 临时数据副本，`验收截图_v0.13.4/` 01–05）：打开条目「333」→ 自动进入嵌入文档编辑器（`#bodyStage .oe.is-embed`、`#bodyBar #docTb.in-bar`、`barClass=body-bar has-office`、`barH=48`），`#ofHero` / `#btnOpenOffice` / `#mdWrap` 均不存在，`#tabBody.of-only`，`OfficeUI.isEmbedOpen()=true (kind=doc)`，11 个 `contenteditable=true` 块（标题 / 正文 / 表格单元格）、舞台矩形 `left 130 / top 175 / 678×477`；把光标点进正文块末尾输入「直接编辑-01」→ 状态「● 未保存」→ 点「保存」→ 状态「已保存」、后端 `GET /items/kb_20261225_0012/office` 版本 3 → 4 且 model 含新文字；按 Esc → 编辑器仍打开、`#oeTailBack` 仍隐藏；切到「总结」→ 编辑器收起（`embedOpen=false`、蓝栏隐藏）→ 切回「正文」→ 自动重新进入编辑器（`inBar=true`、无 `ofHero`）；打开别的条目「22」→ 是普通图文编辑（`hasBodyTb=true`、`ofOnly=false`）→ 再打开「333」→ 自动进入编辑器且内容含已保存的「直接编辑-01」；改分类触发 `renderDetail()` → 编辑器保持（`embedOpen=true`、`editors=1`、`inBar/tail` 齐全）；控制台仅既有 `/favicon.ico` 404，无 JS 异常。
+
+## 扩展弹窗模块列表：内容统计 + 瞄准定位（v0.13.6）
+
+**用户批注（一张截图，两处蓝字）**
+
+1. 标题下方小字：「**标题下方小字显示内容统计：如：图2张，文字3333字，PDF1件，等**」。
+2. 模块行右侧红框：「**每个标题后建议加个瞄准小图标，点击后，左侧页面自动跳到对应标题的位置，另外可以在页面对应位置外侧添加不断闪烁的蓝光来强调突出显示**」。
+
+**改了什么（只动扩展：`popup.js` / `popup.css`，后端零改动）**
+
+- **内容统计（`popup.js` → `itemStats(it)`）**：模块行标题下方不再显示原始内容预览，改为把后端模块字段换算成统计并拼成一行：
+  - `images`（图数，image / gallery 兜底用 `count`）→ `图 N 张`
+  - `chars`（字数）→ `文字 N 字`
+  - `attachment`（内嵌文档）→ `<附件标签> N 件`（如 `PDF 1 件` / `Word 1 件`；kind=pdf 无 attachment 时也给 `PDF N 件`）
+  - 其它按类型补：`table` → `表格 N 行`；`list/cards` → `共 N 项`；`form` → `字段 N 个`；`header/nav` → `链接 N 个`；`video/audio/embed` → `视频 / 音频 / 嵌入 N 个`；都没有时退回 `kind_label`。
+  - 例子：`图 2 张 · 文字 3333 字` / `PDF 1 件` / `文字 67 字 · 表格 3 行`；原始摘要（含「默认排除」）放进 `.v5st-stats` 的 `title` 悬停提示，信息不丢。
+- **瞄准定位图标（`modulesHtml` + `bindModules`）**：
+  - 每个 `.v5st-reg` 行末新增 `<button class="v5loc-btn" data-loc="模块id">`，里面是瞄准镜 SVG（圆 + 十字线 + 中心点）；`title`「在页面中定位：页面自动滚到这个区域，并用闪烁的蓝框标出」。
+  - `bindModules` 的 `#modList` 点击处理最前面先判 `.v5loc-btn`：命中就 `ev.stopPropagation()` → `locateOnPage(mid)` → `return`，**不会**改动「采用 / 排除」；普通行 / 按钮的切换逻辑保持原样。
+  - `locateOnPage(mid)`：置灰防连点 → `chrome.scripting.executeScript({ target: { tabId }, func: gxLocateModule, args: [selector, title, summary] })`；被点行加 `.is-loc`、按钮加 `.is-on` 闪 1.6 秒；返回 `ok:false` 或注入失败时在 `#modMsg` 给提示（找不到元素 / 页面不允许访问）。
+- **页面侧定位脚本（`gxLocateModule(sel, label, hint)`，自包含、被序列化注入到被采集页面执行）**：
+  1. 清掉上一次的 `.gx-locate-on` 光圈与 `#gx-locate-style` 样式、定时器；
+  2. `document.querySelectorAll(sel)` 取可见候选（最多 80 个）；传入模块摘要 `hint`，去掉括号说明后按 ` · ` 拆词，在候选里比文字（`innerText`）/ 链接（`href` / `src`）/ `alt`，对得上的加分；同分优先第一个可见元素 —— 解决「几十段都叫 `.translated`」时总跳到第一段的问题；
+  3. `el.scrollIntoView({ behavior: 'smooth', block: 'center' })` 让标签页平滑滚到该区域中间；
+  4. 在 `document.body` 绝对定位一个透明光圈：位置 = 元素文档坐标向外扩 8px，`border:2px solid #2F7BFF`、圆角 12px、淡蓝底，`animation: gxLocBlink 1s ease-in-out infinite` 在 3px 薄光与 12px 扩散蓝光间呼吸，`::after` 用 `data-label` 在左上角显示蓝底白字的模块名（如「PDF 附件」）；`z-index` 最高、`pointer-events:none` 不挡点击；
+  5. 9 秒后光圈与样式自动移除；再点别的模块会先清掉旧的。
+- **`popup.css` 末尾 v0.13.6 段**：`.v5loc-btn`（22×22 圆角小按钮，悬停变蓝 + 淡蓝光晕）、`.v5loc-btn.is-on`（蓝底白图标 + `gxlocpulse` 脉冲）、`.v5st-reg.is-loc`（整行蓝框）、`.v5st-reg-tx > span.v5st-stats`（统计行颜色）。
+- **测试**：`test_plugin.py` 152 → 157 项（新增 5 条静态断言：itemStats 统计口径、瞄准按钮只定位不切换、`gxLocateModule` 滚动 + 闪烁蓝框 + 9 秒清理、同选择器按摘要匹配、popup.css 定位样式）；8 套测试版本号升 0.13.6；全量 18 套 1388 项 + `test_md_render.js` 21 项全过。
+- **实测**（无头 Chrome 150 + CDP，1280×840，本地模拟页 `.tmp_popup_fixture.html`：左侧 iPhone 17 风格长文章 + 右侧固定 392px 弹窗，`chrome.scripting.executeScript` 用页面内直调桩代替；截图 `验收截图_v0.13.6/` 01–04）：9 个模块行全部渲染统计（`图 2 张 · 文字 3333 字` / `图 2 张` / `PDF 1 件` / `文字 67 字 · 表格 3 行` / `文字 34 字 · 链接 6 个` / `视频 1 个` / `文字 120 字 · 共 5 项` / `嵌入 1 个` / `文字 18 字`），每行 1 个瞄准按钮；点 PDF 附件瞄准 → 页面滚到 y=495 该链接进入视口、光圈包住元素（外扩 8px：108×146 vs 元素 92×130）、`border: 2px solid rgb(47,123,255)`、`animationName: gxLocBlink`、标签「PDF 附件」、采用数仍 7 不变；点正文表格、底部备注、正文内容区同样精准；两个同名 `.translated` 段落里点「第二段独有」→ 光圈落在第二段（hitIndex=1）；把选择器改成不存在的 `.no-such-node` → 行内提示「页面上没有找到这个区域（页面可能已刷新或结构变化），可刷新页面后重试」，不弹光圈；点卡片文字仍正常切换采用 / 排除（7 → 6 → 7）；控制台无 JS 异常。
 
 ## 正文「点哪改哪」修正 + 插件弹窗「保存规则 / 抓取入库」拆分（v0.13.5）
 
