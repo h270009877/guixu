@@ -3095,16 +3095,18 @@ body{color:var(--ink);font-size:13.5px}
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   v0.13.9 信息区可折叠（按 2026-12-25 批注图）：
-   页签栏最右侧新增「折叠信息区 / 展开信息区」按钮（#btnInfoFold.tabs-fold），
-   点击后上方信息区（#detailHead：标题、分类·来源·字数、标签、存放位置、白名单、保密级别、一句话总结）整块收起 / 展开
+   v0.14.1 信息区可折叠 —— 按钮移到标题行、折叠不含标题（按 2026-12-25 批注图；v0.13.9 初次加入在页签栏右侧）：
+   标题行 .doc-title-row = 标题 h1#docTitle + 按钮 #btnInfoFold.tabs-fold（放在标题后面、标题行最右端）；
+   折叠只收起信息区 #detailInfo（分类来源字数、标签、存放位置、白名单、保密级别、一句话总结），标题始终可见
    ═══════════════════════════════════════════════════════════════ */
-.workspace > .detail-pane .detail-tabs .tabs-fold{position:sticky; right:0; margin-left:auto; flex:none; align-self:center; display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 9px 0 12px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink-2); font-size:12px; line-height:1; white-space:nowrap; cursor:pointer; transition:border-color .14s ease, background .14s ease, color .14s ease}
-.workspace > .detail-pane .detail-tabs .tabs-fold:hover{border-color:#C4C2BA; background:#FAF9F6; color:var(--ink)}
-.workspace > .detail-pane .detail-tabs .tabs-fold:focus-visible{outline:2px solid #2E4642; outline-offset:2px}
-.workspace > .detail-pane .detail-tabs .tabs-fold .ic{width:12px; height:12px; color:#8C8B85; transition:transform .18s ease}
-.workspace > .detail-pane .detail-tabs .tabs-fold[aria-expanded="true"] .ic{transform:rotate(180deg)}
-#detail.info-folded .detail-head{display:none}
+.doc-title-row{display:flex; align-items:flex-start; gap:12px; margin:8px 0 12px}
+.doc-title-row .doc-title{flex:1 1 auto; min-width:0; margin:0}
+.detail-head .doc-title-row .tabs-fold{flex:none; margin-top:5px; display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 9px 0 12px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink-2); font-size:12px; line-height:1; white-space:nowrap; cursor:pointer; transition:border-color .14s ease, background .14s ease, color .14s ease}
+.detail-head .doc-title-row .tabs-fold:hover{border-color:#C4C2BA; background:#FAF9F6; color:var(--ink)}
+.detail-head .doc-title-row .tabs-fold:focus-visible{outline:2px solid #2E4642; outline-offset:2px}
+.detail-head .doc-title-row .tabs-fold .ic{width:12px; height:12px; color:#8C8B85; transition:transform .18s ease}
+.detail-head .doc-title-row .tabs-fold[aria-expanded="true"] .ic{transform:rotate(180deg)}
+#detail.info-folded .detail-info{display:none}
 #detail.info-folded .detail-tabs{margin-top:12px}
 #detail.info-folded .tabs-fold{color:#2E4642; border-color:#BFD2CC; background:#F1F7F5}
 #detail.info-folded .tabs-fold:hover{background:#E8F1EE; border-color:#A9C4BC}

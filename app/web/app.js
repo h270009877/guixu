@@ -1021,31 +1021,35 @@ function renderDetail() {
       </div>
     </div>
     <div class="detail-inner detail-head" id="detailHead">
-      <h1 class="doc-title" id="docTitle">${esc(it.title)}</h1>
-      <div class="doc-meta">
-        <span class="badge" style="color:#4A4A45;background:#EFEFEA">${esc(T.label)}</span>
-        <span class="meta-cat">分类 <span class="sel-wrap"><select id="metaCat" aria-label="分类"${lockDis}>${catList.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span></span>
-        <span class="sep">·</span><span>主题 <b class="src">${esc(it.topic || '通用')}</b></span>
-        <span class="sep">·</span><span>来源 <b class="src">${esc(srcLabel)}</b></span>
-        <span class="sep">·</span><span>导入 ${esc(String(it.created || it.updated || '').slice(0, 10))}</span>
-        <span class="sep">·</span><span>${chars} 字 · ${chunks} 个分块</span>
-        ${(it.elements && it.elements.length) ? '<span class="sep">·</span><span>混合内容 · ' + it.elements.length + ' 个元素</span>' : ''}
-        ${it.export_blocked ? '<span class="sep">·</span><span class="type-chip protect">' + (wl.protected ? '受保护 · 禁止导出' : '敏感库 · 禁止导出') + '</span>' : ''}
+      <div class="doc-title-row">
+        <h1 class="doc-title" id="docTitle">${esc(it.title)}</h1>
+        <button class="tabs-fold" id="btnInfoFold" type="button" aria-controls="detailInfo" aria-expanded="true"><span class="tf-tx">折叠信息区</span><svg class="ic"><use href="#i-chevron-down"></use></svg></button>
       </div>
-      <div class="tag-row">${tags}<input class="tag-input" id="tagInput" type="text" placeholder="＋ 标签，回车" maxlength="14" autocomplete="off"${lockDis}></div>
-      <div class="doc-path">存放位置 <code>data/${esc(it.folder || '')}/</code> · 条目 ID <code>${esc(it.id)}</code></div>
-      <div class="wl-row"><span class="wl-badge ${wb[0]}">${wb[1]}</span><div class="wl-txt">${wlTxt}</div><div class="wl-acts">${wlActs}</div></div>
-      ${lockRow}
-      <div class="sec-row" id="v5SecRow" data-v5sec-item="${esc(it.id)}">
-        <span class="sec-ic"><svg class="ic"><use href="#i-shield"></use></svg></span>
-        <div class="sec-tx"><div class="sec-t"><b>保密级别</b><span class="sec-badge lv-${esc(lvl)}">${esc(SEC[lvl] || lvl)}</span>${it.library_mode === 'sensitive' ? '<span class="sec-inlib">敏感库 · 禁止出网</span>' : ''}</div><span class="sec-desc">${esc(SEC_DESC[lvl] || '')}</span></div>
-        <div class="sec-opts" id="secOpts" role="group" aria-label="保密级别">${secOpts}</div>
+      <div class="detail-info" id="detailInfo">
+        <div class="doc-meta">
+          <span class="badge" style="color:#4A4A45;background:#EFEFEA">${esc(T.label)}</span>
+          <span class="meta-cat">分类 <span class="sel-wrap"><select id="metaCat" aria-label="分类"${lockDis}>${catList.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span></span>
+          <span class="sep">·</span><span>主题 <b class="src">${esc(it.topic || '通用')}</b></span>
+          <span class="sep">·</span><span>来源 <b class="src">${esc(srcLabel)}</b></span>
+          <span class="sep">·</span><span>导入 ${esc(String(it.created || it.updated || '').slice(0, 10))}</span>
+          <span class="sep">·</span><span>${chars} 字 · ${chunks} 个分块</span>
+          ${(it.elements && it.elements.length) ? '<span class="sep">·</span><span>混合内容 · ' + it.elements.length + ' 个元素</span>' : ''}
+          ${it.export_blocked ? '<span class="sep">·</span><span class="type-chip protect">' + (wl.protected ? '受保护 · 禁止导出' : '敏感库 · 禁止导出') + '</span>' : ''}
+        </div>
+        <div class="tag-row">${tags}<input class="tag-input" id="tagInput" type="text" placeholder="＋ 标签，回车" maxlength="14" autocomplete="off"${lockDis}></div>
+        <div class="doc-path">存放位置 <code>data/${esc(it.folder || '')}/</code> · 条目 ID <code>${esc(it.id)}</code></div>
+        <div class="wl-row"><span class="wl-badge ${wb[0]}">${wb[1]}</span><div class="wl-txt">${wlTxt}</div><div class="wl-acts">${wlActs}</div></div>
+        ${lockRow}
+        <div class="sec-row" id="v5SecRow" data-v5sec-item="${esc(it.id)}">
+          <span class="sec-ic"><svg class="ic"><use href="#i-shield"></use></svg></span>
+          <div class="sec-tx"><div class="sec-t"><b>保密级别</b><span class="sec-badge lv-${esc(lvl)}">${esc(SEC[lvl] || lvl)}</span>${it.library_mode === 'sensitive' ? '<span class="sec-inlib">敏感库 · 禁止出网</span>' : ''}</div><span class="sec-desc">${esc(SEC_DESC[lvl] || '')}</span></div>
+          <div class="sec-opts" id="secOpts" role="group" aria-label="保密级别">${secOpts}</div>
+        </div>
+        <div id="sumBarSlot"></div>
       </div>
-      <div id="sumBarSlot"></div>
     </div>
     <div class="detail-tabs" id="detailTabs" role="tablist">
       ${tabs.map(([k, label, extra]) => `<button class="dtab${k === tab ? ' active' : ''}" type="button" role="tab" data-tab="${k}">${label}${extra}</button>`).join('')}
-      <button class="tabs-fold" id="btnInfoFold" type="button" aria-controls="detailHead" aria-expanded="true"><span class="tf-tx">折叠信息区</span><svg class="ic"><use href="#i-chevron-down"></use></svg></button>
     </div>
     <div class="body-bar" id="bodyBar" hidden></div>
     <div class="detail-inner detail-body" id="detailBody">
@@ -1268,8 +1272,9 @@ function syncTabsPad() {
     tabs.style.setProperty('--tabs-pad', padPx);
   }
 }
-/* v0.13.9（用户批注：页签栏右侧加「展开 / 折叠信息区」按钮，点击折叠或展开上方信息区）：
-   信息区 = #detailHead（标题、分类·主题·来源·字数、标签、存放位置、白名单、保密级别、一句话总结）；
+/* v0.14.1（用户批注：按钮放在标题后面；折叠不包含标题）：
+   按钮 #btnInfoFold 位于标题行 .doc-title-row（h1#docTitle 之后）；
+   信息区 = #detailInfo（分类·主题·来源·字数、标签、存放位置、白名单、保密级别、一句话总结），折叠只收起它，标题始终保留；
    折叠状态记在 localStorage（所有条目共用同一偏好，刷新后保持）；折叠时 #detail 挂 .info-folded，按钮文案在「折叠信息区 / 展开信息区」间切换 */
 function infoFoldState() {
   if (typeof state.infoFold !== 'boolean') {
@@ -1285,7 +1290,7 @@ function syncInfoFold() {
   if (det) det.classList.toggle('info-folded', !!fold);
   if (!btn) return;
   btn.setAttribute('aria-expanded', fold ? 'false' : 'true');
-  btn.title = fold ? '展开上方信息区（标题、分类标签、白名单、保密级别、一句话总结）' : '折叠上方信息区（标题、分类标签、白名单、保密级别、一句话总结）';
+  btn.title = fold ? '展开信息区（分类标签、存放位置、白名单、保密级别、一句话总结）' : '折叠信息区（分类标签、存放位置、白名单、保密级别、一句话总结）';
   const tx = btn.querySelector('.tf-tx'); if (tx) tx.textContent = fold ? '展开信息区' : '折叠信息区';
 }
 function toggleInfoFold() {

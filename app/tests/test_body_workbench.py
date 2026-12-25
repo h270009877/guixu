@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.14.0 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
+"""归墟 v0.14.1 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
 
 界面按 2026-12-25 三张批注图落地：
   ① 正文铺满详情面板（取消 780px 居中限宽）；
@@ -65,8 +65,8 @@ def main():
         chart = rd(os.path.join(WEB, "office-chart.js"))
 
         # ================= 0) 静态断言 =================
-        check("首页 v0.14.0：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
-              'v0.14.0' in idx and 'src="/body-edit.js?v=0.14.0"' in idx
+        check("首页 v0.14.1：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
+              'v=0.14.1' in idx and 'src="/body-edit.js?v=0.14.1"' in idx
               and idx.index("/office-mind.js") < idx.index("/body-edit.js"), "")
 
         # ① 正文铺满详情面板

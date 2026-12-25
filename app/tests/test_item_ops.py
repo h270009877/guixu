@@ -61,13 +61,13 @@ def main():
     css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
 
     # ---------- 0) 前端静态断言 ----------
-    check("首页：静态资源版本 v=0.14.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
-          all(k in idx for k in ('href="/app.css?v=0.14.0"', 'src="/app.js?v=0.14.0"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
+    check("首页：静态资源版本 v=0.14.1 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
+          all(k in idx for k in ('href="/app.css?v=0.14.1"', 'src="/app.js?v=0.14.1"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
                                  'id="i-lock"', 'id="i-unlock"',
-                                 'href="/office.css?v=0.14.0"', 'src="/office-core.js?v=0.14.0"',
-                                 'src="/office-grid.js?v=0.14.0"', 'src="/office-canvas.js?v=0.14.0"',
-                                 'src="/office-chart.js?v=0.14.0"', 'src="/office-mind.js?v=0.14.0"',
-                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.14.0"',
+                                 'href="/office.css?v=0.14.1"', 'src="/office-core.js?v=0.14.1"',
+                                 'src="/office-grid.js?v=0.14.1"', 'src="/office-canvas.js?v=0.14.1"',
+                                 'src="/office-chart.js?v=0.14.1"', 'src="/office-mind.js?v=0.14.1"',
+                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.14.1"',
                                  'id="i-undo"', 'id="i-redo"', 'id="i-pen"', 'id="i-chart"', 'id="i-mind"')), "")
     check("前端：右键菜单（语雀式分组：图标 + 文字 + 分隔线）+ 动作分发；悬停快捷图标已删除",
           all(k in js for k in ("openItemMenu", "closeItemMenu", "runItemAction", "exportItemById",
@@ -133,15 +133,19 @@ def main():
                                  '.md-toc.is-tabbed[data-toctab="files"] .toc-files')), "")
     check("样式：页签栏全宽白底（.detail-tabs width:100% + --tabs-pad 对齐正文左缘）",
           '.detail-tabs{width:100%' in css and '--tabs-pad' in css and '.detail-inner.detail-head' in css, "")
-    check("v0.14.0：页签栏右侧「展开 / 折叠信息区」按钮（#btnInfoFold.tabs-fold 在 #detailTabs 内、五个页签之后；点击 → toggleInfoFold 切换 #detail.info-folded 隐藏 / 显示 #detailHead；文案在「折叠信息区 / 展开信息区」间切换；折叠状态存 localStorage gx_info_fold 刷新后保持）",
+    check("v0.14.1：折叠 / 展开信息区按钮放在标题后面（#btnInfoFold.tabs-fold 在 #detailHead 的标题行 .doc-title-row 内、h1#docTitle 之后、信息区 #detailInfo 之前；#detailTabs 不再含折叠按钮）；点击 → toggleInfoFold 切换 #detail.info-folded 只隐藏 / 显示 #detailInfo（标题始终保留）；文案在「折叠信息区 / 展开信息区」间切换；折叠状态存 localStorage gx_info_fold 刷新后保持",
           all(k in js for k in ('id="btnInfoFold"', "tabs-fold", "折叠信息区", "展开信息区", "function toggleInfoFold", "function syncInfoFold",
-                                "info-folded", "detail-head", "gx_info_fold", "aria-expanded", "aria-controls=\"detailHead\"",
-                                "syncInfoFold();", "$('#btnInfoFold').onclick"))
-          and js.index('role="tablist"') < js.index('id="btnInfoFold"') < js.index('id="bodyBar"'), "")
-    check("样式：折叠按钮（.tabs-fold 贴右 margin-left:auto / 胶囊圆角 / 箭头随 aria-expanded 翻转；#detail.info-folded 隐藏 .detail-head 且页签栏上移，折叠态按钮变浅绿提示）",
-          all(k in css for k in (".detail-tabs .tabs-fold{", ".tabs-fold:hover{", '.tabs-fold[aria-expanded="true"] .ic{',
-                                 "#detail.info-folded .detail-head{display:none}", "#detail.info-folded .detail-tabs{",
-                                 "#detail.info-folded .tabs-fold{", "margin-left:auto")), "")
+                                "info-folded", "doc-title-row", 'class="detail-info" id="detailInfo"', "aria-expanded", "aria-controls=\"detailInfo\"",
+                                "gx_info_fold", "syncInfoFold();", "$('#btnInfoFold').onclick"))
+          and js.index('id="docTitle"') < js.index('id="btnInfoFold"') < js.index('id="detailInfo"')
+          and js.index('id="detailInfo"') < js.index('id="detailTabs"') < js.index('id="bodyBar"'), "")
+    check("样式：折叠按钮位于标题行右端（.doc-title-row flex 标题 + 按钮 / .doc-title-row .tabs-fold 胶囊圆角 / 箭头随 aria-expanded 翻转；#detail.info-folded 只隐藏 #detailInfo，标题行与 #detailHead 不隐藏，页签栏上移 12px，折叠态按钮变浅绿提示）",
+          all(k in css for k in (".doc-title-row{", ".doc-title-row .doc-title{", ".doc-title-row .tabs-fold{",
+                                 ".doc-title-row .tabs-fold:hover{", '.tabs-fold[aria-expanded="true"] .ic{',
+                                 "#detail.info-folded .detail-info{display:none}", "#detail.info-folded .detail-tabs{",
+                                 "#detail.info-folded .tabs-fold{"))
+          and "#detail.info-folded .detail-head" not in css and "#detail.info-folded .doc-title" not in css
+          and "#detail.info-folded .doc-title-row" not in css, "")
     check("样式：列表紧凑化（单行省略 + 右键菜单时高亮当前行）",
           all(k in css for k in (".li-title", "text-overflow: ellipsis", ".list-row.menu-open")), "")
     check("app.js 关键函数未被意外删除（renderDetail / renderTabBody / renderList 仍在）",
