@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.17.0 · 图片悬浮工具栏（语雀风格）回归测试（静态断言 + 图片属性 Markdown 往返接口口径）。
+"""归墟 v0.18.0 · 图片悬浮工具栏（语雀风格）回归测试（静态断言 + 图片属性 Markdown 往返接口口径）。
 运行：app/.venv/Scripts/python.exe app/tests/test_workspace_v017.py
 """
 import os
@@ -48,8 +48,8 @@ def main():
         be = rd(os.path.join(WEB, "body-edit.js"))
         acss = rd(os.path.join(WEB, "app.css"))
 
-        check("首页 v0.17.0：静态资源版本参数与副标题同步",
-              "v=0.17.0" in idx and "v=0.16.1" not in idx and "本地知识库 · v0.17.0" in idx)
+        check("首页 v0.18.0：静态资源版本参数与副标题同步",
+              "v=0.18.0" in idx and "v=0.16.1" not in idx and "本地知识库 · v0.18.0" in idx)
 
         figsec = seg(be, "五之一、图片对象（v0.13.5 点图选中；v0.17.0", "五之二、代码区")
         check("悬浮条：语雀风格 8 个按钮按组排列（裁剪/旋转/宽高 | 链接/描述 | 对齐/样式/更多），两组分隔线",
@@ -106,31 +106,31 @@ def main():
         check("键盘：裁剪态 Enter / Esc 接管；Esc 先收菜单再取消选中；点外部关闭菜单（不误清选中）",
               "if (figCrop) {" in be and "if ((figPop && !figPop.hidden) || (figSizePop && !figSizePop.hidden)) { closeFigPops(); return; }" in be
               and "#beFigBar, .fig-pop, #beFigCrop" in be)
-        check("v0.17.0 工具栏去重：旧「表格 / 图片 / 分隔线 / 代码区」按钮已移除（都在「＋ 插入」下拉里）",
+        check("v0.18.0 工具栏去重：旧「表格 / 图片 / 分隔线 / 代码区」按钮已移除（都在「＋ 插入」下拉里）",
               'id="beCodeBtn"' not in be and 'data-bcmd="table"' not in be and 'data-bcmd="image"' not in be
               and 'data-bcmd="hr"' not in be and 'id="beCodePop"' in be
               and all(('data-add="' + k + '"') in be for k in ("table", "image", "hr", "code")))
-        check("v0.17.0 代码区菜单并入「＋ 插入」：点「代码块 / 代码区 ›」展开原代码区菜单（包裹 / 插入 / 取消 / 语言）",
+        check("v0.18.0 代码区菜单并入「＋ 插入」：点「代码块 / 代码区 ›」展开原代码区菜单（包裹 / 插入 / 取消 / 语言）",
               "function cbOpenPopAt(anchor)" in be and "cbTogglePop(barEl.querySelector('#beAddBtn') || insItem)" in be
               and "包裹选区为代码区" in be and "取消代码区" in be and "代码语言" in be)
-        check("v0.17.0 图片大小上限 100 MB：MAX_IMG_BYTES 常量替换两处限制，下拉 / 斜杠 / 拖入文案同步",
+        check("v0.18.0 图片大小上限 100 MB：MAX_IMG_BYTES 常量替换两处限制，下拉 / 斜杠 / 拖入文案同步",
               "const MAX_IMG_BYTES = 100 * 1024 * 1024;" in be and "2 * 1024 * 1024" not in be
               and be.count("MAX_IMG_BYTES") >= 3
               and "🖼 图片（≤ 100 MB）" in be and "插入本机图片（≤ 100 MB）" in be
               and "只支持拖入图片文件（png / jpg / gif / webp / bmp / avif，≤ 100 MB）" in be)
-        check("v0.17.0 图片描述原位编辑：点「描述」→ 图片下方居中 figcaption.fig-cap-edit（可编辑 + 灰色占位「添加图片描述」，输入后消失）",
+        check("v0.18.0 图片描述原位编辑：点「描述」→ 图片下方居中 figcaption.fig-cap-edit（可编辑 + 灰色占位「添加图片描述」，输入后消失）",
               "cap.className = 'fig-cap-edit'" in be and "cap.setAttribute('data-ph', '添加图片描述')" in be
               and "cap.setAttribute('contenteditable', 'true')" in be and "fig.appendChild(cap);" in be
               and "cap.classList.toggle('is-empty'" in be
               and ".fig-cap-edit.is-empty::before{content:attr(data-ph)" in acss
               and ".fig-cap-edit{display:block" in acss and "text-align:center" in acss and "margin:8px auto 0" in acss)
-        check("v0.17.0 图片描述提交：Enter / 失焦写回 alt、Esc 取消、空描述清空 alt；框内输入不退出图片选中",
+        check("v0.18.0 图片描述提交：Enter / 失焦写回 alt、Esc 取消、空描述清空 alt；框内输入不退出图片选中",
               "function figCapFinish(commit, refocus)" in be and "img.setAttribute('alt', v);" in be
               and "figCapFinish(false, true); return; }" in be
               and "if (capIn) {" in be
               and "if (e.target && e.target.closest && e.target.closest('.fig-cap-edit')) return;" in be)
 
-        check("v0.17.0 修复：gx-img 注释与图片同块输出且读入容忍空行；重载回写 data-fig-style；描述框随图片对齐",
+        check("v0.18.0 修复：gx-img 注释与图片同块输出且读入容忍空行；重载回写 data-fig-style；描述框随图片对齐",
               "push(gm ? ('<!--gx-img ' + gm + '-->" in be and "imgMeta && /^" in js and "data-fig-style=" in js
               and "cap.style.marginLeft = 'auto'" in be and "fig.classList.contains('fig-st-round')" in be)
         img_md = ("## 图片属性往返\n\n"

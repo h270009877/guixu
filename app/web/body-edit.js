@@ -144,6 +144,13 @@
           else if (n.classList.contains('of-block-missing')) push('<!--office-block:' + bid + '-->');
           return;
         }
+        /* v0.18.0 彩色文本框：div.gx-box → <!--gx-box #RRGGBB--> + 内部 Markdown（递归复用同一套块序列化） + <!--/gx-box--> */
+        if (cls.contains('gx-box')) {
+          const bg = boxColorOf(n);
+          const inner = editHtmlToMd(n, itemId).trim();
+          push('<!--gx-box ' + bg + '-->\n' + inner + '\n<!--/gx-box-->');
+          return;
+        }
         if (tag === 'figure') {
           const vid = n.querySelector('video, audio');
           if (vid) {
@@ -464,7 +471,10 @@
         '<button class="bb-menu-item" type="button" role="menuitem" data-add="table"><span>▦ 表格（3×3）</span></button>' +
         '<button class="bb-menu-item" type="button" role="menuitem" data-add="image"><span>🖼 图片（≤ 100 MB）</span></button>' +
         '<button class="bb-menu-item" type="button" role="menuitem" data-add="hr"><span>— 分隔线</span></button>' +
-        '<button class="bb-menu-item" type="button" role="menuitem" data-add="code" aria-haspopup="true"><span>代码块 / 代码区 ›</span></button>';
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="code" aria-haspopup="true"><span>代码块 / 代码区 ›</span></button>' +
+        '<span class="bp-sep"></span><span class="bb-pop-lb">文本框与正文内办公块</span>' +
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="box"><span>▣ 彩色文本框（可换底色）</span></button>' +
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="mind"><span>◈ 思维导图（新建正文办公块 .xmind）</span></button>';
     }
   }
 
@@ -762,6 +772,7 @@
     ['image', '🖼 图片', '插入本机图片（≤ 100 MB）'],
     ['hr', '— 分隔线', '插入分隔线'],
     ['code', '⌘ 代码块', '插入代码区（可换语言）'],
+    ['box', '▣ 彩色文本框', '插入彩色文本框（可换底色）'],
     ['h2', 'H1 标题', '把当前段变成标题（Markdown 二级标题）'],
     ['quote', '❝ 引用', '把当前段变成引用'],
     ['bullet', '• 列表', '项目符号列表'],
@@ -874,6 +885,7 @@
     else if (key === 'image') { const fi = cur.bar.querySelector('#beFile'); if (fi) { fi.value = ''; fi.click(); } }
     else if (key === 'hr') insertHr();
     else if (key === 'code') cbInsert();
+    else if (key === 'box') insertBox();
     else if (key === 'h2') setBlock('h2');
     else if (key === 'quote') setBlock('blockquote');
     else if (key === 'bullet') exec('insertUnorderedList');
@@ -919,7 +931,7 @@
         ['Esc', '取消选中图片']
       ]],
       ['插入与查找', [
-        ['在空段落输入 /', '唤出插入菜单（表格 / 图片 / 分隔线 / 代码块 / 标题 / 引用 / 列表）'],
+        ['在空段落输入 /', '唤出插入菜单（表格 / 图片 / 分隔线 / 代码块 / 彩色文本框 / 标题 / 引用 / 列表）'],
         ['Ctrl + F', '页内查找（焦点在详情区域时；不会抢左侧列表的浏览器查找）'],
         ['Enter / Shift + Enter', '查找下一处 / 上一处'],
         ['↑ / ↓ + Enter', '斜杠菜单里选择并执行']
@@ -930,6 +942,168 @@
       <div class="foot"><button class="btn primary" type="button" data-close>知道了</button></div>`);
   }
 
+  /* ======================================================================
+     五之零四、v0.18.0 彩色文本框（gx-box）
+     - 结构：<div class="gx-box" data-box-color="#RRGGBB" style="background-color:#RRGGBB"> 内部普通段落 / 列表 </div>
+     - 保存为 Markdown 注释包裹：<!--gx-box #RRGGBB--> …普通 Markdown… <!--/gx-box-->（读模式 mdToHtml 同样还原）
+     - 浮动条（光标 / 选区在文本框内时出现在文本框右上方）：6 个底色 + 自定义取色 + 添加文本框 + 删除文本框
+     - 「＋ 插入 → 彩色文本框」与斜杠命令都调用 insertBox；文本框不能嵌套，光标在框内再插入时自动放到它下方
+     ====================================================================== */
+  const BOX_COLORS = [['#EAF6E3', '绿色'], ['#FDECEC', '红色'], ['#FFF6DC', '黄色'], ['#E8F2FC', '蓝色'], ['#F1EBFB', '紫色'], ['#F1F3F5', '灰色']];
+  let boxBar = null;
+  function boxColorOf(el) {
+    const c = String((el && el.getAttribute && el.getAttribute('data-box-color')) || '').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(c)) return c.toUpperCase();
+    const cc = colorHex(el && el.style && el.style.backgroundColor);
+    if (/^#[0-9a-f]{6}$/.test(cc)) return cc.toUpperCase();
+    return '#EAF6E3';
+  }
+  function boxOf(node) {
+    if (!cur || !node) return null;
+    const el = node.nodeType === 3 ? node.parentElement : (node.nodeType === 1 ? node : null);
+    const b = el && el.closest ? el.closest('.gx-box') : null;
+    return b && cur.article.contains(b) ? b : null;
+  }
+  function nextBoxColor(color) {
+    const c = String(color || '').toUpperCase();
+    for (let i = 0; i < BOX_COLORS.length; i++) {
+      if (BOX_COLORS[i][0] === c) return BOX_COLORS[(i + 1) % BOX_COLORS.length][0];
+    }
+    return BOX_COLORS[0][0];
+  }
+  function activeBox() {
+    if (!cur) return null;
+    if (cur.selBox && cur.article.contains(cur.selBox)) return cur.selBox;
+    const r = getRange();
+    return r ? (boxOf(r.startContainer) || boxOf(r.endContainer)) : null;
+  }
+  function ensureBoxBar() {
+    if (boxBar && boxBar.isConnected) return boxBar;
+    boxBar = document.createElement('div');
+    boxBar.id = 'beBoxBar'; boxBar.className = 'box-bar'; boxBar.hidden = true;
+    boxBar.setAttribute('role', 'toolbar'); boxBar.setAttribute('aria-label', '彩色文本框');
+    boxBar.innerHTML = '<span class="box-lb">文本框底色</span>' +
+      BOX_COLORS.map(c => '<button type="button" class="box-sw" data-bbox-c="' + c[0] + '" style="background:' + c[0] + '" title="' + c[1] + ' ' + c[0] + '" aria-label="' + c[1] + '"></button>').join('') +
+      '<label class="box-clr" title="自定义文本框底色"><input type="color" id="beBoxColor" value="#eaf6e3" aria-label="自定义文本框底色"></label>' +
+      '<span class="box-sep"></span>' +
+      '<button type="button" data-bbox="add" title="再添加一个彩色文本框（紧接着当前框下方）"><b>＋ 添加文本框</b></button>' +
+      '<button type="button" data-bbox="del" title="删除当前彩色文本框（内部文字一并删除，可撤销）">删除文本框</button>';
+    boxBar.addEventListener('mousedown', e => { if (e.target && e.target.closest && e.target.closest('input')) return; e.preventDefault(); e.stopPropagation(); });
+    boxBar.addEventListener('click', e => {
+      const b = activeBox(); if (!b || !canEdit()) return;
+      const sw = e.target.closest('[data-bbox-c]');
+      if (sw) { applyBoxColor(b, sw.getAttribute('data-bbox-c')); return; }
+      const hit = e.target.closest('[data-bbox]');
+      if (!hit) return;
+      const a = hit.getAttribute('data-bbox');
+      if (a === 'add') insertBox(b);
+      else if (a === 'del') deleteBox(b);
+    });
+    const ci = boxBar.querySelector('#beBoxColor');
+    if (ci) ci.addEventListener('change', () => { const b = activeBox(); if (b && canEdit()) applyBoxColor(b, ci.value); });
+    document.body.appendChild(boxBar);
+    return boxBar;
+  }
+  function hideBoxBar() {
+    if (boxBar) boxBar.hidden = true;
+    if (cur) cur.selBox = null;
+  }
+  function destroyBoxBar() {
+    hideBoxBar();
+    if (boxBar && boxBar.parentNode) boxBar.parentNode.removeChild(boxBar);
+    boxBar = null;
+  }
+  function positionBoxBar() {
+    if (!boxBar || boxBar.hidden || !cur) return;
+    const box = activeBox(); if (!box) { boxBar.hidden = true; return; }
+    const r = box.getBoundingClientRect(); const vw = window.innerWidth || 1200, vh = window.innerHeight || 800;
+    if (!r || (!r.width && !r.height) || r.bottom < 0 || r.top > vh) { boxBar.style.visibility = 'hidden'; return; }
+    const bw = boxBar.offsetWidth || 380, bh = boxBar.offsetHeight || 36;
+    let left = Math.max(8, Math.min(vw - bw - 8, r.left + r.width - bw));
+    let top = r.top - bh - 6;
+    if (top < 8) top = Math.max(8, r.top + 6);
+    boxBar.style.visibility = '';
+    boxBar.style.left = Math.round(left) + 'px'; boxBar.style.top = Math.round(top) + 'px';
+  }
+  function syncBoxBar() {
+    if (!cur || !boxBar) return;
+    if (cur.readonly) { hideBoxBar(); return; }
+    if (document.activeElement && boxBar.contains(document.activeElement)) return; /* 正在取色：不收起 */
+    const r = getRange();
+    const box = r ? (boxOf(r.startContainer) || boxOf(r.endContainer)) : null;
+    if (!box) { hideBoxBar(); return; }
+    cur.selBox = box;
+    boxBar.hidden = false;
+    const c = boxColorOf(box);
+    Array.from(boxBar.querySelectorAll('[data-bbox-c]')).forEach(b => b.classList.toggle('on', String(b.getAttribute('data-bbox-c')).toUpperCase() === c));
+    const ci = boxBar.querySelector('#beBoxColor'); if (ci) ci.value = c.toLowerCase();
+    positionBoxBar();
+  }
+  function applyBoxColor(box, hex) {
+    if (!canEdit() || !box) return false;
+    const raw = String(hex || '').trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(raw)) return false;
+    const c = raw.toUpperCase();
+    commitHistoryNow();
+    box.setAttribute('data-box-color', c);
+    box.style.backgroundColor = c;
+    if (boxBar && !boxBar.hidden) {
+      Array.from(boxBar.querySelectorAll('[data-bbox-c]')).forEach(b => b.classList.toggle('on', String(b.getAttribute('data-bbox-c')).toUpperCase() === c));
+      const ci = boxBar.querySelector('#beBoxColor'); if (ci) ci.value = c.toLowerCase();
+      positionBoxBar();
+    }
+    markDirty(); commitSoon(); syncTbState();
+    return true;
+  }
+  function insertBox(afterBox) {
+    if (!canEdit()) return false;
+    const r = getRange();
+    if (!afterBox && !r) { toast('请先把光标放到正文里再插入彩色文本框'); return false; }
+    commitHistoryNow();
+    const tmp = document.createElement('div');
+    tmp.innerHTML = '<div class="gx-box" data-box-color="#EAF6E3" style="background-color:#EAF6E3"><p><br></p></div>';
+    const box = tmp.firstElementChild;
+    let anchor = (afterBox && afterBox.parentNode === cur.article) ? afterBox : null;
+    const color = anchor ? nextBoxColor(boxColorOf(anchor)) : BOX_COLORS[0][0];
+    if (!anchor && r) {
+      const blk = topBlockOf(r.startContainer);
+      if (blk && blk.parentNode === cur.article) anchor = blk;
+    }
+    box.setAttribute('data-box-color', color);
+    box.style.backgroundColor = color;
+    if (anchor) anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    else cur.article.appendChild(box);
+    if (!box.nextSibling) { const p = document.createElement('p'); p.innerHTML = '<br>'; box.parentNode.appendChild(p); }
+    focusArticle();
+    try {
+      const p0 = box.querySelector('p') || box;
+      const rr = document.createRange(); rr.selectNodeContents(p0); rr.collapse(true);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(rr);
+      cur.lastRange = rr.cloneRange();
+    } catch (e) { /* ignore */ }
+    cur.selBox = box;
+    ensureBoxBar();
+    syncBoxBar();
+    markDirty(); commitHistoryNow(); syncTbState();
+    toast(afterBox ? '已添加彩色文本框（沿用下一个底色）' : '已插入彩色文本框：点上方色块换底色，或直接输入');
+    return true;
+  }
+  function deleteBox(box) {
+    if (!canEdit() || !box) return false;
+    commitHistoryNow();
+    const p = document.createElement('p'); p.innerHTML = '<br>';
+    box.parentNode.replaceChild(p, box);
+    hideBoxBar();
+    focusArticle();
+    try {
+      const rr = document.createRange(); rr.setStart(p, 0); rr.collapse(true);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(rr);
+      cur.lastRange = rr.cloneRange();
+    } catch (e) { /* ignore */ }
+    markDirty(); commitHistoryNow(); syncTbState();
+    toast('已删除彩色文本框（可撤销）');
+    return true;
+  }
   /* ======================================================================
      五之一、图片对象（v0.13.5 点图选中；v0.17.0 升级为语雀风格图片悬浮工具栏）
      - 选中图片：蓝框 + 图片上方居中白底悬浮条，按组分隔：
@@ -2208,7 +2382,8 @@
     /* 选中的图片已被删掉（Delete / 撤销等）：收起浮条与高亮 */
     if (cur.selFig && !cur.article.contains(cur.selFig)) clearFigSel();
     const r = getRange();
-    if (!r) return;
+    if (!r) { syncBoxBar(); return; }
+    syncBoxBar();
     /* v0.17.0：光标在图片描述原位框里时不记 lastRange（描述框用完即移除），免得还原选区时指向已移除的节点 */
     const rcEl = r.commonAncestorContainer && r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : (r.commonAncestorContainer ? r.commonAncestorContainer.parentElement : null);
     if (rcEl && rcEl.closest && rcEl.closest('.fig-cap-edit')) return;
@@ -2298,6 +2473,7 @@
     Array.from(cur.article.querySelectorAll('.md-figure.is-sel')).forEach(f => f.classList.remove('is-sel'));
     cbSyncAll();
     focusArticle(); restoreSel(p);
+    hideBoxBar(); syncBoxBar();
     markDirty(); syncTbState();
   }
   function redo() {
@@ -2312,6 +2488,7 @@
     Array.from(cur.article.querySelectorAll('.md-figure.is-sel')).forEach(f => f.classList.remove('is-sel'));
     cbSyncAll();
     focusArticle(); restoreSel(p);
+    hideBoxBar(); syncBoxBar();
     markDirty(); syncTbState();
   }
 
@@ -2383,6 +2560,7 @@
     /* v0.13.5：之前漏挂 .md-edit 类，导致 .md.md-edit:focus{outline:none} 不生效 —— 点正文就出现整圈黑色 focus 框，像整篇被选中成一个整体 */
     articleEl.classList.add('md-edit');
     buildPops();
+    ensureBoxBar();
 
     const tbMain = barEl.querySelector('#beTbMain');
     const tb = barEl.querySelector('#bodyTb');
@@ -2535,7 +2713,7 @@
     };
     if (mainEl) mainEl.addEventListener('mousedown', inst.onMainDown);
     /* 图片选中浮条跟随图片：详情面板滚动 / 窗口缩放时重新定位（滚出视口自动收起） */
-    inst.onReposition = () => { if (cur === inst) positionFigBar(); };
+    inst.onReposition = () => { if (cur === inst) { positionFigBar(); positionBoxBar(); } };
     const paneScr = document.getElementById('detailPane');
     if (paneScr) paneScr.addEventListener('scroll', inst.onReposition, { passive: true });
     window.addEventListener('resize', inst.onReposition);
@@ -2664,6 +2842,8 @@
         else if (ia === 'image') { const fi = barEl.querySelector('#beFile'); if (fi) { fi.value = ''; fi.click(); } }
         else if (ia === 'hr') insertHr();
         else if (ia === 'code') cbTogglePop(barEl.querySelector('#beAddBtn') || insItem);
+        else if (ia === 'box') insertBox();
+        else if (ia === 'mind') { if (cur.ctx && cur.ctx.onInsert) cur.ctx.onInsert('mind'); }
         return;
       }
       /* v0.14.0 代码区菜单：按钮开关 / 菜单项（包裹·插入·取消）/ 语言选择 */
@@ -2784,6 +2964,7 @@
     try { if (inst.selFig) inst.selFig.classList.remove('is-sel'); } catch (e) { /* ignore */ }
     cancelFigCrop(true);
     hideFigBar();
+    destroyBoxBar();
     closeSlash(); /* v0.16.0：斜杠插入菜单不属于任何实例，卸载时收起 */
     cbClearTimers(inst.article); /* v0.14.0：清掉代码区复制按钮的 1.5s 计时器与「已复制」对勾态（草稿快照 / 撤销栈里也不带它） */
     cur = null;
@@ -2853,6 +3034,14 @@
       cropping: function () { return !!figCrop; },
       bar: function () { return figBar; },
       cap: { edit: editFigAlt, finish: figCapFinish, abort: figCapAbort, active: function () { return !!(cur && cur.figCap); } }
+    },
+    /* v0.18.0 彩色文本框：插入 / 换底色 / 再添加 / 删除（工具栏下拉、斜杠命令与浮动条共用） */
+    box: {
+      insert: insertBox, color: applyBoxColor, del: deleteBox,
+      colors: function () { return BOX_COLORS.slice(); },
+      bar: function () { return boxBar; },
+      of: boxOf,
+      sel: function () { return cur ? cur.selBox : null; }
     },
     /* 测试用：Markdown → 编辑态 HTML → Markdown 往返 */
     editHtmlToMd: editHtmlToMd,

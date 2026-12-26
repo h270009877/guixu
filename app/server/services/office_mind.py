@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""思维导图（.xmind）模型读写（v0.12.0）：只用 Python 标准库（zipfile / json / xml.etree），零新增依赖。
+"""思维导图（.xmind）模型读写（v0.12.0；v0.18.0 起支持节点附加信息）。
 
+只用 Python 标准库（zipfile / json / xml.etree），零新增依赖。
 原件是标准 XMind 思维导图文件（.xmind，ZIP 容器），同时写入两套内容以兼容新旧软件：
   · XMind 2020+ / XMind Zen：content.json + metadata.json + manifest.json（JSON 树）
   · XMind 8：content.xml + meta.xml + META-INF/manifest.xml（urn:xmind:xmap:xmlns:content:2.0）
@@ -13,9 +14,21 @@
                                            # organizationStructure / timeline / fishbone
     "theme": "default",                    # default（松墨）/ amber（暖棕）/ indigo（靛蓝）
     "root": {"id": "n_xxx", "title": "中心主题", "children": [
-        {"id": "n_yyy", "title": "分支主题 1", "children": []}
+        {"id": "n_yyy", "title": "分支主题 1", "children": [],
+         # ↓ 以下均为可选（v0.18.0 节点附加信息；无内容时不写出，旧模型完全兼容）
+         "link": "https://…",              # 节点链接（只允许 http / https）
+         "note": "备注文字",                # 节点备注（纯文本，可多行）
+         "markers": ["priority_1", …],      # 标记 / 图标（simple-mind-map 内置图标键）
+         "style": {"fillColor": "#fff", "color": "#333", "borderColor": "#ccc",
+                   "borderWidth": 1, "borderDasharray": "none", "shape": "roundedRectangle",
+                   "lineColor": "#7E9A92", "lineDasharray": "none", "fontWeight": "bold",
+                   "fontStyle": "italic", "textDecoration": "none", "fontSize": 14},
+         "summaries": [{"id": "g_xxx", "title": "概要", "range": [0, 1]}]  # 概要：有 range = 覆盖本节点第 a..b 个子节点（多节点概要）；无 range = 本节点自己的概要
+        }
     ]}
   }
+附加信息同时写入 metadata.json 的 guxuMind.ext（按节点 id 索引）：content.json 里写标准字段
+（href / notes / markers / style / summaries），外部 XMind 不认识的字段靠 guxuMind 往返保真。
 """
 import html
 import io
@@ -44,11 +57,38 @@ MAX_NODES = 400
 MAX_DEPTH = 10
 MAX_NODE_TITLE = 200
 MAX_EXTERNAL_NODES = 2000          # 解析外部 .xmind 时最多读取的节点数（防超大文件卡顿）
+MAX_LINK = 2048
+MAX_NOTE = 4000
+MAX_MARKERS = 12
+MAX_SUMMARIES = 20
 _TAG_RE = re.compile(r"<[^>]{0,400}>")
 _WS_RE = re.compile(r"\s+")
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_CTRL_NL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,48}$")
+HEX_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+DASH_RE = re.compile(r"^(?:none|\d{1,2}(?: \d{1,2}){1,3})$")
+LINK_RE = re.compile(r"^https?://[^\s<>\"]+$", re.I)
 _NS_CONTENT = "urn:xmind:xmap:xmlns:content:2.0"
+_XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
+
+# 标记 / 图标键（与 simple-mind-map 内置 iconList 的 type_name 一一对应）
+MARKER_KEYS = set()
+for _typ, _n in (("priority", 10), ("progress", 8), ("expression", 20), ("sign", 23)):
+    for _i in range(1, _n + 1):
+        MARKER_KEYS.add(f"{_typ}_{_i}")
+# 节点 / 分支样式白名单：与 simple-mind-map 节点数据 key 一致
+STYLE_COLOR_KEYS = ("fillColor", "color", "borderColor", "lineColor")
+STYLE_NUM_KEYS = ("borderWidth", "lineWidth")
+SHAPES = ("rectangle", "diamond", "parallelogram", "roundedRectangle", "octagonalRectangle",
+          "outerTriangularRectangle", "innerTriangularRectangle", "ellipse", "circle")
+SHAPES_SET = set(SHAPES)
+# XMind 形状名映射（写 content.json 标准 style 用）
+ZEN_SHAPE = {"rectangle": "rect", "roundedRectangle": "roundedRect", "ellipse": "ellipse",
+             "circle": "ellipse", "diamond": "diamond", "parallelogram": "parallelogram",
+             "octagonalRectangle": "octagon"}
+ZEN_SHAPE_BACK = {"rect": "rectangle", "roundedRect": "roundedRectangle", "ellipse": "ellipse",
+                  "diamond": "diamond", "parallelogram": "parallelogram", "octagon": "octagonalRectangle"}
 
 
 def clean_node_title(v, default="分支主题"):
@@ -61,6 +101,122 @@ def clean_node_title(v, default="分支主题"):
     if not s:
         s = default
     return clip_text(s, MAX_NODE_TITLE).strip() or default
+
+
+def clean_mind_link(v):
+    """节点链接：只接受 http / https，最长 2048，非合法链接丢弃（返回空串）。"""
+    s = "" if v is None else str(v).strip()
+    if not s or len(s) > MAX_LINK or not LINK_RE.match(s):
+        return ""
+    return s
+
+
+def clean_mind_note(v):
+    """节点备注：纯文本，保留换行，去控制字符，最长 4000 字。"""
+    s = "" if v is None else str(v)
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    s = _CTRL_NL_RE.sub("", s)
+    s = s.strip()
+    if not s:
+        return ""
+    return s[:MAX_NOTE]
+
+
+def _norm_hex(v):
+    if not isinstance(v, str):
+        return ""
+    s = v.strip()
+    if not HEX_RE.match(s):
+        return ""
+    if len(s) == 4:
+        s = "#" + "".join(ch * 2 for ch in s[1:])
+    return s.lower()
+
+
+def sanitize_mind_style(v):
+    """节点 / 分支样式：只保留白名单属性，非法值丢弃；没有任何有效属性返回 None。"""
+    if not isinstance(v, dict):
+        return None
+    out = {}
+    for k in STYLE_COLOR_KEYS:
+        if k in v and isinstance(v[k], str):
+            raw = v[k].strip().lower()
+            if raw == "transparent" and k in ("fillColor", "borderColor"):
+                out[k] = "transparent"
+            else:
+                h = _norm_hex(raw)
+                if h:
+                    out[k] = h
+    for k in STYLE_NUM_KEYS:
+        if k in v:
+            try:
+                n = float(v[k])
+            except (TypeError, ValueError):
+                continue
+            if n != n:  # NaN
+                continue
+            n = max(0.0, min(12.0, n))
+            out[k] = int(n) if n == int(n) else round(n, 1)
+    for k in ("borderDasharray", "lineDasharray"):
+        if k in v and isinstance(v[k], str) and DASH_RE.match(v[k].strip()):
+            out[k] = v[k].strip()
+    if v.get("shape") in SHAPES_SET:
+        out["shape"] = v["shape"]
+    if v.get("fontWeight") in ("normal", "bold"):
+        out["fontWeight"] = v["fontWeight"]
+    if v.get("fontStyle") in ("normal", "italic"):
+        out["fontStyle"] = v["fontStyle"]
+    if v.get("textDecoration") in ("none", "underline", "line-through"):
+        out["textDecoration"] = v["textDecoration"]
+    if "fontSize" in v:
+        try:
+            fs = int(float(v["fontSize"]))
+        except (TypeError, ValueError):
+            fs = 0
+        if 10 <= fs <= 40:
+            out["fontSize"] = fs
+    return out or None
+
+
+def sanitize_mind_markers(v):
+    """标记 / 图标：只保留内置图标键，去重，最多 12 个。"""
+    if not isinstance(v, list):
+        return None
+    out = []
+    for x in v:
+        if isinstance(x, str) and x in MARKER_KEYS and x not in out:
+            out.append(x)
+        if len(out) >= MAX_MARKERS:
+            break
+    return out or None
+
+
+def sanitize_mind_summaries(v, kids_count=None):
+    """概要：{id, title, range?: [a, b]}；range 必须落在本节点 children 下标范围内，非法则丢弃 range。"""
+    if not isinstance(v, list):
+        return None
+    out = []
+    seen = set()
+    for it in v[:MAX_SUMMARIES]:
+        if not isinstance(it, dict):
+            continue
+        sid = str(it.get("id") or "")
+        if not ID_RE.match(sid) or sid in seen:
+            sid = new_id("g")
+            while sid in seen:
+                sid = new_id("g")
+        seen.add(sid)
+        item = {"id": sid, "title": clean_node_title(it.get("title"), "概要")}
+        rg = it.get("range")
+        if isinstance(rg, (list, tuple)) and len(rg) == 2:
+            try:
+                a, b = int(rg[0]), int(rg[1])
+            except (TypeError, ValueError):
+                a, b = -1, -1
+            if 0 <= a <= b and (kids_count is None or b < kids_count):
+                item["range"] = [a, b]
+        out.append(item)
+    return out or None
 
 
 def layout_from_structure(structure_class):
@@ -90,7 +246,7 @@ def default_mind_model(title="中心主题"):
 
 
 def sanitize_mind_model(model, title="未命名思维导图"):
-    """校验并规范化前端提交的模型：限制节点数 / 层级 / 文字长度，补全 / 去重节点 ID。"""
+    """校验并规范化前端提交的模型：限制节点数 / 层级 / 文字长度，补全 / 去重节点 ID；附加信息逐项净化。"""
     m = model if isinstance(model, dict) else {}
     layout = m.get("layout") if m.get("layout") in LAYOUTS else "mindMap"
     theme = m.get("theme") if m.get("theme") in THEMES else "default"
@@ -116,6 +272,22 @@ def sanitize_mind_model(model, title="未命名思维导图"):
                 c = walk(ch, depth + 1)
                 if c:
                     out["children"].append(c)
+        # v0.18.0 节点附加信息（无内容不写字段，保持旧模型完全兼容）
+        link = clean_mind_link(node.get("link"))
+        if link:
+            out["link"] = link
+        note = clean_mind_note(node.get("note"))
+        if note:
+            out["note"] = note
+        markers = sanitize_mind_markers(node.get("markers"))
+        if markers:
+            out["markers"] = markers
+        style = sanitize_mind_style(node.get("style"))
+        if style:
+            out["style"] = style
+        summaries = sanitize_mind_summaries(node.get("summaries"), len(out["children"]))
+        if summaries:
+            out["summaries"] = summaries
         return out
 
     root = walk(root_in, 0)
@@ -126,12 +298,70 @@ def sanitize_mind_model(model, title="未命名思维导图"):
 
 # ---------------- 构建 .xmind ----------------
 def _xmind_topic_zen(node):
-    """XMind 2020+（content.json）的节点结构。"""
+    """XMind 2020+（content.json）的节点结构；附加信息写标准字段（链接 / 备注 / 标记 / 样式），概要另附。"""
     t = {"id": node["id"], "class": "topic", "title": node.get("title") or ""}
+    if node.get("link"):
+        t["href"] = node["link"]
+    if node.get("note"):
+        t["notes"] = {"plain": {"content": node["note"]}}
+    xs = []
+    for k in (node.get("markers") or []):
+        typ, _, nm = str(k).partition("_")
+        # 只写 XMind 标准优先级的标记；进度 / 表情 / 符号图标由 metadata.json 的 guxuMind 保真
+        if typ == "priority" and nm.isdigit() and 1 <= int(nm) <= 9:
+            xs.append({"markerId": "priority-" + nm})
+    if xs:
+        t["markers"] = xs
+    st = node.get("style") or {}
+    props = {}
+    if st.get("fillColor") and st["fillColor"] != "transparent":
+        props["svg:fill"] = st["fillColor"]
+    if st.get("color"):
+        props["fo:color"] = st["color"]
+    if st.get("borderColor") and st["borderColor"] != "transparent":
+        props["border-line-color"] = st["borderColor"]
+    if "borderWidth" in st:
+        props["border-line-width"] = f"{st['borderWidth']}pt"
+    if st.get("shape"):
+        props["shape-class"] = "org.xmind.topicShape." + ZEN_SHAPE.get(st["shape"], "rect")
+    if props:
+        t["style"] = {"id": new_id("s"), "properties": props}
     kids = node.get("children") or []
+    ch = {}
     if kids:
-        t["children"] = {"attached": [_xmind_topic_zen(c) for c in kids]}
+        ch["attached"] = [_xmind_topic_zen(c) for c in kids]
+    sums = [s for s in (node.get("summaries") or []) if isinstance(s.get("range"), list) and len(s["range"]) == 2]
+    if sums:
+        sm_topics = []
+        entries = []
+        for s in sums:
+            tid = new_id("st")
+            sm_topics.append({"id": tid, "class": "topic", "title": s.get("title") or "概要"})
+            entries.append({"id": s["id"], "class": "summary",
+                            "range": f"({s['range'][0]},{s['range'][1]})", "topicId": tid})
+        ch["summary"] = sm_topics
+        t["summaries"] = entries
+    if ch:
+        t["children"] = ch
     return t
+
+
+def _ext_map(root):
+    """附加信息按节点 id 汇总（写入 metadata.json 的 guxuMind.ext，往返保真用）。"""
+    ext = {}
+
+    def walk(n):
+        e = {}
+        for k in ("link", "note", "markers", "style", "summaries"):
+            if n.get(k):
+                e[k] = n[k]
+        if e:
+            ext[n["id"]] = e
+        for c in (n.get("children") or []):
+            walk(c)
+
+    walk(root)
+    return ext
 
 
 def _xml_topic(node, ts, structure, is_root=False):
@@ -140,7 +370,11 @@ def _xml_topic(node, ts, structure, is_root=False):
     attrs = f'id="{_xml_escape(str(node["id"]), q)}" timestamp="{ts}"'
     if is_root:
         attrs += ' structure-class="' + _xml_escape(structure, q) + '"'
+    if node.get("link"):
+        attrs += ' xlink:href="' + _xml_escape(node["link"], q) + '"'
     out = [f"<topic {attrs}><title>{_xml_escape(node.get('title') or '')}</title>"]
+    if node.get("note"):
+        out.append("<notes><plain>" + _xml_escape(node["note"]) + "</plain></notes>")
     kids = node.get("children") or []
     if kids:
         out.append('<children><topics type="attached">')
@@ -166,12 +400,15 @@ def build_mind_xmind_bytes(model, title="未命名思维导图"):
     sheet = {"id": sheet_id, "class": "sheet", "title": doc_title, "rootTopic": root_topic,
              "topicPositioning": "fixed", "topicOverlapping": "overlap", "coreVersion": "2.100.0", "extensions": []}
     content_json = json.dumps([sheet], ensure_ascii=False, separators=(",", ":"))
-    metadata_json = json.dumps({"modifier": "", "dataStructureVersion": "2",
-                                "creator": {"name": "归墟 GUXU", "version": "0.12.0"},
-                                "layoutEngineVersion": "3", "activeSheetId": sheet_id,
-                                # 归墟自定义字段（XMind 忽略未知字段）：让归墟画布配色在「保存→重开」后保持
-                                "guxuTheme": m["theme"]},
-                               ensure_ascii=False, separators=(",", ":"))
+    ext = _ext_map(root)
+    meta_obj = {"modifier": "", "dataStructureVersion": "2",
+                "creator": {"name": "归墟 GUXU", "version": "0.18.0"},
+                "layoutEngineVersion": "3", "activeSheetId": sheet_id,
+                # 归墟自定义字段（XMind 忽略未知字段）：让归墟画布配色与节点附加信息在「保存→重开」后保持
+                "guxuTheme": m["theme"]}
+    if ext:
+        meta_obj["guxuMind"] = {"v": 1, "ext": ext}
+    metadata_json = json.dumps(meta_obj, ensure_ascii=False, separators=(",", ":"))
     manifest_json = json.dumps({"file-entries": {
         "content.json": {}, "metadata.json": {}, "content.xml": {}, "meta.xml": {}, "META-INF/manifest.xml": {}}},
         ensure_ascii=False, separators=(",", ":"))
@@ -185,7 +422,7 @@ def build_mind_xmind_bytes(model, title="未命名思维导图"):
                    f"<title>{_xml_escape(doc_title)}</title></sheet></xmap-content>")
     meta_xml = ('<?xml version="1.0" encoding="UTF-8" standalone="no"?>'
                 '<meta xmlns="urn:xmind:xmap:xmlns:meta:2.0" version="2.0">'
-                '<Creator><Name>归墟 GUXU</Name><Version>0.12.0</Version></Creator>'
+                '<Creator><Name>归墟 GUXU</Name><Version>0.18.0</Version></Creator>'
                 f'<ActiveSheetId>{_xml_escape(sheet_id)}</ActiveSheetId></meta>')
     manifest_xml = ('<?xml version="1.0" encoding="UTF-8" standalone="no"?>'
                     '<manifest xmlns="urn:xmind:xmap:xmlns:manifest:1.0">'
@@ -209,6 +446,32 @@ def build_mind_xmind_bytes(model, title="未命名思维导图"):
 # ---------------- 解析 .xmind ----------------
 def _local(tag):
     return str(tag or "").rsplit("}", 1)[-1]
+
+
+def _zen_topic_style(node):
+    """content.json 的 style.properties → 归墟节点样式键（尽力而为，非法值由 sanitize 过滤）。"""
+    st = node.get("style") if isinstance(node, dict) else None
+    props = st.get("properties") if isinstance(st, dict) else None
+    if not isinstance(props, dict):
+        return None
+    out = {}
+    if isinstance(props.get("svg:fill"), str):
+        out["fillColor"] = props["svg:fill"]
+    if isinstance(props.get("fo:color"), str):
+        out["color"] = props["fo:color"]
+    if isinstance(props.get("border-line-color"), str):
+        out["borderColor"] = props["border-line-color"]
+    if "border-line-width" in props:
+        try:
+            out["borderWidth"] = float(str(props["border-line-width"]).replace("pt", "").strip())
+        except (TypeError, ValueError):
+            pass
+    sc = str(props.get("shape-class") or "")
+    if sc.startswith("org.xmind.topicShape."):
+        back = ZEN_SHAPE_BACK.get(sc.rsplit(".", 1)[-1])
+        if back:
+            out["shape"] = back
+    return sanitize_mind_style(out)
 
 
 def _parse_zen_node(node, depth, state):
@@ -239,6 +502,31 @@ def _parse_zen_node(node, depth, state):
             c = _parse_zen_node(k, depth + 1, state)
             if c:
                 out["children"].append(c)
+    # 标准附加字段：链接 / 备注 / 标记 / 样式
+    link = clean_mind_link(node.get("href"))
+    if link:
+        out["link"] = link
+    notes = node.get("notes")
+    if isinstance(notes, dict):
+        plain = notes.get("plain")
+        note = clean_mind_note(plain.get("content") if isinstance(plain, dict) else "")
+        if note:
+            out["note"] = note
+    mks = node.get("markers")
+    if isinstance(mks, list):
+        ms = []
+        for mk in mks:
+            mid = mk.get("markerId") if isinstance(mk, dict) else None
+            if isinstance(mid, str):
+                cand = re.sub(r"^([a-z]+)-(\d+)$", r"\1_\2", mid.strip())
+                if cand in MARKER_KEYS and cand not in ms:
+                    ms.append(cand)
+        ms = sanitize_mind_markers(ms)
+        if ms:
+            out["markers"] = ms
+    st = _zen_topic_style(node)
+    if st:
+        out["style"] = st
     return out
 
 
@@ -293,6 +581,20 @@ def _parse_xml_topic(el, depth, state):
                         c = _parse_xml_topic(tp, depth + 1, state)
                         if c:
                             out["children"].append(c)
+    link = clean_mind_link(el.get(_XLINK_HREF))
+    if link:
+        out["link"] = link
+    for ch in list(el):
+        if _local(ch.tag) == "notes":
+            txt = ""
+            for sub in ch.iter():
+                if _local(sub.tag) == "plain":
+                    txt = "".join(sub.itertext())
+                    break
+            note = clean_mind_note(txt)
+            if note:
+                out["note"] = note
+            break
     return out
 
 
@@ -323,6 +625,36 @@ def _parse_old_xml(content_xml):
             "root": root}
 
 
+def _apply_ext(root, ext):
+    """把 metadata.json 的 guxuMind.ext（按节点 id）合回已解析的树：附加信息往返保真。"""
+    if not isinstance(ext, dict):
+        return
+
+    def walk(n):
+        e = ext.get(n.get("id"))
+        if isinstance(e, dict):
+            link = clean_mind_link(e.get("link"))
+            if link:
+                n["link"] = link
+            note = clean_mind_note(e.get("note"))
+            if note:
+                n["note"] = note
+            markers = sanitize_mind_markers(e.get("markers"))
+            if markers:
+                n["markers"] = markers
+            style = sanitize_mind_style(e.get("style"))
+            if style:
+                n["style"] = style
+        for c in (n.get("children") or []):
+            walk(c)
+        if isinstance(e, dict):
+            summaries = sanitize_mind_summaries(e.get("summaries"), len(n.get("children") or []))
+            if summaries:
+                n["summaries"] = summaries
+
+    walk(root)
+
+
 def parse_mind_xmind_bytes(data, fallback_title="未命名思维导图"):
     """读取 .xmind → 内部模型；优先 XMind 2020+（content.json），其次 XMind 8（content.xml）。"""
     try:
@@ -333,11 +665,15 @@ def parse_mind_xmind_bytes(data, fallback_title="未命名思维导图"):
         names = set(zf.namelist())
         errs = []
         theme = "default"
+        ext = None
         if "metadata.json" in names:
             try:
                 md = json.loads(zf.read("metadata.json").decode("utf-8-sig", "replace"))
                 if isinstance(md, dict) and md.get("guxuTheme") in THEMES:
                     theme = md["guxuTheme"]
+                gm = md.get("guxuMind") if isinstance(md, dict) else None
+                if isinstance(gm, dict) and isinstance(gm.get("ext"), dict):
+                    ext = gm["ext"]
             except Exception:  # noqa: BLE001
                 pass
         if "content.json" in names:
@@ -345,6 +681,7 @@ def parse_mind_xmind_bytes(data, fallback_title="未命名思维导图"):
                 raw = zf.read("content.json").decode("utf-8-sig", "replace")
                 model = _parse_zen(raw)
                 model["theme"] = theme
+                _apply_ext(model["root"], ext)
                 return model
             except Exception as e:  # noqa: BLE001 —— 单套内容失败时尝试另一套
                 errs.append("content.json：" + str(e)[:80])
@@ -353,6 +690,7 @@ def parse_mind_xmind_bytes(data, fallback_title="未命名思维导图"):
                 raw = zf.read("content.xml").decode("utf-8-sig", "replace")
                 model = _parse_old_xml(raw)
                 model["theme"] = theme
+                _apply_ext(model["root"], ext)
                 return model
             except Exception as e:  # noqa: BLE001
                 errs.append("content.xml：" + str(e)[:80])

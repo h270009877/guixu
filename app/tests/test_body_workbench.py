@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.17.0 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
+"""归墟 v0.18.0 · 正文工作台（蓝工具栏 + 图文编辑模式 + 办公块嵌入编辑器）回归测试。
 
 界面按 2026-12-25 三张批注图落地：
   ① 正文铺满详情面板（取消 780px 居中限宽）；
@@ -65,8 +65,8 @@ def main():
         chart = rd(os.path.join(WEB, "office-chart.js"))
 
         # ================= 0) 静态断言 =================
-        check("首页 v0.17.0：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
-              'v=0.17.0' in idx and 'src="/body-edit.js?v=0.17.0"' in idx
+        check("首页 v0.18.0：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
+              'v=0.18.0' in idx and 'src="/body-edit.js?v=0.18.0"' in idx
               and idx.index("/office-mind.js") < idx.index("/body-edit.js"), "")
 
         # ① 正文铺满详情面板
@@ -135,7 +135,7 @@ def main():
               "if (/^来源[:：]/.test(qt) && /站点[:：]/.test(qt) && /抓取时间[:：]/.test(qt) && qt.length <= 400) continue;" in js
               and "#mdArticle:focus-visible" in acss and ".md.md-edit:focus-visible" in acss
               and "outline:none !important; border:0 !important; box-shadow:none !important;" in acss, "")
-        check("v0.17.0：点图片 = 选中（蓝框 + 语雀风格悬浮条：裁剪 / 旋转 / 宽高 ‖ 链接 / 描述 ‖ 对齐 / 样式 / 更多；Delete / Backspace 删图；Esc 取消；撤销快照不保存高亮类）",
+        check("v0.18.0：点图片 = 选中（蓝框 + 语雀风格悬浮条：裁剪 / 旋转 / 宽高 ‖ 链接 / 描述 ‖ 对齐 / 样式 / 更多；Delete / Backspace 删图；Esc 取消；撤销快照不保存高亮类）",
               all(k in be for k in ("figure.md-figure", "function selectFig", "function deleteFig", "function editFigAlt",
                                     "function positionFigBar", "data-fig=\"crop\"", "data-fig=\"rotate\"", "data-fig=\"size\"",
                                     "data-fig=\"link\"", "data-fig=\"alt\"", "data-fig=\"align\"", "data-fig=\"style\"", "data-fig=\"more\"",
@@ -208,7 +208,7 @@ def main():
                                     "&lt;span style=&quot;color:\\s*(#[0-9a-fA-F]{3,6})&quot;&gt;", "&lt;\\/span&gt;")), "")
 
         # ================= 0.5) v0.14.0 代码区 / 代码块（Code Block）静态断言 =================
-        check("v0.14.0/v0.17.0 代码区菜单：下拉菜单 #beCodePop 仍在（包裹选区 / 插入 / 取消 三项 data-code + 语言按钮 data-clang），入口并入「＋ 插入 → 代码块 / 代码区 ›」，工具栏不再单列 #beCodeBtn",
+        check("v0.14.0/v0.18.0 代码区菜单：下拉菜单 #beCodePop 仍在（包裹选区 / 插入 / 取消 三项 data-code + 语言按钮 data-clang），入口并入「＋ 插入 → 代码块 / 代码区 ›」，工具栏不再单列 #beCodeBtn",
               all(k in be for k in ('id="beCodePop"', 'aria-haspopup="true"',
                                     "data-code=\"' + act", "data-clang=\"' + v", "包裹选区为代码区", "插入代码区", "取消代码区",
                                     "代码语言", "CODE_LANGS", "'plaintext', 'text'", "'cmd', 'CMD'", "'powershell', 'PowerShell'",

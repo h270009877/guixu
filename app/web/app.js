@@ -821,6 +821,14 @@ function codeBlockHtml(text, lang, label) {
     '</div>';
 }
 
+/* v0.18.0 彩色文本框：正文里用一对独立注释行包裹普通 Markdown（段落 / 列表 / 引用等）
+   <!--gx-box #EAF6E3-->
+   - 做得好的点
+   <!--/gx-box-->
+   读模式与编辑模式都渲染为 div.gx-box（背景色取注释里的 #RRGGBB）；没有闭合行时按普通内容继续解析。 */
+const GX_BOX_OPEN_RE = /^\s*<!--\s*gx-box\s+(#[0-9a-fA-F]{6})\s*-->\s*$/;
+const GX_BOX_CLOSE_RE = /^\s*<!--\s*\/gx-box\s*-->\s*$/;
+
 function mdToHtml(md, itemId, blocks, opts) {
   const edit = !!(opts && opts.edit);
   let blkMap = null;
@@ -839,6 +847,20 @@ function mdToHtml(md, itemId, blocks, opts) {
     const metaHere = imgMeta; imgMeta = null;
     const bm = ln.match(OF_BLOCK_RE);
     if (bm) { flushP(); out.push(officeBlockCard(bm[1], itemId, blkMap ? (blkMap[bm[1]] || null) : null, edit)); i++; continue; }
+    /* v0.18.0 彩色文本框：<!--gx-box #RRGGBB--> …普通 Markdown… <!--/gx-box--> → div.gx-box（编辑 / 只读同一套结构） */
+    const gxb = ln.match(GX_BOX_OPEN_RE);
+    if (gxb) {
+      let j = i + 1;
+      while (j < lines.length && !GX_BOX_CLOSE_RE.test(lines[j])) j++;
+      if (j < lines.length) {
+        flushP();
+        const bg = gxb[1].toUpperCase();
+        const innerMd = lines.slice(i + 1, j).join('\n');
+        const innerHtml = innerMd.trim() ? mdToHtml(innerMd, itemId, blocks, opts) : '<p><br></p>';
+        out.push('<div class="gx-box" data-box-color="' + bg + '" style="background-color:' + bg + '">' + innerHtml + '</div>');
+        i = j + 1; continue;
+      }
+    }
     /* 带对齐的段落 / 标题（图文编辑模式的居左 / 居中 / 右对齐）：<p align="center">…</p>、<h2 align="right">…</h2> */
     const am = ln.match(/^<(p|h[2-4])(?:\s+align="(center|right|left)")?>([\s\S]*)<\/\1>\s*$/);
     if (am) {

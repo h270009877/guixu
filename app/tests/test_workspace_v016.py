@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.17.0 · 详情工作区体验增强回归测试（静态断言 + 接口数据口径 + 回归）。
+"""归墟 v0.18.0 · 详情工作区体验增强回归测试（静态断言 + 接口数据口径 + 回归）。
 运行：app/.venv/Scripts/python app/tests/test_workspace_v016.py
 """
 import os
@@ -60,8 +60,8 @@ def main():
         be = rd(os.path.join(WEB, "body-edit.js"))
         acss = rd(os.path.join(WEB, "app.css"))
 
-        check("首页 v0.17.0：静态资源版本参数与副标题同步",
-              "v=0.17.0" in idx and "v=0.15.0" not in idx and "本地知识库 · v0.17.0" in idx)
+        check("首页 v0.18.0：静态资源版本参数与副标题同步",
+              "v=0.18.0" in idx and "v=0.15.0" not in idx and "本地知识库 · v0.18.0" in idx)
         check("首页：查找条 #findBar 与 #findInput/#findCount/#findPrev/#findNext/#findClose 就位，计数 aria-live",
               all(x in idx for x in ['id="findBar"', 'id="findInput"', 'id="findCount"', 'id="findPrev"', 'id="findNext"', 'id="findClose"', 'aria-live="polite"']))
         check("首页：星标 #i-star 与向上箭头 #i-chevron-up 已补图标",
@@ -139,7 +139,7 @@ def main():
               "e.shiftKey ? -1 : 1" in js and "if (findSt.open) closeFindBar(true);" in js
               and "r.collapse(false); sel.removeAllRanges(); sel.addRange(r);" in js and ".find-bar{" in acss)
 
-        check("v0.17.0 回归 · 保密级别条：sec-row 位于 #detailInfo 内，CSS 用后代选择器 .detail-inner .sec-row（display:flex 横排生效，不再用直接子元素 >）",
+        check("v0.18.0 回归 · 保密级别条：sec-row 位于 #detailInfo 内，CSS 用后代选择器 .detail-inner .sec-row（display:flex 横排生效，不再用直接子元素 >）",
               'id="detailInfo"' in js and 'class="sec-row" id="v5SecRow"' in js
               and ".detail-inner .sec-row{display:flex" in acss and ".detail-inner .sec-row:hover" in acss
               and ".detail-inner > .sec-row" not in acss)

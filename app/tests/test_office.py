@@ -217,11 +217,11 @@ def main():
         ogs = open(os.path.join(WEB, "office-grid.js"), encoding="utf-8").read()
         oca = open(os.path.join(WEB, "office-canvas.js"), encoding="utf-8").read()
         ocss = open(os.path.join(WEB, "office.css"), encoding="utf-8").read()
-        check("首页：v0.17.0 + 办公样式与五份编辑器脚本（core / grid / canvas / chart / mind）+ 思维导图 vendor 样式按顺序引入",
-              all(k in idx for k in ('href="/office.css?v=0.17.0"', 'src="/office-core.js?v=0.17.0"',
-                                     'src="/office-grid.js?v=0.17.0"', 'src="/office-canvas.js?v=0.17.0"',
-                                     'src="/office-chart.js?v=0.17.0"', 'src="/office-mind.js?v=0.17.0"',
-                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.17.0"',
+        check("首页：v0.18.0 + 办公样式与五份编辑器脚本（core / grid / canvas / chart / mind）+ 思维导图 vendor 样式按顺序引入",
+              all(k in idx for k in ('href="/office.css?v=0.18.0"', 'src="/office-core.js?v=0.18.0"',
+                                     'src="/office-grid.js?v=0.18.0"', 'src="/office-canvas.js?v=0.18.0"',
+                                     'src="/office-chart.js?v=0.18.0"', 'src="/office-mind.js?v=0.18.0"',
+                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.18.0"',
                                      'id="i-pen"', 'id="i-undo"', 'id="i-redo"', 'id="i-chart"', 'id="i-mind"'))
               and idx.index("/office-core.js") < idx.index("/office-grid.js") < idx.index("/office-canvas.js")
               < idx.index("/office-chart.js") < idx.index("/office-mind.js"), "")

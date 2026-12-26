@@ -63,7 +63,7 @@ h = ctx.mdToHtml('```cmd\n```', ID);
 check('empty code block disabled', h.includes('data-empty="1"') && h.includes('aria-disabled="true"') && h.includes('<code class="language-cmd"></code>'), h);
 check('python-repl label Python', ctx.mdToHtml('```python-repl\n>>> 1+1\n2\n```', ID).includes('<code class="language-python-repl">&gt;&gt;&gt; 1+1\n2</code>'), '');
 check('lang attr sanitized', ctx.mdToHtml('```<b>x\n1\n```', ID).includes('data-language="plaintext"') && !ctx.mdToHtml('```<b>x\n1\n```', ID).includes('data-language="<'), '');
-/* v0.17.0 图片属性注释行（gx-img w/h/a/s）→ 读模式同样还原宽高 / 对齐 / 样式 / 链接 */
+/* v0.18.0 图片属性注释行（gx-img w/h/a/s）→ 读模式同样还原宽高 / 对齐 / 样式 / 链接 */
 h = ctx.mdToHtml('<!--gx-img w=480 h=300 a=left s=round-->\n![主图](附件/assets/a.png)', ID);
 check('img meta w/h', h.includes('alt="主图" style="width:480px;height:300px;max-width:100%" loading="lazy"'), h);
 check('img meta align+style', h.includes('<figure class="md-media md-figure fig-st-round" style="text-align:left" data-fig-style="round"><img '), h);
@@ -74,5 +74,18 @@ h = ctx.mdToHtml('<!--gx-img w=99999 a=center s=<b>-->\n![图](附件/assets/a.p
 check('img meta out of range ignored', !h.includes('width:99999') && !h.includes('fig-st-') && !h.includes('style="text-align'), h);
 h = ctx.mdToHtml('<!--gx-img w=100 onload=x-->\n![图](附件/assets/a.png)\n\n<!--gx-img w=120-->\n\n中间一段文字\n\n![图](附件/assets/a.png)', ID);
 check('img meta only next image, no injection', !h.includes('onload') && (h.match(/style="width:/g) || []).length === 1 && !ctx.mdToHtml('<!--gx-img w=120-->', ID).includes('gx-img'), h);
+/* v0.18.0 彩色文本框（gx-box）：一对独立注释行包裹普通 Markdown → div.gx-box，底色取注释里的 #RRGGBB */
+h = ctx.mdToHtml('<!--gx-box #eaf6e3-->\n**重点** 内容\n- 项一\n- 项二\n<!--/gx-box-->', ID);
+check('gx-box wrapper', h === '<div class="gx-box" data-box-color="#EAF6E3" style="background-color:#EAF6E3"><p><strong>重点</strong> 内容</p>\n<ul><li>项一</li><li>项二</li></ul></div>', h);
+h = ctx.mdToHtml('前文\n\n<!--gx-box #FDECEC-->\n<!--/gx-box-->\n\n后文', ID);
+check('gx-box empty + around paragraphs', h === '<p>前文</p>\n<div class="gx-box" data-box-color="#FDECEC" style="background-color:#FDECEC"><p><br></p></div>\n<p>后文</p>', h);
+h = ctx.mdToHtml('<!--gx-box #E8F2FC-->\n> 引用一行\n<!--/gx-box-->', ID);
+check('gx-box quote inside', h.includes('<div class="gx-box" data-box-color="#E8F2FC"') && h.includes('<blockquote><p>引用一行</p></blockquote></div>'), h);
+h = ctx.mdToHtml('<!--gx-box #12345678-->\n正文\n<!--/gx-box-->', ID);
+check('gx-box bad color treated as plain text (no box)', !h.includes('class="gx-box"') && h.includes('正文'), h);
+h = ctx.mdToHtml('<!--gx-box #EAF6E3-->\n正文没有闭合\n', ID);
+check('gx-box unclosed no box, text kept', !h.includes('class="gx-box"') && h.includes('正文没有闭合'), h);
+h = ctx.mdToHtml('<!--gx-box #EAF6E3-->\n<script>alert(1)</script>\n<!--/gx-box-->', ID);
+check('gx-box inner html escaped', h.includes('<div class="gx-box"') && !h.includes('<script>alert(1)</script>') && h.includes('&lt;script&gt;'), h);
 console.log('PASS=' + pass + ' FAIL=' + fail);
 process.exit(fail ? 1 : 0);

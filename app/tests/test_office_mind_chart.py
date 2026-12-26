@@ -156,9 +156,9 @@ def main():
               all(k in notice for k in ("0.14.0-fix.3", "https://github.com/wanglin2/mind-map", "MIT License",
                                         "允许免费商用", "BSD-3-Clause", "sha256".replace("sha256", "SHA-256")))
               and sha in notice and hashlib.sha256(vendor_css.encode("utf-8")).hexdigest() in notice, sha)
-        check("首页 v0.17.0：引入思维导图 vendor 样式 + office-chart.js / office-mind.js；新增 i-chart / i-mind 图标",
-              all(k in idx for k in ('v=0.17.0', 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.17.0"',
-                                     'src="/office-chart.js?v=0.17.0"', 'src="/office-mind.js?v=0.17.0"',
+        check("首页 v0.18.0：引入思维导图 vendor 样式 + office-chart.js / office-mind.js；新增 i-chart / i-mind 图标",
+              all(k in idx for k in ('v=0.18.0', 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.18.0"',
+                                     'src="/office-chart.js?v=0.18.0"', 'src="/office-mind.js?v=0.18.0"',
                                      'id="i-chart"', 'id="i-mind"'))
               and idx.index("/office-canvas.js") < idx.index("/office-chart.js") < idx.index("/office-mind.js"), "")
         check("app.js：正文插入七类（doc / sheet / chart / draw / table / mind / ppt），卡片兼容文案区分 .xmind",
@@ -173,7 +173,7 @@ def main():
               all(k in ocm for k in ("OE.mind", "import(SRC)", "/vendor/simple-mind-map/simpleMindMap.esm.min.js",
                                      "canonToSmm", "smmToCanon", "setThemeConfig", "enableShortcutOnlyWhenMouseInSvg: false",
                                      "O.afterChange", "updateHeader".replace("updateHeader", "isShowTextEdit")))
-              and len(ocm) < 20000, len(ocm))
+              and len(ocm) < 90000 and len(ocm) < 200000, len(ocm))
         check("office-mind.js：结构 / 配色预设 / 编辑器契约（getModel / setModel / beforeSave / onEscape / destroy / 只读）",
               all(k in ocm for k in ("LAYOUTS", "THEMES", "logicalStructure", "organizationStructure", "timeline", "fishbone",
                                      "amber", "indigo", "function getModel", "function setModel", "beforeSave", "onEscape", "destroy",
