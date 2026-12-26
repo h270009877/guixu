@@ -104,16 +104,16 @@ def main():
         ocs = rd_text(os.path.join(WEB, "office-core.js"))
         ocss = rd_text(os.path.join(WEB, "office.css"))
         router_src = rd_text(os.path.join(SERVER, "routers", "items.py"))
-        check("首页：v0.18.0 + 七份脚本 / 样式带版本参数（v0.13 新增 body-edit.js 图文编辑模式）",
-              all(k in idx for k in ('v=0.18.0', 'href="/app.css?v=0.18.0"', 'src="/app.js?v=0.18.0"',
-                                     'href="/office.css?v=0.18.0"', 'src="/office-core.js?v=0.18.0"',
-                                     'src="/office-grid.js?v=0.18.0"', 'src="/office-canvas.js?v=0.18.0"',
-                                     'src="/office-chart.js?v=0.18.0"', 'src="/office-mind.js?v=0.18.0"',
-                                     'src="/body-edit.js?v=0.18.0"',
+        check("首页：v0.19.0 + 八份脚本 / 样式带版本参数（v0.13 新增 body-edit.js 图文编辑模式，v0.19 新增 office-board.js 画板）",
+              all(k in idx for k in ('v=0.19.0', 'href="/app.css?v=0.19.0"', 'src="/app.js?v=0.19.0"',
+                                     'href="/office.css?v=0.19.0"', 'src="/office-core.js?v=0.19.0"',
+                                     'src="/office-grid.js?v=0.19.0"', 'src="/office-canvas.js?v=0.19.0"',
+                                     'src="/office-chart.js?v=0.19.0"', 'src="/office-mind.js?v=0.19.0"',
+                                     'src="/office-board.js?v=0.19.0"', 'src="/body-edit.js?v=0.19.0"',
                                      'id="newFileDd"', 'id="newFilePop"',
-                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.18.0"'))
-              and idx.index("/office-mind.js") < idx.index("/body-edit.js"), "")
-        check("app.js：列表栏「＋」弹出菜单（第一项新建知识文档 + 七类独立办公文件 /items/new-file）+ 新建知识文档弹窗 + 正文插入办公块（/office-blocks）+ 卡片渲染与事件绑定（v0.14.0 改走嵌入工作台）",
+                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.19.0"'))
+              and idx.index("/office-mind.js") < idx.index("/office-board.js") < idx.index("/body-edit.js"), "")
+        check("app.js：列表栏「＋」弹出菜单（第一项新建知识文档 + 八类独立办公文件 /items/new-file）+ 新建知识文档弹窗 + 正文插入办公块（/office-blocks）+ 卡片渲染与事件绑定（v0.14.0 改走嵌入工作台）",
               all(k in js for k in ("openNewDocModal", "openNewFileModal(kind, forItemId)", "插入并开始编辑", "创建并打开",
                                     "buildNewFilePop", "openNewFilePop", "toggleNewFilePop", "closeNewFilePop", "onNewFilePick",
                                     "data-nnew", "新建知识文档", "新建独立办公文件", "'/items/new-file'",

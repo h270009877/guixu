@@ -65,9 +65,9 @@ def main():
         chart = rd(os.path.join(WEB, "office-chart.js"))
 
         # ================= 0) 静态断言 =================
-        check("首页 v0.18.0：引入 body-edit.js（带版本参数）且在 office-mind.js 之后",
-              'v=0.18.0' in idx and 'src="/body-edit.js?v=0.18.0"' in idx
-              and idx.index("/office-mind.js") < idx.index("/body-edit.js"), "")
+        check("首页 v0.19.0：引入 office-board.js 与 body-edit.js（带版本参数），顺序 office-mind.js < office-board.js < body-edit.js",
+              'v=0.19.0' in idx and 'src="/office-board.js?v=0.19.0"' in idx and 'src="/body-edit.js?v=0.19.0"' in idx
+              and idx.index("/office-mind.js") < idx.index("/office-board.js") < idx.index("/body-edit.js"), "")
 
         # ① 正文铺满详情面板
         check("app.css：v0.14.0 取消详情 780px 居中限宽（.detail-inner / .detail-inner.has-toc max-width:none）",
@@ -155,8 +155,8 @@ def main():
                                     "function refreshTail", "O.isEmbedOpen", "O.detachEmbed", "O.reattachEmbed", "O.closeEmbed",
                                     "function askEmbedClose", "classList.add('is-embed')", "classList.add('has-office')",
                                     "id=\"oeTail\"", "oeTailSave", "oeTailBack", "oeTailDl", "oeTailState", "oeTailT")), "")
-        check("office-core.js：嵌入时把编辑器自带工具栏（.oe-tb / .mm-tb / .ch-tb / .dt-tools / .dr-tools）搬进蓝工具栏并加 .in-bar；关闭后还原",
-              "host.querySelector('.oe-tb, .mm-tb, .ch-tb, .dt-tools, .dr-tools')" in oc and "classList.add('in-bar')" in oc
+        check("office-core.js：嵌入时把编辑器自带工具栏（.oe-tb / .mm-tb / .ch-tb / .dt-tools / .dr-tools / .bd-tb）搬进蓝工具栏并加 .in-bar；关闭后还原",
+              "host.querySelector('.oe-tb, .mm-tb, .bd-tb, .ch-tb, .dt-tools, .dr-tools')" in oc and "classList.add('in-bar')" in oc
               and "bar.classList.remove('has-office')" in oc and "shell.classList.remove('is-embed')" in oc, "")
         check("office-core.js：关闭嵌入编辑器有未保存修改时三选一（继续编辑 / 放弃修改 / 保存并返回正文；独立办公文件嵌入态为保存并离开 / 全屏为保存并关闭）",
               all(k in oc for k in ("oeUbDiscard", "oeUbSave", "继续编辑", "放弃修改",
@@ -180,7 +180,8 @@ def main():
               all(k in ocss for k in (".oe.is-embed{position:relative", ".oe.is-embed .oe-top{display:none}",
                                       ".body-bar.has-office .oe-tb.in-bar", ".body-bar.has-office .mm-tb.in-bar",
                                       ".body-bar.has-office .ch-tb.in-bar", ".body-bar.has-office .dt-tools.in-bar",
-                                      ".body-bar.has-office .dr-tools.in-bar", ".oe-tail{", ".oe-tail-btn.primary{", ".oe-tail-state.dirty{")), "")
+                                      ".body-bar.has-office .dr-tools.in-bar", ".body-bar.has-office .bd-tb.in-bar",
+                                      ".oe-tail{", ".oe-tail-btn.primary{", ".oe-tail-state.dirty{")), "")
         check("office-grid / office-canvas / office-chart：工具栏被搬出编辑器根节点后，运行时控件查询仍能找到（tbEl / chTb 兜底）",
               "const tbEl = root.querySelector('#ppTb')" in canvas and "(tbEl || root).querySelectorAll('[data-tool]')" in canvas
               and "const tbEl = root.querySelector('#drTools')" in canvas and "const tbEl = root.querySelector('#drTools');" in canvas
@@ -329,7 +330,7 @@ def main():
         c.post("/api/v1/items/" + iid + "/lock", json={"locked": False})
 
         # ================= 3) 接口：新建的块标记由后端追加在正文末尾（插入 ▾ 七类） =================
-        kinds = ["sheet", "chart", "draw", "table", "mind", "ppt"]
+        kinds = ["sheet", "chart", "draw", "table", "mind", "board", "ppt"]
         ok_all, cnt = True, 1
         for k in kinds:
             rr = c.post("/api/v1/items/" + iid + "/office-blocks", json={"kind": k, "title": "测试" + k})
@@ -338,8 +339,8 @@ def main():
             if rr.status_code not in (200, 201) or ("<!--office-block:" + str(bb.get("id")) + "-->") not in ((dd.get("item") or {}).get("body") or ""):
                 ok_all = False
             cnt = len((dd.get("item") or {}).get("office_blocks") or [])
-        check("「插入 ▾」七类办公块（doc / sheet / chart / draw / table / mind / ppt）都能从正文插入并按顺序追加标记",
-              ok_all and cnt == 7, cnt)
+        check("「插入 ▾」八类办公块（doc / sheet / chart / draw / table / mind / board / ppt）都能从正文插入并按顺序追加标记",
+              ok_all and cnt == 8, cnt)
 
         # 版本 / 日志：保存正文会记 item_edit 事件
         ev = c.get("/api/v1/items/" + iid + "/events").json().get("events") or []

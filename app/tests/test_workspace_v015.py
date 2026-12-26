@@ -56,7 +56,7 @@ def main():
 
         # ================= 0) 静态断言：P0-1 闸门 / P0-2 / P0-3 / P1-1 =================
         check("首页：静态资源版本参数与副标题同步（当前版本）",
-              'v=0.18.0' in idx and '本地知识库 · v0.18.0' in idx and 'v=0.14.1' not in idx, "")
+              'v=0.19.0' in idx and '本地知识库 · v0.19.0' in idx and 'v=0.14.1' not in idx, "")
 
         seg = js[js.index("if (act === 'ctx')"):]
         seg = seg[:seg.index("/* 关闭嵌入的办公编辑器后")]

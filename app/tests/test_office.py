@@ -217,18 +217,20 @@ def main():
         ogs = open(os.path.join(WEB, "office-grid.js"), encoding="utf-8").read()
         oca = open(os.path.join(WEB, "office-canvas.js"), encoding="utf-8").read()
         ocss = open(os.path.join(WEB, "office.css"), encoding="utf-8").read()
-        check("首页：v0.18.0 + 办公样式与五份编辑器脚本（core / grid / canvas / chart / mind）+ 思维导图 vendor 样式按顺序引入",
-              all(k in idx for k in ('href="/office.css?v=0.18.0"', 'src="/office-core.js?v=0.18.0"',
-                                     'src="/office-grid.js?v=0.18.0"', 'src="/office-canvas.js?v=0.18.0"',
-                                     'src="/office-chart.js?v=0.18.0"', 'src="/office-mind.js?v=0.18.0"',
-                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.18.0"',
-                                     'id="i-pen"', 'id="i-undo"', 'id="i-redo"', 'id="i-chart"', 'id="i-mind"'))
+        check("首页：v0.19.0 + 办公样式与六份编辑器脚本（core / grid / canvas / chart / mind / board）+ 思维导图 vendor 样式按顺序引入",
+              all(k in idx for k in ('href="/office.css?v=0.19.0"', 'src="/office-core.js?v=0.19.0"',
+                                     'src="/office-grid.js?v=0.19.0"', 'src="/office-canvas.js?v=0.19.0"',
+                                     'src="/office-chart.js?v=0.19.0"', 'src="/office-mind.js?v=0.19.0"',
+                                     'src="/office-board.js?v=0.19.0"',
+                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.19.0"',
+                                     'id="i-pen"', 'id="i-undo"', 'id="i-redo"', 'id="i-chart"', 'id="i-mind"', 'id="i-board"'))
               and idx.index("/office-core.js") < idx.index("/office-grid.js") < idx.index("/office-canvas.js")
-              < idx.index("/office-chart.js") < idx.index("/office-mind.js"), "")
-        check("新建弹窗七类：文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / PPT（v0.10 五类 + v0.12 图表 / 思维导图）",
+              < idx.index("/office-chart.js") < idx.index("/office-mind.js") < idx.index("/office-board.js"), "")
+        check("新建弹窗八类：文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / 画板 / PPT（v0.10 五类 + v0.12 图表 / 思维导图 + v0.19 画板）",
               all(k in js for k in ("doc: { label: '文档', ext: '.docx'", "sheet: { label: '表格', ext: '.xlsx'",
                                     "chart: { label: '图表', ext: '.xlsx'", "draw: { label: '画图', ext: '.pptx'",
                                     "table: { label: '数据表', ext: '.xlsx'", "mind: { label: '思维导图', ext: '.xmind'",
+                                    "board: { label: '画板', ext: '.drawio', icon: 'i-board'",
                                     "ppt: { label: 'PPT', ext: '.pptx'", "id=\"nfGo\"", "插入并开始编辑", "nfFmt", "nfDesc", "openNewDocModal", "office-blocks"))
               and "kind: 'pptx'" not in js, "")
         check("office-core.js：外壳 + 保存 / 撤销 / 重做 / 对话框 + 文档编辑器（OE.doc）",
@@ -240,10 +242,10 @@ def main():
         check("office-canvas.js：画布渲染器 + 画图（OE.draw）+ PPT（OE.ppt，缩略图 / 版式 / 备注 / 放映）",
               all(k in oca for k in ("OE.draw", "OE.ppt", "renderPageSvg", "createCanvas", "buildLayoutSlide",
                                      "pp-present", "pp-thumb", "enterPresent", "finishEdit")), "")
-        check("office.css：七类编辑器与弹窗样式齐全（含 v0.12 图表 .oe-chart/.ch-grid 与思维导图 .oe-mind/.mm-stage）",
+        check("office.css：八类编辑器与弹窗样式齐全（含 v0.12 图表 .oe-chart/.ch-grid、思维导图 .oe-mind/.mm-stage 与 v0.19 画板 .oe-board/.bd-stage/.bd-node）",
               all(k in ocss for k in (".nf-kinds", ".nf-kind", ".nf-desc-box", ".of-hero", ".oe-top", ".oe-tb", ".oe-doc", ".oe-sheet",
                                       ".oe-dt", ".oe-draw", ".oe-ppt", ".cv-page", ".cv-handle", ".pp-thumb", ".pp-present",
-                                      ".oe-chart", ".ch-prev", ".oe-mind", ".mm-stage")), "")
+                                      ".oe-chart", ".ch-prev", ".oe-mind", ".mm-stage", ".oe-board", ".bd-stage", ".bd-node")), "")
         req = open(os.path.join(SERVER, "..", "requirements.txt"), encoding="utf-8").read()
         check("requirements.txt：记录四个办公开源库及可商用许可证（MIT / MIT-CMU / BSD）",
               all(k in req for k in ("python-docx==1.2.0", "openpyxl==3.1.5", "python-pptx==1.0.2", "pillow==11.3.0", "MIT")), "")

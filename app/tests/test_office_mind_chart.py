@@ -156,19 +156,22 @@ def main():
               all(k in notice for k in ("0.14.0-fix.3", "https://github.com/wanglin2/mind-map", "MIT License",
                                         "允许免费商用", "BSD-3-Clause", "sha256".replace("sha256", "SHA-256")))
               and sha in notice and hashlib.sha256(vendor_css.encode("utf-8")).hexdigest() in notice, sha)
-        check("首页 v0.18.0：引入思维导图 vendor 样式 + office-chart.js / office-mind.js；新增 i-chart / i-mind 图标",
-              all(k in idx for k in ('v=0.18.0', 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.18.0"',
-                                     'src="/office-chart.js?v=0.18.0"', 'src="/office-mind.js?v=0.18.0"',
-                                     'id="i-chart"', 'id="i-mind"'))
-              and idx.index("/office-canvas.js") < idx.index("/office-chart.js") < idx.index("/office-mind.js"), "")
-        check("app.js：正文插入七类（doc / sheet / chart / draw / table / mind / ppt），卡片兼容文案区分 .xmind",
+        check("首页 v0.19.0：引入思维导图 vendor 样式 + office-chart.js / office-mind.js / office-board.js；新增 i-chart / i-mind / i-board 图标",
+              all(k in idx for k in ('v=0.19.0', 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.19.0"',
+                                     'src="/office-chart.js?v=0.19.0"', 'src="/office-mind.js?v=0.19.0"',
+                                     'src="/office-board.js?v=0.19.0"',
+                                     'id="i-chart"', 'id="i-mind"', 'id="i-board"'))
+              and idx.index("/office-canvas.js") < idx.index("/office-chart.js") < idx.index("/office-mind.js") < idx.index("/office-board.js"), "")
+        check("app.js：正文插入八类（doc / sheet / chart / draw / table / mind / board / ppt），卡片兼容文案区分 .xmind 与 .drawio",
               all(k in js for k in ("chart: { label: '图表', ext: '.xlsx', icon: 'i-chart'",
                                     "mind: { label: '思维导图', ext: '.xmind', icon: 'i-mind'",
-                                    "kindCompat", "标准 XMind 原件（.xmind），XMind / WPS 思维导图可打开"))
+                                    "board: { label: '画板', ext: '.drawio', icon: 'i-board'",
+                                    "kindCompat", "标准 XMind 原件（.xmind），XMind / WPS 思维导图可打开",
+                                    "标准 draw.io 画板原件（.drawio），draw.io / diagrams.net 可打开"))
               and js.index("doc: { label: '文档', ext: '.docx'") < js.index("sheet: { label: '表格', ext: '.xlsx'")
               < js.index("chart: { label: '图表', ext: '.xlsx'") < js.index("draw: { label: '画图', ext: '.pptx'")
               < js.index("table: { label: '数据表', ext: '.xlsx'") < js.index("mind: { label: '思维导图', ext: '.xmind'")
-              < js.index("ppt: { label: 'PPT', ext: '.pptx'"), "")
+              < js.index("board: { label: '画板', ext: '.drawio'") < js.index("ppt: { label: 'PPT', ext: '.pptx'"), "")
         check("office-mind.js：OE.mind，按需动态 import vendor 的 simpleMindMap.esm.min.js（不内联 1.6MB 库）",
               all(k in ocm for k in ("OE.mind", "import(SRC)", "/vendor/simple-mind-map/simpleMindMap.esm.min.js",
                                      "canonToSmm", "smmToCanon", "setThemeConfig", "enableShortcutOnlyWhenMouseInSvg: false",

@@ -48,8 +48,8 @@ def main():
         be = rd(os.path.join(WEB, "body-edit.js"))
         acss = rd(os.path.join(WEB, "app.css"))
 
-        check("首页 v0.18.0：静态资源版本参数与副标题同步",
-              "v=0.18.0" in idx and "v=0.16.1" not in idx and "本地知识库 · v0.18.0" in idx)
+        check("首页 v0.19.0：静态资源版本参数与副标题同步",
+              "v=0.19.0" in idx and "v=0.16.1" not in idx and "本地知识库 · v0.19.0" in idx)
 
         figsec = seg(be, "五之一、图片对象（v0.13.5 点图选中；v0.17.0", "五之二、代码区")
         check("悬浮条：语雀风格 8 个按钮按组排列（裁剪/旋转/宽高 | 链接/描述 | 对齐/样式/更多），两组分隔线",

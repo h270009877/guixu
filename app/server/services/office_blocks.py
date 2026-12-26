@@ -131,7 +131,7 @@ def create_block(core, item_id, payload):
     b = payload or {}
     kind = str(b.get("kind") or "").strip().lower()
     if kind not in KINDS:
-        raise ApiError("bad_kind", "办公块类型只能是 doc（文档）/ sheet（表格）/ chart（图表）/ draw（画图）/ table（数据表）/ mind（思维导图）/ ppt（PPT）", 400)
+        raise ApiError("bad_kind", "办公块类型只能是 doc（文档）/ sheet（表格）/ chart（图表）/ draw（画图）/ table（数据表）/ mind（思维导图）/ board（画板）/ ppt（PPT）", 400)
     title = str(b.get("title") or "").strip()
     if not title:
         raise ApiError("title_required", "办公块标题必填", 400)

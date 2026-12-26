@@ -60,8 +60,8 @@ def main():
         be = rd(os.path.join(WEB, "body-edit.js"))
         acss = rd(os.path.join(WEB, "app.css"))
 
-        check("首页 v0.18.0：静态资源版本参数与副标题同步",
-              "v=0.18.0" in idx and "v=0.15.0" not in idx and "本地知识库 · v0.18.0" in idx)
+        check("首页 v0.19.0：静态资源版本参数与副标题同步",
+              "v=0.19.0" in idx and "v=0.15.0" not in idx and "本地知识库 · v0.19.0" in idx)
         check("首页：查找条 #findBar 与 #findInput/#findCount/#findPrev/#findNext/#findClose 就位，计数 aria-live",
               all(x in idx for x in ['id="findBar"', 'id="findInput"', 'id="findCount"', 'id="findPrev"', 'id="findNext"', 'id="findClose"', 'aria-live="polite"']))
         check("首页：星标 #i-star 与向上箭头 #i-chevron-up 已补图标",

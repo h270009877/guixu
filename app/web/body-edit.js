@@ -474,7 +474,8 @@
         '<button class="bb-menu-item" type="button" role="menuitem" data-add="code" aria-haspopup="true"><span>代码块 / 代码区 ›</span></button>' +
         '<span class="bp-sep"></span><span class="bb-pop-lb">文本框与正文内办公块</span>' +
         '<button class="bb-menu-item" type="button" role="menuitem" data-add="box"><span>▣ 彩色文本框（可换底色）</span></button>' +
-        '<button class="bb-menu-item" type="button" role="menuitem" data-add="mind"><span>◈ 思维导图（新建正文办公块 .xmind）</span></button>';
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="mind"><span>◈ 思维导图（新建正文办公块 .xmind）</span></button>' +
+        '<button class="bb-menu-item" type="button" role="menuitem" data-add="board"><span>◇ 画板（架构图 / 流程图 / 自由布局 .drawio）</span></button>';
     }
   }
 
@@ -773,6 +774,7 @@
     ['hr', '— 分隔线', '插入分隔线'],
     ['code', '⌘ 代码块', '插入代码区（可换语言）'],
     ['box', '▣ 彩色文本框', '插入彩色文本框（可换底色）'],
+    ['board', '◇ 画板', '插入正文办公块（架构图 / 流程图 / 自由布局）'],
     ['h2', 'H1 标题', '把当前段变成标题（Markdown 二级标题）'],
     ['quote', '❝ 引用', '把当前段变成引用'],
     ['bullet', '• 列表', '项目符号列表'],
@@ -886,6 +888,7 @@
     else if (key === 'hr') insertHr();
     else if (key === 'code') cbInsert();
     else if (key === 'box') insertBox();
+    else if (key === 'board') { if (cur && cur.ctx && cur.ctx.onInsert) cur.ctx.onInsert('board'); }
     else if (key === 'h2') setBlock('h2');
     else if (key === 'quote') setBlock('blockquote');
     else if (key === 'bullet') exec('insertUnorderedList');
@@ -2844,6 +2847,7 @@
         else if (ia === 'code') cbTogglePop(barEl.querySelector('#beAddBtn') || insItem);
         else if (ia === 'box') insertBox();
         else if (ia === 'mind') { if (cur.ctx && cur.ctx.onInsert) cur.ctx.onInsert('mind'); }
+        else if (ia === 'board') { if (cur.ctx && cur.ctx.onInsert) cur.ctx.onInsert('board'); }
         return;
       }
       /* v0.14.0 代码区菜单：按钮开关 / 菜单项（包裹·插入·取消）/ 语言选择 */

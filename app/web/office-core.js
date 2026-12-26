@@ -4,9 +4,13 @@
 (function () {
   const OE = window.OfficeEditors = window.OfficeEditors || {};
   const O = window.OfficeUI = {};
-  const ICON = { doc: 'i-doc', sheet: 'i-table', chart: 'i-chart', draw: 'i-pen', table: 'i-table', mind: 'i-mind', ppt: 'i-slides' };
+  const ICON = { doc: 'i-doc', sheet: 'i-table', chart: 'i-chart', draw: 'i-pen', table: 'i-table', mind: 'i-mind', board: 'i-board', ppt: 'i-slides' };
   /* 原件兼容说明：思维导图是标准 .xmind（XMind / WPS 思维导图），其余是标准 Office 原件 */
-  function compatOf(kind) { return kind === 'mind' ? '标准 .xmind 文件，XMind / WPS 思维导图可打开' : '与 WPS / Microsoft Office 兼容'; }
+  function compatOf(kind) {
+    if (kind === 'mind') return '标准 .xmind 文件，XMind / WPS 思维导图可打开';
+    if (kind === 'board') return '标准 .drawio 画板，draw.io / diagrams.net 可直接打开';
+    return '与 WPS / Microsoft Office 兼容';
+  }
   let shell = null, mainEl = null, stateEl = null, titleEl = null, subEl = null, badgeEl = null, dlEl = null, lockEl = null, errEl = null, loadingEl = null;
   /* v0.13.0：嵌入正文工作台（蓝工具栏 = 编辑器自带工具栏 + `.oe-tail` 动作组；编辑器外壳挂进 #bodyStage） */
   let embedBar = null, embedStage = null;
@@ -280,7 +284,7 @@
     }
     /* v0.13.0 嵌入模式：把编辑器自带的工具栏搬进蓝工具栏（#bodyBar），右侧追加动作组（标题 / 状态 / 下载 / 保存 / 返回正文） */
     if (O.state.embed) {
-      const tbEl = host.querySelector('.oe-tb, .mm-tb, .ch-tb, .dt-tools, .dr-tools');
+      const tbEl = host.querySelector('.oe-tb, .mm-tb, .bd-tb, .ch-tb, .dt-tools, .dr-tools');
       if (tbEl) O.state._tbEl = tbEl;
       O.state._tailEl = buildTail();
       attachHost(O.state);
@@ -362,7 +366,7 @@
       try { st.editor.setModel(clone(d.model), { afterSave: true }); } catch (e) { console.error(e); }
       errEl.innerHTML = '';
       setHeader(); syncState();
-      toast(`已保存 v${d.version}：${d.office.filename}（${st.kind === 'mind' ? 'XMind / WPS 思维导图可直接打开' : 'WPS / Office 可直接打开'}）`);
+      toast(`已保存 v${d.version}：${d.office.filename}（${st.kind === 'mind' ? 'XMind / WPS 思维导图可直接打开' : (st.kind === 'board' ? 'draw.io / diagrams.net 可直接打开' : 'WPS / Office 可直接打开')}）`);
       try {
         await refreshItems();
         if (typeof state !== 'undefined' && state.item && state.item.id === st.itemId) state.item = d.item;

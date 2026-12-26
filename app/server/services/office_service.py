@@ -14,6 +14,7 @@ from core import clean_title, now_iso, read_json, write_json_atomic
 from errors import ApiError
 
 from services import office_chart as OC
+from services import office_board as OB
 from services import office_doc as OD
 from services import office_mind as OM
 from services import office_sheet as OS
@@ -108,6 +109,8 @@ def _default_model(kind, title):
         return OM.default_mind_model(title)
     if kind == "draw":
         return OSL.default_draw_model()
+    if kind == "board":
+        return OB.default_board_model(title)
     if kind == "table":
         return OT.default_table_model()
     return OSL.default_ppt_model(title)
@@ -124,6 +127,8 @@ def _parse(kind, data, folder, title):
         return OM.parse_mind_xmind_bytes(data, title)
     if kind == "draw":
         return OSL.parse_draw_pptx_bytes(data, folder, title)
+    if kind == "board":
+        return OB.parse_board_drawio_bytes(data, title)
     if kind == "table":
         return OT.parse_table_xlsx_bytes(data, title)
     return OSL.parse_ppt_pptx_bytes(data, folder, title)
@@ -140,6 +145,8 @@ def _build(kind, model, folder, title):
         return OM.build_mind_xmind_bytes(model, title)
     if kind == "draw":
         return OSL.build_draw_pptx_bytes(model, folder, title)
+    if kind == "board":
+        return OB.build_board_drawio_bytes(model, title)
     if kind == "table":
         return OT.build_table_xlsx_bytes(model, title)
     return OSL.build_ppt_pptx_bytes(model, folder, title)
@@ -156,6 +163,8 @@ def _sanitize(kind, model, folder, title):
         return OM.sanitize_mind_model(model, title)
     if kind == "draw":
         return OSL.sanitize_draw_model(model, folder)
+    if kind == "board":
+        return OB.sanitize_board_model(model, title)
     if kind == "table":
         return OT.sanitize_table_model(model)
     return OSL.sanitize_ppt_model(model, folder, title)
@@ -172,6 +181,8 @@ def _preview(kind, model, filename):
         return OM.mind_preview_md(model, filename)
     if kind == "draw":
         return OSL.draw_preview_md(model, filename)
+    if kind == "board":
+        return OB.board_preview_md(model, filename)
     if kind == "table":
         return OT.table_preview_md(model, filename)
     return OSL.ppt_preview_md(model, filename)
@@ -182,7 +193,7 @@ def create_office_item(core, payload):
     b = payload or {}
     kind = str(b.get("kind") or "").strip().lower()
     if kind not in KINDS:
-        raise ApiError("bad_kind", "新建类型只能是 doc（文档）/ sheet（表格）/ chart（图表）/ draw（画图）/ table（数据表）/ mind（思维导图）/ ppt（PPT）", 400)
+        raise ApiError("bad_kind", "新建类型只能是 doc（文档）/ sheet（表格）/ chart（图表）/ draw（画图）/ table（数据表）/ mind（思维导图）/ board（画板）/ ppt（PPT）", 400)
     title = str(b.get("title") or "").strip()
     if not title:
         raise ApiError("title_required", "文件标题必填", 400)
@@ -277,14 +288,14 @@ def save_office(core, item_id, payload):
     # 标题：文档编辑器里改了标题 → 同步条目标题与主文件名；其余类型沿用条目标题
     old_title = fm.get("title") or "未命名"
     new_title = old_title
-    if kind in ("doc", "mind", "chart") and isinstance(model_in.get("title"), str) and model_in.get("title").strip():
+    if kind in ("doc", "mind", "chart", "board") and isinstance(model_in.get("title"), str) and model_in.get("title").strip():
         new_title = model_in["title"].strip()[:120]
     fname = clean_title(new_title, 24) + K["ext"]
     new_rel = "附件/" + fname
     old_manifest = json.loads(json.dumps(manifest, ensure_ascii=False))
     try:
         model = _sanitize(kind, model_in, folder, new_title)
-        if kind in ("doc", "mind", "chart"):
+        if kind in ("doc", "mind", "chart", "board"):
             model["title"] = new_title
         data = _build(kind, model, folder, new_title)
         if not data:

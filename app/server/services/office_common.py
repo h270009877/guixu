@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """办公文件（v0.10.0）公共工具：类型映射、颜色 / 数值清洗、图片资产存取、ID 生成。
 
-七类办公块与原件格式的对应关系（v0.12.0 起加入 图表 / 思维导图）：
+八类办公块与原件格式的对应关系（v0.12.0 起加入 图表 / 思维导图；v0.19.0 起加入 画板）：
   doc   文档    → .docx  Word 文档（OOXML，WPS / Office 可直接打开）
   sheet 表格    → .xlsx  Excel 工作簿（OOXML）
   chart 图表    → .xlsx  Excel 原生图表（OOXML，openpyxl 生成 Bar/Line/Area/Pie/Doughnut 图表）
   draw  画图    → .pptx  单页矢量画布（WPS 演示 / PowerPoint 打开编辑）
   table 数据表  → .xlsx  带表头、下拉选项、日期格式的 Excel 工作表（含隐藏字段说明页）
   mind  思维导图 → .xmind XMind 思维导图（ZIP：XMind 2020+ content.json + XMind 8 content.xml）
+  board 画板    → .drawio draw.io 画板（未压缩 XML，架构图 / 流程图 / 自由布局，draw.io 可直接打开）
   ppt   PPT     → .pptx  多页演示文稿
 """
 import base64
@@ -27,13 +28,14 @@ KINDS = {
     "mind": {"label": "思维导图", "ext": ".xmind", "type": "mind", "format": "xmind", "mime": "XMind 思维导图（.xmind）", "footer": "用 XMind / WPS 思维导图打开继续编辑"},
     "draw": {"label": "画图", "ext": ".pptx", "type": "draw", "format": "pptx-draw", "mime": "单页画布（.pptx）", "footer": "保存为单页 .pptx 画布，用 WPS 演示 / Microsoft PowerPoint 打开编辑"},
     "table": {"label": "数据表", "ext": ".xlsx", "type": "dtable", "format": "xlsx-table", "mime": "Excel 数据表（.xlsx）", "footer": "用 WPS 表格 / Microsoft Excel 打开，下拉选项与日期格式均保留"},
+    "board": {"label": "画板", "ext": ".drawio", "type": "board", "format": "drawio", "mime": "draw.io 画板（.drawio）", "footer": "保存为 .drawio 画板，可用 draw.io / diagrams.net 打开继续编辑，也可在归墟导出 SVG / PNG"},
     "ppt": {"label": "PPT", "ext": ".pptx", "type": "pptx", "format": "pptx", "mime": "PowerPoint 演示（.pptx）", "footer": "用 WPS 演示 / Microsoft PowerPoint 打开继续编辑"},
 }
 # 旧版（v0.9.1）新建文件类型：继续支持新建 / 下载，但不再出现在新建弹窗
 LEGACY_KINDS = {"docx", "xlsx", "csv", "chart"}
 
 # 条目 type 字段 → 办公 kind（历史条目没有 manifest.office 时用于兜底识别）
-TYPE_TO_KIND = {"doc": "doc", "xlsx": "sheet", "draw": "draw", "dtable": "table", "pptx": "ppt"}
+TYPE_TO_KIND = {"doc": "doc", "xlsx": "sheet", "draw": "draw", "dtable": "table", "pptx": "ppt", "board": "board"}
 
 MAX_TITLE = 120
 MAX_BLOCKS = 500

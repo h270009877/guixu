@@ -116,8 +116,8 @@ def main():
         appcss = rd_text(os.path.join(WEB, "app.css"))
         bejs = rd_text(os.path.join(WEB, "body-edit.js"))
 
-        check("首页：版本 0.18.0（资源 v=0.18.0），不再残留 v=0.17.0",
-              idx.count("0.18.0") >= 10 and "0.17.0" not in idx, idx.count("0.18.0"))
+        check("首页：版本 0.19.0（资源 v=0.19.0），不再残留 v=0.18.0",
+              idx.count("0.19.0") >= 10 and "0.18.0" not in idx, idx.count("0.19.0"))
         check("office-mind.js：节点操作条 #mmNodeBar 两行按钮（子/同级/父/编辑/删除 + 备注/链接/标记/概要/样式）+ 计数",
               all(k in ocm for k in ('id="mmNodeBar"'.replace('id="mmNodeBar"', "nbar.id = 'mmNodeBar'"), 'data-ncmd="child"', 'data-ncmd="sibling"',
                                      'data-ncmd="parent"', 'data-ncmd="edit"', 'data-ncmd="del"', 'data-ncmd="note"',
