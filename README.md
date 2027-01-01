@@ -107,7 +107,7 @@ app\.venv\Scripts\python tools\run_tests.py -j 4
 app\.venv\Scripts\python tools\run_tests.py --e2e
 ```
 
-CI（GitHub Actions，`windows-latest`）会依次执行：版本一致性检查 → ruff → JS 语法检查 → 构建前端 → 全量测试 → 上传 `reports/`。
+CI（GitHub Actions，`windows-latest`）会依次执行：版本一致性检查 → ruff → JS 语法检查 → 构建前端 → 全量测试 → 上传 `reports/`；测试失败时会把 `reports/test-report.md` 的失败明细直接打印到日志（最近一次结果：118/118 文件、3697/3697 断言通过）。仓库根目录的 `.gitattributes` 固定了换行（文本 LF、bat/cmd/ps1 CRLF、vbs 与二进制原样），Windows 上也不要把源码转成 CRLF。
 
 ### 前端模块化约定（v0.30.0 起）
 
