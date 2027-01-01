@@ -1,0 +1,34 @@
+# 统一文本换行：仓库内一律 LF，Windows 检出时文本文件也保持 LF（源码契约测试、vendor 校验和依赖原始字节）
+* text=auto eol=lf
+
+# Windows 脚本必须 CRLF（cmd / cscript 兼容）
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.vbs  text eol=crlf
+*.ps1  text eol=crlf
+
+# 二进制资源不做换行转换
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.ico   binary
+*.bmp   binary
+*.zip   binary
+*.gz    binary
+*.br    binary
+*.7z    binary
+*.pdf   binary
+*.docx  binary
+*.xlsx  binary
+*.pptx  binary
+*.wasm  binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.mp4   binary
+*.mp3   binary
+*.wav   binary
+*.onnx  binary
