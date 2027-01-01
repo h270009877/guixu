@@ -225,8 +225,8 @@ def main():
           and "必须调用 finish" in FA._system_prompt("<根>") and "run_test 是唯一可执行入口" in FA._system_prompt("<根>"), "")
 
     # ---------- D 工具安全（临时项目，不联网） ----------
-    tmp_proj = tempfile.mkdtemp(prefix="gx_fa_proj_")
-    tmp_fault = tempfile.mkdtemp(prefix="gx_fa_fault_")
+    tmp_proj = os.path.realpath(tempfile.mkdtemp(prefix="gx_fa_proj_"))      # realpath：避免 Windows 8.3 短名与任务单里的长名不一致
+    tmp_fault = os.path.realpath(tempfile.mkdtemp(prefix="gx_fa_fault_"))
     old_root, old_fdir = os.environ.get("GX_FAULT_AI_ROOT"), os.environ.get("GX_FAULT_DIR")
     os.environ["GX_FAULT_AI_ROOT"] = tmp_proj
     os.environ["GX_FAULT_DIR"] = tmp_fault

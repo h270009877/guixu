@@ -87,13 +87,23 @@ def safe_path(root, rel):
 
 
 def _rel(root, full):
-    return os.path.relpath(full, root).replace("\\", "/")
+    """相对 root 的路径：两端都取 realpath（Windows 8.3 短名 / junction 下才不错位）。"""
+    rroot = os.path.realpath(root)
+    try:
+        rel = os.path.relpath(os.path.realpath(full), rroot)
+    except ValueError:            # 不同盘符（safe_path 已拒绝，这里兜底不抛异常）
+        rel = os.path.realpath(full)
+    return rel.replace("\\", "/")
 
 
 def _check_writable_rel(rel):
-    norm = str(rel or "").replace("\\", "/").lstrip("./")
-    if not norm:
+    norm = str(rel or "").replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if not norm or norm == ".":
         raise ToolError("缺少文件路径")
+    if norm.startswith("..") or norm.startswith("/") or re.match(r"^[A-Za-z]:", norm):
+        raise ToolError("路径越界：只允许访问项目目录内的文件")
     for pre in DENY_WRITE_PREFIXES:
         if norm.lower().startswith(pre):
             raise ToolError(f"禁止改写受保护目录：{pre}（用户数据/运行依赖不可由智能体修改）")

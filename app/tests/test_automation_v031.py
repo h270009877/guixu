@@ -18,6 +18,7 @@
 """
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -143,7 +144,10 @@ class ApiCrudTests(Base):
         self.assertEqual(t["name"], "每日 扫描")
         self.assertIs(t["enabled"], True)
         self.assertEqual(t["time_text"], "每天 09:05")
-        self.assertRegex(t["next_run_at"], r"^\d{4}-\d{2}-\d{2}T09:05:00\+08:00$")
+        # next_run_at 用本机时区（本地 +08:00，CI runner 为 UTC）：按实际偏移断言，不写死 +08:00
+        _off = datetime.now().astimezone().strftime("%z")
+        _off = (_off[:3] + ":" + _off[3:]) if len(_off) == 5 else _off
+        self.assertRegex(t["next_run_at"], r"^\d{4}-\d{2}-\d{2}T09:05:00" + re.escape(_off) + r"$")
         self.assertIs(t["running"], False)
 
         # 不填名称 → 用提示词第一行（去掉行首 # - 等符号）

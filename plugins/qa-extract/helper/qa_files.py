@@ -382,13 +382,16 @@ def discover_roots(pairs, window=None):
     """汇总扫描根目录：问答里提到的目录 → 环境变量 → 应用工作区线索 → 桌面/下载/文档。"""
     roots, seen = [], set()
 
-    def add(path, source, prio):
+    def add(path, source, prio, explicit=False):
         try:
             ap = os.path.abspath(path)
         except Exception:
             return
         key = _path_key(ap)
-        if key in seen or not _root_ok(ap):
+        # 显式指定（GX_QA_SCAN_ROOTS）的目录只要求存在：测试 / TEMP 常位于 %LOCALAPPDATA%\Temp，
+        # 不能被 BAD_ROOT_PARTS 里的 appdata 规则误挡；自动发现的目录仍走 _root_ok 过滤。
+        ok = os.path.isdir(ap) if explicit else _root_ok(ap)
+        if key in seen or not ok:
             return
         seen.add(key)
         roots.append({"path": ap, "source": source, "prio": prio})
@@ -396,13 +399,13 @@ def discover_roots(pairs, window=None):
     env_roots = _env_roots()
     if os.environ.get("GX_QA_SCAN_ONLY") == "1":      # 测试 / 高级用法：只用指定的目录，不做自动发现
         for d in env_roots:
-            add(d, "env", 2)
+            add(d, "env", 2, explicit=True)
         return roots
     all_text = "\n".join((p.get("question") or "") + "\n" + (p.get("answer") or "") for p in pairs)
     for d in _dirs_from_text(all_text):
         add(d, "mentioned", 1)
     for d in env_roots:
-        add(d, "env", 2)
+        add(d, "env", 2, explicit=True)
     for d in _workspace_hints():
         add(d, "app_hint", 3)
     for k in _known_folders():
