@@ -53,8 +53,11 @@ def main():
     readme = readme_p.read_text(encoding="utf-8")
 
     exe = DESK / "node_modules" / "electron" / "dist" / "electron.exe"
-    check("A2 Electron 运行时已装（与卷灵同版本 45）",
-          exe.is_file() and exe.stat().st_size > 50 * 1024 * 1024, str(exe))
+    if exe.is_file():
+        check("A2 Electron 运行时已装（与卷灵同版本 45）",
+              exe.stat().st_size > 50 * 1024 * 1024, str(exe))
+    else:
+        print("SKIP A2 本机未安装 Electron（node_modules 不入库），运行时体积检查跳过")
     try:
         pkg = json.loads(pkg_p.read_text(encoding="utf-8"))
     except Exception as e:
@@ -162,7 +165,10 @@ def main():
     from services import desktop_launch as DL
 
     st = DL.launcher_status()
-    check("B1 launcher_status 就位", st.get("ok") is True and Path(st["exe"]).is_file(), st)
+    if exe.is_file():
+        check("B1 launcher_status 就位", st.get("ok") is True and Path(st["exe"]).is_file(), st)
+    else:
+        print("SKIP B1 本机未安装 Electron，launcher_status 就位检查跳过")
 
     with mock.patch.object(DL, "desktop_dir", return_value=Path(tempfile.gettempdir()) / "gx_not_exist_desk_xyz"):
         st2 = DL.launcher_status()

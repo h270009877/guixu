@@ -16,6 +16,10 @@ jobs:
     # 项目是 Windows 本地应用（DPAPI 密钥、Electron 桌面端），用 windows-latest 跑最贴近真实环境
     runs-on: windows-latest
     timeout-minutes: 120
+    env:
+      # GitHub 的 windows-latest 默认代码页是 cp1252：不设 UTF-8 时 Python 打印中文会 UnicodeEncodeError
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
     steps:
       - name: 拉取代码
         uses: actions/checkout@v4
