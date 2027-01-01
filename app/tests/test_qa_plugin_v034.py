@@ -38,6 +38,20 @@ from services import skills as SK           # noqa: E402
 PLUGIN_DIR = os.path.join(ROOT, "plugins", "qa-extract")
 
 
+def _gx_ensure_electron_shim():
+    """CI 没有 node_modules/electron：用占位文件满足「运行时存在」检查（真实拉起一律 mock）。"""
+    if SK.qa_plugin_electron():
+        return
+    d = tempfile.mkdtemp(prefix="gx_qa_electron_")
+    exe = os.path.join(d, "electron.exe" if os.name == "nt" else "electron")
+    with open(exe, "wb") as f:
+        f.write(b"MZ")
+    os.environ["GX_QA_ELECTRON"] = exe
+
+
+_gx_ensure_electron_shim()
+
+
 def _qa(q, a, **kw):
     d = {"question": q, "answer": a}
     d.update(kw)

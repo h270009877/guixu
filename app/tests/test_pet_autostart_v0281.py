@@ -105,8 +105,13 @@ def main():
 
     # ---------- B 启动器单元测试 ----------
     st = PL.launcher_status()
-    check("B1 本机桌面端与 Electron 就位", st["ok"] is True and os.path.isfile(st["exe"])
-          and st["dir"].endswith("卷灵桌面管家"), st)
+    if st.get("ok") and os.path.isfile(st.get("exe") or ""):
+        check("B1 本机桌面端与 Electron 就位", st["ok"] is True and os.path.isfile(st["exe"])
+              and st["dir"].endswith("卷灵桌面管家"), st)
+    else:
+        print("SKIP B1 本机未安装 Electron（node_modules 不入库），B2–B4 用占位路径继续")
+        st = {"ok": True, "dir": PET_APP,
+              "exe": os.path.join(PET_APP, "node_modules", "electron", "dist", "electron.exe")}
 
     orig_popen = PL.subprocess.Popen
     orig_env_node = os.environ.get("ELECTRON_RUN_AS_NODE")

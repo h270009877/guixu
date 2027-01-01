@@ -1,11 +1,11 @@
 # 统一文本换行：仓库内一律 LF，Windows 检出时文本文件也保持 LF（源码契约测试、vendor 校验和依赖原始字节）
 * text=auto eol=lf
 
-# Windows 脚本必须 CRLF（cmd / cscript 兼容）
+# Windows 批处理必须 CRLF（GBK 文本）；VBS 是 UTF-16（含 BOM）二进制编码，不做换行/编码转换
 *.bat  text eol=crlf
 *.cmd  text eol=crlf
-*.vbs  text eol=crlf
 *.ps1  text eol=crlf
+*.vbs  binary
 
 # 二进制资源不做换行转换
 *.png   binary
@@ -31,4 +31,10 @@
 *.mp4   binary
 *.mp3   binary
 *.wav   binary
+*.m4a   binary
+*.ogg   binary
+*.flac  binary
+*.mov   binary
+*.webm  binary
+*.miora binary
 *.onnx  binary
