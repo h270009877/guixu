@@ -1,0 +1,24 @@
+{
+  "schema": "guixu.plugin@1.0",
+  "id": "qa_extract",
+  "name": "提取问答",
+  "version": "0.2.0",
+  "kind": "desktop",
+  "group": "采集",
+  "runtime": "electron",
+  "entry": "main.js",
+  "launcher": "启动提取问答.vbs",
+  "icon": "i-clipboard",
+  "description": "把捕捉标记拖到聊天窗口上锁定窗口，自动读出问答对并同步找出问答过程中生成的 HTML / PDF / MD / TXT / JSON / BAT 等文件，归属到产生它的那轮问答；检索、勾选后一键收集进归墟知识库，附件随问答一起入库。",
+  "requires": {
+    "guixu": ">=0.32.0",
+    "api": ["/api/v1/qa/targets", "/api/v1/qa/check", "/api/v1/qa/archive"],
+    "skill_card": "qa_extract"
+  },
+  "styles": "renderer/style.css（与归墟主界面 app.css 同一套配色与字体变量）",
+  "tests": {
+    "contract": "tests/test_ui_contract.js",
+    "unit": ["tests/test_qa_parse.py", "tests/test_qa_files.py"],
+    "e2e": "tests/e2e_v034.py"
+  }
+}

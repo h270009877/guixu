@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "归墟 · 网页采集",
-  "version": "1.0.0",
-  "description": "归墟本地知识库的轻量采集入口：点击当前页 → 查站点规则 → 一键采集入库（仅本机 127.0.0.1）。",
+  "version": "1.1.0",
+  "description": "归墟本地知识库的采集入口：打开网页自动学习页面结构；点击当前页才采集素材入库（仅本机 127.0.0.1）。",
   "action": {
     "default_title": "归墟 · 网页采集",
     "default_popup": "popup.html",
@@ -21,6 +21,14 @@
   },
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["auto_learn.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
   "background": {
     "service_worker": "background.js"
   }

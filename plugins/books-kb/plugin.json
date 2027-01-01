@@ -1,0 +1,62 @@
+{
+  "schema": "guixu.plugin@1.0",
+  "id": "books_kb",
+  "name": "书 → 可检索知识",
+  "version": "0.1.0",
+  "kind": "engine",
+  "group": "阅读室 · 电子书分析引擎",
+  "runtime": "python",
+  "entry": "engine/books_kb.py",
+  "engine": {
+    "id": "books_kb",
+    "value": "plugin:books_kb",
+    "label": "插件 · 书→可检索知识（Book-Skill 知识化）",
+    "group_label": "插件引擎 · 电子书分析智能体",
+    "scope": "reader",
+    "requires": {
+      "guixu": ">=0.57.0"
+    },
+    "usage": "阅读室上传原书 / 编辑参数 / 顶部「阅读模型」三处 JSON 值都用 plugin:books_kb；只接管流程（拆章 / 续跑 / 回验 / 锚定），语言生成仍走顶部选的阅读模型。"
+  },
+  "steps": [
+    {
+      "id": "book-to-skill",
+      "name": "书 → 可检索知识",
+      "dir": "skills/book-to-skill",
+      "upstream": "https://github.com/virgiliojr94/book-to-skill",
+      "license": "MIT",
+      "output": "SKILL.md、chapters/*.md、glossary.md、patterns.md、cheatsheet.md"
+    },
+    {
+      "id": "page-reader",
+      "name": "逐章提取 + 断点续跑",
+      "dir": "skills/page-reader",
+      "upstream": "https://github.com/echohive42/AI-reads-books-page-by-page",
+      "license": "MIT",
+      "output": "reading-checkpoint.json"
+    },
+    {
+      "id": "faithful-verify",
+      "name": "结论回查原文",
+      "dir": "skills/faithful-verify",
+      "upstream": "https://github.com/bookleme/bookleme",
+      "license": "MIT",
+      "output": "books.json → plugin.faithful（回验统计与明细）"
+    },
+    {
+      "id": "cited-qa",
+      "name": "引用锚定 + 防剧透",
+      "dir": "skills/cited-qa",
+      "upstream": "https://github.com/Jatin-Roopchandani/LORE",
+      "license": "MIT",
+      "output": "每条结论带（第N章·第P段）；未读到的章节按阅读进度上锁"
+    }
+  ],
+  "licenses": "LICENSES/UPSTREAM.md",
+  "styles": "与归墟主界面共用 app/web/v027.css（.rd-chip.plugin / .rd-plugin / .rd-pack-pre）",
+  "description": "归墟阅读室的插件引擎：把一本电子书读成「可检索知识」——按章拆成独立文件按需加载、逐章提取并记断点可续跑、每条结论回查原文（核不上就降级标「（未核验）」）、引用锚定到章与段并按阅读进度防剧透。四步分别改编自四个 MIT 开源项目（book-to-skill / AI-reads-books-page-by-page / bookleme / LORE），只依赖 Python 标准库、不联网、不额外调用模型。",
+  "tests": {
+    "unit": ["plugins/books-kb/tests/test_books_kb_engine.py"],
+    "regression": ["app/tests/test_reader_plugin_engine_v057.py"]
+  }
+}

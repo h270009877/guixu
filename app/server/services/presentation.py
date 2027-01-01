@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """归墟 v0.6 展示层服务（M5）：
-  · 总结页（E0 规则抽取，本地零网络）：总结.md + 扩展/总结记录.json + 清单.json summary 登记
+  · 总结页（提炼要点 E0，本地零网络）：总结.md + 扩展/总结记录.json + 清单.json summary 登记
   · 标签索引与筛选辅助
   · 关键词关系谱（标签 + 标题关键词共现）
   · 相似推荐（TF-IDF 余弦，同库范围）
@@ -14,13 +14,14 @@ import shutil
 from collections import Counter, defaultdict
 from datetime import datetime
 
-from core import (ApiError, content_hash, now_iso, read_json,
+from core import (ApiError, strict_int, content_hash, now_iso, read_json,
                   write_json_atomic, write_text_atomic, sha256_hex)
+from services import item_ops
 
 SUMMARY_SCHEMA = "1.0"
 SUMMARY_KIND = "kb_summary"
 SUMMARY_RECORD_KIND = "kb_summary_record"
-SUMMARY_ENGINE = {"kind": "rule", "name": "归墟·总结引擎（规则抽取 E0）", "model": None,
+SUMMARY_ENGINE = {"kind": "rule", "name": "归墟·总结引擎（提炼要点）", "model": None,
                   "prompt_id": "summary.rule.generic", "prompt_version": "1.0.0"}
 SUMMARY_TEMPLATE = {"id": "generic", "version": "1.0.0"}
 SUMMARY_HISTORY_KEEP = 3
@@ -54,6 +55,21 @@ def _read_text(path):
     """读取 UTF-8 文本并确保句柄关闭。"""
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
+
+
+def _as_int(v, default=0):
+    """安全转整数：None / 布尔 / 非数字（如被手改坏的 YAML 头）一律回落到 default，不抛 500。"""
+    if isinstance(v, bool) or v is None or v == "":
+        return default
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _rev_int(v):
+    """expected_revision 的严格整数校验：整数 / 纯数字字符串 / 值为整数的浮点 → int；其余（含布尔、小数、非数字串）→ None。"""
+    return strict_int(v)
 
 
 # ---------------- 总结页：E0 规则抽取 ----------------
@@ -138,7 +154,7 @@ def _extract_e0(item, body):
     # 内容概要
     heads_txt = "、".join(c["heading"] for c in chunks[:6])
     ov_parts = [f"《{title}》共 {len(chunks)} 节" + (f"（{heads_txt}）" if heads_txt else "") + f"，约 {chars_read} 字。"]
-    for c, s in sents[:3]:
+    for _c, s in sents[:3]:
         if s not in ov_parts and len("".join(ov_parts)) < 220:
             ov_parts.append(s)
     overview = _clip("".join(ov_parts), 300)
@@ -296,7 +312,7 @@ def _render_summary_body(fm, st, citations, chunks):
         L.append("（本总结未引用具体分块）")
     L += ["", "## 六、生成信息", "",
           f"- 总结 v{fm.get('summary_version')} · {STATUS_LABEL.get(fm.get('status'), fm.get('status'))} · 生成于 {fm.get('generated_at')}",
-          f"- 引擎：规则抽取 E0（prompt {SUMMARY_ENGINE['prompt_id']}@{SUMMARY_ENGINE['prompt_version']}）· 模板 {fm.get('template', {}).get('id', 'generic')}@{fm.get('template', {}).get('version', '1.0.0')}",
+          f"- 引擎：提炼要点（prompt {SUMMARY_ENGINE['prompt_id']}@{SUMMARY_ENGINE['prompt_version']}）· 模板 {fm.get('template', {}).get('id', 'generic')}@{fm.get('template', {}).get('version', '1.0.0')}",
           f"- 基于正文 v{fm.get('source_version')}（`{str(fm.get('source_content_hash') or '')[:22]}…`）· 覆盖 {fm.get('coverage', {}).get('chunks_used', 0)}/{fm.get('coverage', {}).get('chunks_total', 0)} 分块",
           "- 提示：本总结由规则引擎自动抽取生成（本地、零网络），要点可经引用回查原文；如有出入以正文为准。"]
     return "\n".join(L) + "\n"
@@ -383,22 +399,30 @@ def _parse_summary_body(body):
     blocks = {int(n): parts[i + 1] if i + 1 < len(parts) else "" for i, n in enumerate(names)}
     for ln in blocks.get(1, "").split("\n"):
         if ln.startswith("- "):
-            st["viewpoints"].append({"text": strip_refs(ln[2:]), "refs": refs_of(ln), "claim": "stated"})
+            _t = strip_refs(ln[2:])
+            if _t:
+                st["viewpoints"].append({"text": _t, "refs": refs_of(ln), "claim": "stated"})
     for ln in blocks.get(2, "").split("\n"):
-        mm = re.match(r"^-\s+\*\*([^*]+)\*\*[：:]\s*(.+)$", ln)
+        mm = re.match(r"^-\s+(?:\*\*)?([^：:*\n]+?)(?:\*\*)?\s*[：:]\s*(.+)$", ln)
         if mm:
-            st["concepts"].append({"term": mm.group(1), "definition": strip_refs(mm.group(2)), "refs": refs_of(ln), "claim": "stated"})
+            _d = strip_refs(mm.group(2))
+            if _d:
+                st["concepts"].append({"term": mm.group(1).strip(), "definition": _d, "refs": refs_of(ln), "claim": "stated"})
     for ln in blocks.get(3, "").split("\n"):
         if ln.startswith("- "):
-            st["conclusions"].append({"text": strip_refs(ln[2:]), "refs": refs_of(ln), "claim": "stated"})
+            _t = strip_refs(ln[2:])
+            if _t:
+                st["conclusions"].append({"text": _t, "refs": refs_of(ln), "claim": "stated"})
     for ln in blocks.get(4, "").split("\n"):
         mm = re.match(r"^-\s+\[([ xX])\]\s+(.+)$", ln)
         if mm:
-            st["actions"].append({"text": strip_refs(mm.group(2)), "refs": refs_of(ln), "claim": "stated", "done": mm.group(1).lower() == "x"})
+            _t = strip_refs(mm.group(2))
+            if _t:
+                st["actions"].append({"text": _t, "refs": refs_of(ln), "claim": "stated", "done": mm.group(1).lower() == "x"})
     for ln in section("三、应用场景").split("\n"):
-        mm = re.match(r"^-\s+\*\*([^*]+)\*\*[：:]\s*(.+)$", ln)
+        mm = re.match(r"^-\s+(?:\*\*)?([^：:*\n]+?)(?:\*\*)?\s*[：:]\s*(.+)$", ln)
         if mm:
-            st["scenarios"].append({"title": mm.group(1), "how": mm.group(2).strip()})
+            st["scenarios"].append({"title": mm.group(1).strip(), "how": mm.group(2).strip()})
     for ln in section("四、关联提示").split("\n"):
         mm = re.match(r"^\|\s*(.+?)（(kb_[^）]+)）\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|$", ln)
         if mm:
@@ -435,7 +459,7 @@ def _manifest_set_summary(folder, block):
 def _archive_history(folder, old_text, sfm):
     hist = os.path.join(folder, "扩展", "总结历史")
     os.makedirs(hist, exist_ok=True)
-    name = f"s{int(sfm.get('revision') or 1):04d}_v{int(sfm.get('summary_version') or 1)}.md"
+    name = f"s{_as_int(sfm.get('revision'), 1):04d}_v{_as_int(sfm.get('summary_version'), 1)}.md"
     if not os.path.exists(os.path.join(hist, name)):
         write_text_atomic(os.path.join(hist, name), old_text)
     files = sorted(f for f in os.listdir(hist) if f.endswith(".md"))
@@ -476,6 +500,12 @@ def _summary_payload(core, item_id, extra=None):
            "item_version": fm_item.get("version"), "item_content_hash": cur_hash,
            "status": "none", "status_label": "未生成", "stale": False,
            "files": {"summary_md": "总结.md", "record_json": "扩展/总结记录.json"}}
+    # v0.21.0：附带图文总结（精读）状态（配置 / 后台任务进度 / 产物附件清单）
+    try:
+        from services import xiao_a as _xiao_a
+        out["xiao_a"] = _xiao_a.payload_extra(core, item_id, folder)
+    except Exception:
+        out["xiao_a"] = None
     if not os.path.isfile(mdp):
         out["can_generate"] = True
         out["note"] = "尚未生成总结页；可点「生成总结」由本地规则引擎 E0 抽取（不联网、零依赖）。"
@@ -496,7 +526,7 @@ def _summary_payload(core, item_id, extra=None):
     if stale and sfm.get("status") != "stale":
         prev = sfm.get("status")
         sfm["status"] = "stale"
-        sfm["revision"] = int(sfm.get("revision") or 1) + 1
+        sfm["revision"] = _as_int(sfm.get("revision"), 1) + 1
         try:
             old_st, old_cit = _parse_summary_body(md_body)
             rec_old = read_json(recp, {}) or {}
@@ -542,7 +572,7 @@ def summary_get(core, item_id):
 
 
 def summary_action(core, item_id, action="generate", payload=None):
-    """动作：generate / confirm / unconfirm / toggle_action / remove。"""
+    """动作：generate / confirm / unconfirm / toggle_action / remove / save_markdown（阅读区右键编辑保存）。"""
     b = payload or {}
     action = str(b.get("action") or action or "generate")
     folder, mdp, recp = _summary_files(core, item_id)
@@ -556,12 +586,22 @@ def summary_action(core, item_id, action="generate", payload=None):
             cur_sfm, cur_body = _parse_summary_md(text_old)
         except ValueError as e:
             if action not in ("generate", "remove"):
-                raise ApiError("summary_unparseable", f"总结页格式无法解析：{e}；请重新生成", 409)
+                raise ApiError("summary_unparseable", f"总结页格式无法解析：{e}；请重新生成", 409) from None
     exp = b.get("expected_revision")
-    if exp is not None and cur_sfm is not None and int(exp) != int(cur_sfm.get("revision") or 1):
+    if exp is not None:
+        exp = _rev_int(exp)
+        if exp is None:
+            raise ApiError("bad_request", "expected_revision 必须是整数", 400)
+    if exp is not None and cur_sfm is not None and exp != _as_int(cur_sfm.get("revision"), 1):
         raise ApiError("summary_revision_conflict", "总结页已被其他操作修改（revision 不一致），请刷新后重试", 409)
-    if action not in ("generate", "confirm", "unconfirm", "toggle_action", "remove"):
-        raise ApiError("bad_action", "action 只能是 generate / confirm / unconfirm / toggle_action / remove", 400)
+    if action not in ("generate", "confirm", "unconfirm", "toggle_action", "remove", "generate_xiao_a", "save_markdown"):
+        raise ApiError("bad_action", "action 只能是 generate / generate_xiao_a / confirm / unconfirm / toggle_action / save_markdown / remove", 400)
+    if action == "generate":
+        from services import skills as _skills
+        if _skills.is_disabled(core, "e0_summary"):
+            raise ApiError("skill_disabled", "技能「提炼要点」已停用，请到技能中心启用", 409)
+    # 总结页属于条目派生内容；锁定条目允许查看，但任何生成 / 确认 / 勾选 / 移除都不允许。
+    item_ops.ensure_unlocked(core, item_id, "修改总结页")
 
     if action == "remove":
         if not exists:
@@ -575,6 +615,11 @@ def summary_action(core, item_id, action="generate", payload=None):
         hist = os.path.join(folder, "扩展", "总结历史")
         if os.path.isdir(hist):
             shutil.rmtree(hist, ignore_errors=True)
+        try:
+            from services import xiao_a as _xiao_a
+            _xiao_a.cleanup_on_remove(core, item_id, folder)
+        except Exception:
+            pass
         _manifest_set_summary(folder, None)
         core._item_event(folder, "summary_remove", {"by": "human:owner"})
         core.log("summary_remove", f"移除总结页：「{title}」", {"item_id": item_id})
@@ -582,9 +627,21 @@ def summary_action(core, item_id, action="generate", payload=None):
                 "status": "none", "status_label": "未生成", "stale": False, "removed": True,
                 "files": {"summary_md": "总结.md", "record_json": "扩展/总结记录.json"}}
 
+    if action == "generate_xiao_a":
+        # v0.21.0：图文总结（精读）（本地 Ollama 视觉模型）——后台线程跑，立即返回任务进度；前端轮询本接口
+        from services import xiao_a
+        job = xiao_a.start_generate(core, item_id, b)
+        return _summary_payload(core, item_id, {"ok": True, "action": "generate_xiao_a", "job": job})
+
     if action == "generate":
-        old_ver = int(cur_sfm.get("summary_version") or 0) if cur_sfm else 0
-        old_rev = int(cur_sfm.get("revision") or 0) if cur_sfm else 0
+        # 提炼要点重新生成：覆盖为七段文字总结；顺手清掉图文总结（精读）的图文产物，避免「总结页与附件区不一致」
+        try:
+            from services import xiao_a as _xiao_a
+            _xiao_a.cleanup_on_remove(core, item_id, folder)
+        except Exception:
+            pass
+        old_ver = _as_int(cur_sfm.get("summary_version"), 0) if cur_sfm else 0
+        old_rev = _as_int(cur_sfm.get("revision"), 0) if cur_sfm else 0
         if exists and cur_sfm and cur_body is not None:
             _archive_history(folder, text_old, cur_sfm)
         item_ctx = {"id": fm_item["id"], "title": title, "category": fm_item.get("category", ""), "topic": fm_item.get("topic", "")}
@@ -598,7 +655,7 @@ def summary_action(core, item_id, action="generate", payload=None):
         sfm = {"schema_version": SUMMARY_SCHEMA, "kind": SUMMARY_KIND, "item_id": fm_item["id"],
                "item_title": title, "item_category": fm_item.get("category", ""),
                "item_tags": list(fm_item.get("tags") or []),
-               "source_version": int(fm_item.get("version") or 1), "source_content_hash": content_hash(fm_item, body),
+               "source_version": _as_int(fm_item.get("version"), 1), "source_content_hash": content_hash(fm_item, body),
                "source_updated_at": _fmt_min(fm_item.get("updated")),
                "summary_version": old_ver + 1, "revision": old_rev + 1, "status": "draft",
                "language": "zh", "generated_at": now_min, "generated_by": "rule:extractor",
@@ -609,7 +666,7 @@ def summary_action(core, item_id, action="generate", payload=None):
         rec = _write_summary(core, folder, mdp, recp, sfm, st, citations, _render_summary_body(sfm, st, citations, []))
         core._item_event(folder, "summary_generate", {"summary_version": sfm["summary_version"], "revision": sfm["revision"],
                                                       "engine": "rule", "md_checksum": rec["md_checksum"]})
-        core.log("summary_generate", f"生成总结页（v{sfm['summary_version']}，规则抽取 E0）：「{title}」",
+        core.log("summary_generate", f"生成总结页（v{sfm['summary_version']}，提炼要点 E0）：「{title}」",
                  {"item_id": item_id, "summary_version": sfm["summary_version"], "revision": sfm["revision"],
                   "engine": "rule", "chars_read": coverage["chars_read"], "chunks": coverage["chunks_total"]})
         return _summary_payload(core, item_id, {"ok": True, "generated": True, "action": "generate"})
@@ -626,6 +683,30 @@ def summary_action(core, item_id, action="generate", payload=None):
     else:
         st, cit = _parse_summary_body(md_body)
 
+    if action == "save_markdown":
+        # v0.51：阅读区（总结）右键菜单编辑后保存总结.md 正文；front matter 与版本信息由服务端维护
+        new_body = b.get("markdown")
+        if not isinstance(new_body, str):
+            raise ApiError("bad_request", "markdown 必须是字符串", 400)
+        new_body = new_body.replace("\r\n", "\n").replace("\r", "\n")
+        if not new_body.strip():
+            raise ApiError("bad_request", "总结正文不能为空（如需清空请直接移除总结页）", 400)
+        if len(new_body) > 200000:
+            raise ApiError("bad_request", "总结正文过长（上限 20 万字）", 400)
+        # 图文总结（精读）的视图直接渲染 markdown，结构化数据（xiao_a）原样保留；
+        # 提炼要点（E0）的视图来自结构化要点，按改后的 markdown 重新解析，改动能立刻反映到页面。
+        is_vision = (sfm.get("engine") or {}).get("kind") == "vision" or bool((st or {}).get("xiao_a"))
+        if not is_vision:
+            st, cit = _parse_summary_body(new_body)
+        _archive_history(folder, text_old, sfm)
+        sfm["user_edited"] = True
+        sfm["revision"] = _as_int(sfm.get("revision"), 1) + 1
+        rec2 = _write_summary(core, folder, mdp, recp, sfm, st, cit, new_body)
+        core._item_event(folder, "summary_edit", {"change": "markdown", "revision": sfm["revision"]})
+        core.log("summary_edit", f"编辑总结页正文（v{sfm.get('summary_version')}）：「{title}」",
+                 {"item_id": item_id, "revision": sfm["revision"], "chars": len(new_body), "by": "reading_menu"})
+        return _summary_payload(core, item_id, {"ok": True, "action": "save_markdown", "md_checksum": rec2["md_checksum"]})
+
     if action in ("confirm", "unconfirm"):
         if action == "confirm":
             sfm["status"] = "confirmed"
@@ -633,7 +714,7 @@ def summary_action(core, item_id, action="generate", payload=None):
         else:
             sfm["status"] = "draft"
             sfm["review"] = {"reviewed_by": None, "reviewed_at": None}
-        sfm["revision"] = int(sfm.get("revision") or 1) + 1
+        sfm["revision"] = _as_int(sfm.get("revision"), 1) + 1
         rec2 = _write_summary(core, folder, mdp, recp, sfm, st, cit, md_body)
         core._item_event(folder, "summary_confirm", {"action": action, "revision": sfm["revision"]})
         core.log("summary_confirm", f"{'确认' if action == 'confirm' else '撤回确认'}总结页：「{title}」",
@@ -661,7 +742,7 @@ def summary_action(core, item_id, action="generate", payload=None):
                 break
     md_body = "\n".join(lines)
     sfm["user_edited"] = True
-    sfm["revision"] = int(sfm.get("revision") or 1) + 1
+    sfm["revision"] = _as_int(sfm.get("revision"), 1) + 1
     rec2 = _write_summary(core, folder, mdp, recp, sfm, st, cit, md_body)
     core._item_event(folder, "summary_edit", {"change": "action_toggle", "index": idx, "done": actions[idx]["done"],
                                               "revision": sfm["revision"]})

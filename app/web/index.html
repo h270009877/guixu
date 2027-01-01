@@ -5,9 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>归墟 · 本地知识库</title>
-<link rel="stylesheet" href="/app.css?v=0.19.0">
-<link rel="stylesheet" href="/office.css?v=0.19.0">
-<link rel="stylesheet" href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.19.0">
+<link rel="stylesheet" href="/app.css?v=0.30.0">
+<link rel="stylesheet" href="/office.css?v=0.20.0">
+<link rel="stylesheet" href="/office-inline.css?v=0.20.0">
+<link rel="stylesheet" href="/fault-panel.css?v=0.30.0">
+<link rel="stylesheet" href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.20.0">
+<link rel="stylesheet" href="/mind.css?v=3.1.1">
+<link rel="stylesheet" href="/v026.css?v=0.53.0">
+<link rel="stylesheet" href="/v027.css?v=0.57.0">
+<link rel="stylesheet" href="/assist.css?v=1.0.0">
+<link rel="stylesheet" href="/reading-annotations.css?v=1.2.0">
+<link rel="stylesheet" href="/reading-menu.css?v=1.0.0">
+<style>
+  /* v0.28.1 左上角 Logo 可点击：唤起 / 重启卷灵桌面管家 */
+  .v5-logo { cursor: pointer; transition: transform .15s ease, filter .15s ease; }
+  .v5-logo:hover { transform: scale(1.08); filter: drop-shadow(0 5px 10px rgba(22, 28, 52, .24)); }
+  .v5-logo:active { transform: scale(0.94); }
+  .v5-logo:focus-visible { outline: 2px solid #2f8f7a; outline-offset: 2px; border-radius: 6px; }
+  .v5-logo.pet-pulse { animation: petLogoPulse .65s ease; }
+  @keyframes petLogoPulse { 0% { transform: scale(1); } 35% { transform: scale(1.2); } 100% { transform: scale(1); } }
+</style>
 </head>
 <body>
 <!-- 图标（SVG sprite，取自界面原型 v5.0 运行时全集：41 个 symbol） -->
@@ -60,17 +77,29 @@
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4.4 19.6h15.2M7.4 19.6v-6.2M12 19.6V7M16.6 19.6v-4.2"></path><path d="M4.4 4.6v15"></path></symbol>
   <symbol id="i-mind" viewBox="0 0 24 24"><rect x="9.2" y="10" width="5.6" height="4" rx="1.2"></rect><path d="M9.2 12H5.6M14.8 12h3.6M5.6 12V7.4M5.6 12v4.6M18.4 12V7.4M18.4 12v4.6"></path><circle cx="5.6" cy="6" r="1.4"></circle><circle cx="5.6" cy="18" r="1.4"></circle><circle cx="18.4" cy="6" r="1.4"></circle><circle cx="18.4" cy="18" r="1.4"></circle></symbol>
   <symbol id="i-board" viewBox="0 0 24 24"><rect x="3.4" y="4.8" width="7.2" height="5.4" rx="1.4"></rect><rect x="13.4" y="13.8" width="7.2" height="5.4" rx="1.4"></rect><path d="M10.6 7.5h3.4a2 2 0 0 1 2 2v4.3M6.9 10.2v4.4a2 2 0 0 0 2 2h4.5"></path></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.6 7.2a2 2 0 0 1 2-2h4l2 2.2h6.8a2 2 0 0 1 2 2v7.4a2 2 0 0 1-2 2H5.6a2 2 0 0 1-2-2V7.2z"></path></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3.6 7.2a2 2 0 0 1 2-2h4l2 2.2h6.8a2 2 0 0 1 2 2v1h-13.4a2 2 0 0 0-1.9 1.4L4 18.2V7.2z"></path><path d="M5.4 11.8h15.2l-1.8 6.4a1.6 1.6 0 0 1-1.5 1.2H5a1 1 0 0 1-1-1.3l1.4-6.3z"></path></symbol>
+  <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3.6 7.2a2 2 0 0 1 2-2h4l2 2.2h6.8a2 2 0 0 1 2 2v7.4a2 2 0 0 1-2 2H5.6a2 2 0 0 1-2-2V7.2z"></path><path d="M12 10.8v5M9.5 13.3h5"></path></symbol>
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1.2-4.2L15.8 5.2a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.8L8.2 18.8 4 20z"></path><path d="M14.2 6.8l3 3M12.4 15.2l-3.2-3.2"></path></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"></path><path d="M4 12h9.5a5.5 5.5 0 0 1 0 11H11"></path></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"></path><path d="M20 12h-9.5a5.5 5.5 0 0 0 0 11H13"></path></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"></path><circle cx="12" cy="12" r="2.8"></circle></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16"></path><path d="M9.9 5.9A9.8 9.8 0 0 1 12 5.8c5.8 0 9.2 6.2 9.2 6.2a16.6 16.6 0 0 1-2.7 3.5M6.3 7.6A16.4 16.4 0 0 0 2.8 12s3.4 6.2 9.2 6.2c1.4 0 2.7-.3 3.8-.9"></path></symbol>
+  <symbol id="i-launch" viewBox="0 0 24 24"><path d="M13.4 5.2h5.4v5.4"></path><path d="M18.6 5.4L11 13"></path><path d="M10 7.8H6.2A1.8 1.8 0 0 0 4.4 9.6v8.2a1.8 1.8 0 0 0 1.8 1.8h8.2a1.8 1.8 0 0 0 1.8-1.8V14"></path></symbol>
 </svg>
 
 <div class="app" id="appWin">
   <!-- 左侧栏：品牌 + 导入 + 图标文字导航 + 分类入口 + 底部存储卡（1:1 复刻原型 v5.0） -->
   <aside class="sidebar" aria-label="侧栏">
+    <!-- 2026-12-29：左侧导航折叠开关（折叠为精简图标模式，不是隐藏） -->
+    <div class="side-mini-row">
+      <button class="side-mini-btn" id="btnSideMini" type="button" title="折叠侧栏（精简为图标）" aria-label="折叠侧栏" aria-expanded="true">
+        <svg class="ic" aria-hidden="true"><use href="#i-chevron-right"></use></svg><span class="smb-tx">收起</span>
+      </button>
+    </div>
     <div class="v5-nhead" title="归墟 · 本地知识库">
       <div class="v5-logo"><img src="/logo.png" alt="归墟 Logo" draggable="false"></div>
-      <div class="v5-ntext"><b>归墟</b><small>本地知识库 · v0.19.0</small></div>
+      <div class="v5-ntext"><b>归墟</b><small>本地知识库 · v0.20.0</small></div>
     </div>
     <div class="side-actions" hidden>
       <button class="icon-btn sq" id="btnNote" type="button" title="文本入库：剪贴板摘录 / AI 问答结果"><svg class="ic"><use href="#i-note"></use></svg></button>
@@ -78,18 +107,25 @@
       <button class="icon-btn sq" id="btnNote2" type="button" title="文本入库：剪贴板摘录 / AI 问答结果"><svg class="ic"><use href="#i-pencil"></use></svg></button>
     </div>
     <nav class="side-group" id="sideNav" aria-label="资料库导航">
-      <button class="v5n-import" id="btnImport" data-action="import" type="button" title="导入资料（文档 / 网页 / 粘贴文本）"><svg class="ic"><use href="#i-plus"></use></svg><span>导入资料</span></button>
-      <button class="v5n-item on" id="btnHome" data-view="home" type="button" title="工作台"><svg class="ic"><use href="#i-grid"></use></svg><span class="v5n-tx">工作台</span></button>
-      <button class="v5n-item" id="btnAll" data-view="all" type="button" title="全部知识"><svg class="ic"><use href="#i-book"></use></svg><span class="v5n-tx">全部知识</span><span class="v5n-count" id="navCount">0</span></button>
-      <button class="v5n-item" id="btnInbox" data-view="inbox" type="button" title="收件箱"><svg class="ic"><use href="#i-inbox"></use></svg><span class="v5n-tx">收件箱</span><span class="v5n-count" id="inboxCount" hidden>0</span></button>
-      <button class="v5n-item" id="btnGraph" data-view="graph" type="button" title="关键词图谱"><svg class="ic"><use href="#i-graph"></use></svg><span class="v5n-tx">关键词图谱</span></button>
-      <button class="v5n-item" id="btnAiNav" data-view="ai" type="button" title="智能分析"><svg class="ic"><use href="#i-sparkle"></use></svg><span class="v5n-tx">智能分析</span><span class="v5n-lock" id="aiLock" hidden>已禁用</span></button>
-      <button class="v5n-item" id="btnLogs" data-view="log" type="button" title="操作日志"><svg class="ic"><use href="#i-log"></use></svg><span class="v5n-tx">操作日志</span></button>
+      <button class="v5n-import" id="btnImport" data-action="import" type="button" title="导入资料（文档 / 网页 / 粘贴文本）" data-nav="import"><svg class="ic"><use href="#i-plus"></use></svg><span>导入资料</span></button>
+      <button class="v5n-item on" id="btnHome" data-view="home" type="button" title="工作台" data-nav="home"><svg class="ic"><use href="#i-grid"></use></svg><span class="v5n-tx">工作台</span></button>
+      <button class="v5n-item" id="btnAll" data-view="all" type="button" title="全部知识" data-nav="all"><svg class="ic"><use href="#i-book"></use></svg><span class="v5n-tx">全部知识</span><span class="v5n-count" id="navCount">0</span></button>
+      <button class="v5n-item" id="btnInbox" data-view="inbox" type="button" title="收件箱" data-nav="inbox"><svg class="ic"><use href="#i-inbox"></use></svg><span class="v5n-tx">收件箱</span><span class="v5n-count" id="inboxCount" hidden>0</span></button>
+      <button class="v5n-item" id="btnGraph" data-view="graph" type="button" title="关键词图谱" data-nav="graph"><svg class="ic"><use href="#i-graph"></use></svg><span class="v5n-tx">关键词图谱</span></button>
+      <button class="v5n-item" id="btnMind" data-view="mind" type="button" title="活知识" data-nav="mind"><svg class="ic"><use href="#i-mind"></use></svg><span class="v5n-tx">活知识</span></button>
+      <button class="v5n-item" id="btnAskNav" data-view="ask" type="button" title="总归墟：向整个知识库提问（条目检索 / 原子精答），回答带可点引用，可存为新条目 / 追加 / 转任务 / 存思想卡" data-nav="ask"><svg class="ic"><use href="#i-sparkle"></use></svg><span class="v5n-tx">总归墟</span></button>
+      <button class="v5n-item" id="btnTasks" data-view="tasks" type="button" title="任务看板：把总结 / 问答转成任务，跟踪到验收" data-nav="tasks"><svg class="ic"><use href="#i-board"></use></svg><span class="v5n-tx">任务看板</span><span class="v5n-count" id="taskCount" hidden>0</span></button>
+      <button class="v5n-item" id="btnCron" data-view="cron" type="button" title="定时巡检：备份校验 / 知识体检 / 批量总结" data-nav="cron"><svg class="ic"><use href="#i-clock"></use></svg><span class="v5n-tx">定时巡检</span><span class="v5n-dot" id="cronDot" hidden></span></button>
+      <button class="v5n-item" id="btnSkills" data-view="skills" type="button" title="技能中心：归墟能力 启停 / 试跑 / 学习技能" data-nav="skills"><svg class="ic"><use href="#i-layers"></use></svg><span class="v5n-tx">技能中心</span><span class="v5n-count is-v" id="skillCount" hidden>0</span></button>
+      <button class="v5n-item" id="btnReader" data-view="reader" type="button" title="阅读室：上传电子书 → 读后草稿 → 审阅入库「阅读心得」" data-nav="reader"><svg class="ic"><use href="#i-book"></use></svg><span class="v5n-tx">阅读室</span><span class="v5n-count is-v" id="readerCount" hidden>0</span></button>
+      <button class="v5n-item" id="btnAssist" data-view="assist" type="button" title="外部协助：选择 MCP 智能体或 WorkBuddy，把回答沉淀为归墟知识" data-nav="assist"><svg class="ic"><use href="#i-link"></use></svg><span class="v5n-tx">外部协助</span></button>
+      <button class="v5n-item" id="btnAiNav" data-view="ai" type="button" title="智能分析" data-nav="ai"><svg class="ic"><use href="#i-sparkle"></use></svg><span class="v5n-tx">智能分析</span><span class="v5n-lock" id="aiLock" hidden>已禁用</span></button>
+      <button class="v5n-item" id="btnLogs" data-view="log" type="button" title="操作日志" data-nav="log"><svg class="ic"><use href="#i-log"></use></svg><span class="v5n-tx">操作日志</span></button>
+      <button class="v5n-item" id="btnTrash" data-view="trash" type="button" title="回收站（移入回收站的条目可在这里还原或彻底删除）" data-nav="trash"><svg class="ic"><use href="#i-trash"></use></svg><span class="v5n-tx">回收站</span><span class="v5n-count" id="trashCount" hidden>0</span></button>
+      <div class="v5n-shortcuts" id="sideShortcuts" hidden aria-label="快捷启动"></div>
       <div class="v5n-sep"></div>
-      <button class="v5n-item" id="btnSpec" data-view="spec" type="button" title="数据格式"><svg class="ic"><use href="#i-db"></use></svg><span class="v5n-tx">数据格式</span><span class="v5n-count is-v">v1.0</span></button>
-      <button class="v5n-item" id="btnSettings" data-action="settings" type="button" title="设置"><svg class="ic"><use href="#i-settings"></use></svg><span class="v5n-tx">设置</span></button>
-      <div class="v5n-sep" id="catSep" hidden></div>
-      <div id="sideCats" hidden></div>
+      <button class="v5n-item" id="btnSpec" data-view="spec" type="button" title="数据格式" data-nav="spec"><svg class="ic"><use href="#i-db"></use></svg><span class="v5n-tx">数据格式</span><span class="v5n-count is-v">v1.0</span></button>
+      <button class="v5n-item" id="btnSettings" data-action="settings" type="button" title="设置" data-nav="settings"><svg class="ic"><use href="#i-settings"></use></svg><span class="v5n-tx">设置</span></button>
     </nav>
     <div class="v5-nfoot">
       <div class="v5n-store" id="sideStore" title="本地存储与当前知识库">
@@ -127,7 +163,24 @@
         <select id="libSelect" title="切换知识库"></select>
         <span id="libBadge" class="lib-badge">通用库</span>
       </div>
+      <div class="mcp-bridges" id="mcpBridges">
+        <button class="mcp-chip" id="mcpChip" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="mcpPopover" title="MCP 桥接状态">
+          <svg class="mcp-link-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 7H7a5 5 0 0 0 0 10h2.5"/><path d="M14.5 7H17a5 5 0 0 1 0 10h-2.5"/><path d="M8.5 12h7"/></svg>
+          <span class="mcp-name">MCP</span>
+          <span class="mcp-lights" id="mcpLights" aria-hidden="true"><i data-bridge="stdio"></i><i data-bridge="remote"></i><i data-bridge="agent"></i></span>
+          <span class="mcp-sum" id="mcpSum">检查中</span>
+        </button>
+        <div class="mcp-pop" id="mcpPopover" role="dialog" aria-label="MCP 桥接状态" hidden>
+          <div class="mcp-pop-head">
+            <div><span class="mcp-pop-kicker">MCP BRIDGES</span><b>桥接状态</b></div>
+            <button class="mcp-refresh" id="mcpRefresh" type="button" title="刷新 MCP 桥接状态" aria-label="刷新 MCP 桥接状态"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-3.6L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.6 3.6L20 15"/><path d="M20 20v-5h-5"/></svg></button>
+          </div>
+          <div class="mcp-rows" id="mcpRows"></div>
+          <div class="mcp-pop-foot" id="mcpPopFoot">仅展示桥接能力与任务计数，不包含令牌或账号凭据。</div>
+        </div>
+      </div>
       <span class="local-chip" id="localChip" title="所有数据保存在本机，不联网、不上传"><i class="dot-ok"></i><span class="lc-tx">本地模式 · 无云端</span></span>
+      <button class="ask-open" id="btnAsk" type="button" title="问归墟 →「总归墟」问答主页：向整个知识库提问，回答可存为新条目 / 追加到条目 / 转成任务"><svg class="ic"><use href="#i-sparkle"></use></svg><span>问归墟</span></button>
       <button class="icon-btn" id="btnSettingsTop" type="button" title="设置"><svg class="ic"><use href="#i-settings"></use></svg></button>
       <div class="win-ctrls" aria-hidden="true"><span>─</span><span>□</span><span>✕</span></div>
     </div>
@@ -140,13 +193,64 @@
     <section class="home-wrap" id="homeWrap"></section>
     <!-- 关键词图谱 -->
     <section class="graph-wrap" id="graphWrap" hidden></section>
+    <!-- 活知识：感知、对账、复核与思想卡 -->
+    <section class="mind-wrap" id="mindWrap" hidden></section>
 
-    <!-- 列表栏 -->
+    <!-- v0.25 任务看板 / v0.26 定时巡检 · 技能中心（各自整页视图） -->
+    <section class="tasks-wrap" id="tasksWrap" hidden></section>
+    <section class="cron-wrap" id="cronWrap" hidden></section>
+    <section class="skills-wrap" id="skillsWrap" hidden></section>
+    <!-- v0.27 阅读室（整页视图） -->
+    <section class="reader-wrap" id="readerWrap" hidden></section>
+    <!-- 外部协助：WorkBuddy 桌面接力 / 已配置的 Agent Hub MCP 智能体 -->
+    <section class="assist-wrap" id="assistWrap" hidden aria-label="外部协助"></section>
+
+    <!-- v0.52 总归墟（整页视图）：原「问归墟」右侧 440px 悬浮抽屉，长回答文字被裁切「出画」；现改为独立导航页面 -->
+    <section class="ask-wrap" id="askWrap" hidden aria-label="总归墟">
+      <div class="ask-page" id="askDrawer">
+        <div class="ask-head">
+          <div class="ask-title"><span class="ask-logo"><svg class="ic"><use href="#i-sparkle"></use></svg></span><div><b>总归墟</b><small id="askSub">先检索本库，再作答 · 回答带可点引用</small></div></div>
+        </div>
+        <div class="ask-bar">
+          <div class="ask-modes" role="tablist" aria-label="问归墟模式">
+            <button type="button" class="ask-mode on" role="tab" aria-selected="true" data-ask-mode="docs" id="askModeDocs" title="检索整库条目，摘录相关段落交给回答引擎">条目检索</button>
+            <button type="button" class="ask-mode" role="tab" aria-selected="false" data-ask-mode="atoms" id="askModeAtoms" title="只查活知识账本里的活跃原子，证据可回原文">原子精答</button>
+          </div>
+          <div class="ask-opts">
+            <label id="askScopeWrap">范围<select id="askScope"><option value="library">当前库全部条目</option></select></label>
+            <label id="askEngineWrap">引擎<select id="askEngine"><option value="auto">自动（云端优先，失败回退本地）</option><option value="cloud">云端文字模型</option><option value="local">本机 Ollama 模型</option></select></label>
+            <label id="askAtomModeWrap" hidden>回答<select id="askAtomMode"><option value="local">本地检索（不调用 AI）</option><option value="ai">AI 精答（需授权）</option></select></label>
+          </div>
+        </div>
+        <div class="ask-hint" id="askHint"></div>
+        <div class="ask-msgs" id="askMsgs"></div>
+        <form class="ask-form" id="askForm" autocomplete="off">
+          <textarea id="askInput" rows="2" maxlength="2000" placeholder="问点关于知识库的问题…（Enter 发送，Shift+Enter 换行）"></textarea>
+          <button class="ask-send" id="askSend" type="submit">提问</button>
+        </form>
+        <div class="ask-foot">回答只基于检索到的条目；私密 / 机密 / 受保护白名单条目不会发送给云端模型，可用本机 Ollama 提问</div>
+      </div>
+    </section>
+
+    <!-- v0.53 智能分析（整页视图）：原弹窗模块改为 workspace 内独立页面「智能分析」，不再用弹窗遮挡 -->
+    <section class="ai-wrap" id="aiWrap" hidden aria-label="智能分析">
+      <div class="ai-page" id="aiPage"></div>
+    </section>
+
+    <!-- 列表栏（v0.20.4：目录树并入这里，与条目同一棵树；左侧栏不再出现目录） -->
     <aside class="list-pane" id="listPane">
+      <!-- 2026-12-29：列表栏折叠后的展开按钮（折叠态只显示这条窄栏） -->
+      <button class="list-unfold" id="btnListUnfold" type="button" title="展开列表栏（目录与条目）" aria-label="展开列表栏">
+        <svg class="ic" aria-hidden="true"><use href="#i-chevron-right"></use></svg><span>列表</span>
+      </button>
       <div class="list-head">
         <div class="list-title-row">
           <div class="list-title-wrap"><h1 id="listTitle">全部知识</h1><span class="list-count" id="listCount">共 0 篇</span></div>
           <div class="list-tools">
+            <!-- 2026-12-29：折叠列表栏（收起后把宽度让给详情 / 阅读区） -->
+            <button class="icon-btn list-fold-btn" id="btnListFold" type="button" title="折叠列表栏（收起，把宽度让给阅读区）" aria-label="折叠列表栏" aria-expanded="true">
+              <svg class="ic" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+            </button>
             <div class="bb-dd" id="newFileDd">
               <button class="icon-btn" id="btnNewFile" type="button" aria-haspopup="true" aria-expanded="false" title="新建（知识文档 / 文档 / 表格 / 图表 / 画图 / 数据表 / 思维导图 / 画板 / PPT）" aria-label="新建"><svg class="ic"><use href="#i-plus"></use></svg></button>
               <div class="bb-pop new-pop" id="newFilePop" role="menu" aria-label="新建" hidden></div>
@@ -179,15 +283,32 @@
   </div>
 </div>
 
+<!-- v0.20.8：详情正文「回到顶部」悬浮图标（浏览超过一页时出现；点击回顶后隐藏） -->
+<button class="back-top" id="backTop" type="button" title="回到顶部" aria-label="回到顶部" hidden><svg class="ic" aria-hidden="true"><use href="#i-chevron-up"></use></svg></button>
+
+<!-- v0.24 问归墟 → v0.52 起改为整页导航「总归墟」（见 workspace 内 #askWrap），旧右侧悬浮抽屉已移除 -->
+
 <div class="toast-wrap"><div id="toast" class="toast" role="status" aria-live="polite"></div></div>
 <div id="modalRoot"></div>
-<script src="/app.js?v=0.19.0"></script>
-<script src="/office-core.js?v=0.19.0"></script>
-<script src="/office-grid.js?v=0.19.0"></script>
-<script src="/office-canvas.js?v=0.19.0"></script>
-<script src="/office-chart.js?v=0.19.0"></script>
-<script src="/office-mind.js?v=0.19.0"></script>
-<script src="/office-board.js?v=0.19.0"></script>
-<script src="/body-edit.js?v=0.19.0"></script>
+<script type="module" src="/app.js?v=0.30.0"></script>
+<script src="/office-core.js?v=0.20.0"></script>
+<script src="/office-grid.js?v=0.20.0"></script>
+<script src="/office-canvas.js?v=0.20.0"></script>
+<script src="/office-chart.js?v=0.20.0"></script>
+<script src="/office-mind.js?v=0.20.0"></script>
+<script src="/office-board.js?v=0.20.0"></script>
+<script src="/office-inline.js?v=0.20.0"></script>
+<script src="/body-edit.js?v=0.20.0"></script>
+<script src="/reading-annotations.js?v=1.2.1"></script>
+<script src="/reading-menu.js?v=1.0.1"></script>
+<script src="/fault-panel.js?v=0.30.0"></script>
+<script src="/mind.js?v=3.1.1"></script>
+<script src="/ask.js?v=0.52.0"></script>
+<script src="/tasks.js?v=0.25.0"></script>
+<script src="/cron.js?v=0.26.0"></script>
+<script src="/skills.js?v=0.34.0"></script>
+<script src="/reader.js?v=0.57.0"></script>
+<script src="/assist.js?v=1.0.0"></script>
+<script src="/pet-logo.js?v=0.28.1"></script>
 </body>
 </html>

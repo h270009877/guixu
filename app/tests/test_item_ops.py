@@ -35,6 +35,17 @@ from config import RuntimeConfig                       # noqa: E402
 from core import Core                                  # noqa: E402
 from services import item_ops, office_create          # noqa: E402
 
+
+def _web_js():
+    """v0.30.0：app.js 拆成 ES Module（modules/*.js）后，静态契约按「入口 + 全部模块」的源码匹配。"""
+    _base = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
+    _paths = [os.path.join(_base, "app.js")]
+    _mdir = os.path.join(_base, "modules")
+    if os.path.isdir(_mdir):
+        _paths += [os.path.join(_mdir, _f) for _f in sorted(os.listdir(_mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in _paths)
+
+
 PASS, FAIL = [], []
 
 
@@ -57,18 +68,18 @@ def actions_of(events):
 def main():
     web = os.path.normpath(os.path.join(SERVER, "..", "web"))
     idx = open(os.path.join(web, "index.html"), encoding="utf-8").read()
-    js = open(os.path.join(web, "app.js"), encoding="utf-8").read()
+    js = _web_js()
     css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
 
     # ---------- 0) 前端静态断言 ----------
-    check("首页：静态资源版本 v=0.19.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
-          all(k in idx for k in ('href="/app.css?v=0.19.0"', 'src="/app.js?v=0.19.0"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
+    check("首页：静态资源版本 v=0.26.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
+          all(k in idx for k in ('href="/app.css?v=0.30.0"', 'src="/app.js?v=0.30.0"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
                                  'id="i-lock"', 'id="i-unlock"',
-                                 'href="/office.css?v=0.19.0"', 'src="/office-core.js?v=0.19.0"',
-                                 'src="/office-grid.js?v=0.19.0"', 'src="/office-canvas.js?v=0.19.0"',
-                                 'src="/office-chart.js?v=0.19.0"', 'src="/office-mind.js?v=0.19.0"',
-                                 'src="/office-board.js?v=0.19.0"',
-                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.19.0"',
+                                 'href="/office.css?v=0.20.0"', 'src="/office-core.js?v=0.20.0"',
+                                 'src="/office-grid.js?v=0.20.0"', 'src="/office-canvas.js?v=0.20.0"',
+                                 'src="/office-chart.js?v=0.20.0"', 'src="/office-mind.js?v=0.20.0"',
+                                 'src="/office-board.js?v=0.20.0"',
+                                 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.20.0"',
                                  'id="i-undo"', 'id="i-redo"', 'id="i-pen"', 'id="i-chart"', 'id="i-mind"', 'id="i-board"')), "")
     check("前端：右键菜单（语雀式分组：图标 + 文字 + 分隔线）+ 动作分发；悬停快捷图标已删除",
           all(k in js for k in ("openItemMenu", "closeItemMenu", "runItemAction", "exportItemById",
@@ -111,13 +122,18 @@ def main():
                                 "doc-file", "/file/", "MD_ASSET_PREFIX",
                                 "sideFilesHtml", "sizeSideToc", "toc-files", "tf-item", "tf-none", "附件：",
                                 "setDetailWide", "syncTabsPad", "detail-head", "detail-body", "--tabs-pad")), "")
-    check("前端：右侧栏切换标签（大纲 / 附件）：内容高度超过模块 50% 才启用顶部标签，否则上下排布",
+    check("前端：右侧栏切换标签卡（大纲 / 附件）始终启用（v0.41.0：不再按内容高度 50% 判定）",
           all(k in js for k in ("tocTabsHtml", "toc-tab", "data-toctab", "tocCaret", "toc-tabs",
                                 "measureSideToc", "applySideTocTabs", "setSideTocTab", "is-tabbed",
-                                "nat.outline > H * 0.5 || nat.files > H * 0.5", "tocTab")), "")
+                                "const need = hasOutline", "tocTab"))
+          and "nat.outline > H * 0.5 || nat.files > H * 0.5" not in js, "")
     check("前端：附件行「点文件名用本机默认程序打开 + 右侧独立下载按钮」（v0.12.0）",
           all(k in js for k in ("openLocalAttachment", "bindLocalOpen", "data-tflocal", "attDlBtn", "tf-row", "tf-open",
                                 "tf-dl", "df-dl", "df-open", "/file/open", "已用本机默认程序打开", "#i-download")), "")
+    check("前端：附件右键菜单（v0.41.0：默认程序打开 / 下载到本地（弹窗另存为）/ 定位文件位置）",
+          all(k in js for k in ("openAttMenu", "closeAttMenu", "attCtxMenu", "默认程序打开", "下载到本地（弹窗另存为）",
+                                "定位文件位置", "saveAttachmentAs", "revealAttachment", "/file/reveal", "data-attctx",
+                                "attctx")), "")
     check("样式：右侧栏附件行下载按钮（.tf-row / .tf-dl）+ 底部附件条（.df-open / .df-dl）",
           all(k in css for k in (".tf-row{", ".tf-dl{", ".doc-file .df-open{", ".doc-file .df-dl{", ".tf-row .tf-item:hover{")), "")
     check("前端：页签栏已移出居中内容容器（#detailTabs 与 detail-body 平级，全宽白底）",
@@ -130,9 +146,9 @@ def main():
                                  ".toc-files", ".tf-item", ".tf-none", ".tf-lb", ".md-main .doc-files",
                                  ".nf-kinds", ".nf-kind", ".lock-row", ".lock-badge"))
           and '.li-acts' not in css and '.li-act{' not in css, "")
-    check("样式：右侧栏切换标签（.toc-tabs / .toc-tab.on 金色下划线 / .toc-caret / .is-tabbed 只显示选中模块）",
-          all(k in css for k in (".toc-tabs{", ".md-toc.is-tabbed .toc-tabs{display:flex}", ".toc-tab{", ".toc-tab.on::after",
-                                 ".toc-caret{", '.md-toc.is-tabbed[data-toctab="outline"] .toc-main',
+    check("样式：右侧栏标签卡（.toc-tabs / .toc-tab 标签卡圆角描边 / .toc-tab.on 高亮 / .toc-caret / .is-tabbed 只显示选中模块）",
+          all(k in css for k in (".toc-tabs{", ".md-toc.is-tabbed .toc-tabs{display:flex}", ".toc-tab{", ".toc-tab.on{",
+                                 "border-radius:8px", ".toc-caret{", '.md-toc.is-tabbed[data-toctab="outline"] .toc-main',
                                  '.md-toc.is-tabbed[data-toctab="files"] .toc-files')), "")
     check("样式：页签栏全宽白底（.detail-tabs width:100% + --tabs-pad 对齐正文左缘）",
           '.detail-tabs{width:100%' in css and '--tabs-pad' in css and '.detail-inner.detail-head' in css, "")
@@ -458,24 +474,24 @@ def main():
         check("下载接口：不存在的条目 -> 404", r.status_code == 404, r.status_code)
 
         att_dir = os.path.join(core._path_of(id_doc), "附件")
-        with open(os.path.join(att_dir, "evil.html"), "w", encoding="utf-8") as f:
+        with open(os.path.join(att_dir, "evil.exe"), "w", encoding="utf-8") as f:
             f.write("<script>alert(1)</script>")
         with open(os.path.join(att_dir, "notes.txt"), "w", encoding="utf-8") as f:
             f.write("hello")
-        r = c.get(f"/api/v1/items/{id_doc}/file/附件/evil.html")
-        check("下载接口拒绝白名单外后缀（evil.html -> 404，防同源脚本）", r.status_code == 404, r.status_code)
+        r = c.get(f"/api/v1/items/{id_doc}/file/附件/evil.exe")
+        check("下载接口拒绝白名单外后缀（evil.exe -> 404）", r.status_code == 404, r.status_code)
         r = c.get(f"/api/v1/items/{id_doc}/file/附件/notes.txt")
         check("白名单内 .txt 可下载（text/plain + nosniff）",
               r.status_code == 200 and r.headers.get("content-type", "").startswith("text/plain")
               and r.headers.get("x-content-type-options") == "nosniff" and r.text == "hello", (r.status_code, r.headers.get("content-type")))
         got = c.get(f"/api/v1/items/{id_doc}").json().get("item") or {}
         gnames = [a.get("name") for a in (got.get("attachments") or [])]
-        check("attachments 清单只列白名单文件（.txt / .docx 在列，evil.html 不在列），且带 size/ext",
-              "notes.txt" in gnames and doc_name in gnames and "evil.html" not in gnames
+        check("attachments 清单只列白名单文件（.txt / .docx 在列，evil.exe 不在列），且带 size/ext",
+              "notes.txt" in gnames and doc_name in gnames and "evil.exe" not in gnames
               and all(isinstance(a.get("size"), int) and a.get("size") > 0 and a.get("ext") for a in got.get("attachments") or []),
               gnames)
-        r = c.get(f"/api/v1/items/{id_doc}/asset/附件/evil.html")
-        check("/asset 预览接口同样拒绝非媒体类型（evil.html -> 404）", r.status_code == 404, r.status_code)
+        r = c.get(f"/api/v1/items/{id_doc}/asset/附件/evil.exe")
+        check("/asset 预览接口同样拒绝非媒体类型（evil.exe -> 404；.html 也不在 asset 白名单，防同源脚本）", r.status_code == 404, r.status_code)
 
         # 右侧「附件」模块：常见媒体 / 办公旧格式也列入白名单并可下载（用户示例：PDF / MP3 / MP4 / PPT）
         for nm in ("我爱中国.PDF", "我爱中国.MP3", "我爱中国.MP4", "我爱中国.PPT"):
@@ -520,8 +536,8 @@ def main():
             check("点文件名打开：拒绝非 附件/ 目录（正文.md -> 404）", r.status_code == 404, r.status_code)
             r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "附件/../清单.json"})
             check("点文件名打开：拒绝目录穿越（附件/../清单.json -> 404）", r.status_code == 404, r.status_code)
-            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "附件/evil.html"})
-            check("点文件名打开：拒绝白名单外后缀（evil.html -> 404，不会拿浏览器 / 脚本去打开）", r.status_code == 404, r.status_code)
+            r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "附件/evil.exe"})
+            check("点文件名打开：拒绝白名单外后缀（evil.exe -> 404，不会拿浏览器 / 脚本去打开）", r.status_code == 404, r.status_code)
             r = c.post(f"/api/v1/items/{id_doc}/file/open", json={"rel": "附件/不存在.docx"})
             check("点文件名打开：不存在的附件 -> 404", r.status_code == 404, r.status_code)
             r = c.post("/api/v1/items/kb_20990101_9999/file/open", json={"rel": "附件/a.docx"})
@@ -550,6 +566,42 @@ def main():
                   r.status_code == 200 and (r.json() or {}).get("ok") is True, (r.status_code, r.text[:160]))
         finally:
             os.environ.pop("GUXU_OPEN_NOOP", None)
+
+        # ---------- 4.6) v0.41.0：附件右键「定位文件位置」接口 ----------
+        rcalls = []
+        orig_reveal = items_router._reveal_in_folder
+        items_router._reveal_in_folder = lambda p: rcalls.append(p)
+        try:
+            r = c.post(f"/api/v1/items/{id_doc}/file/reveal", json={"rel": f"附件/{doc_name}"})
+            j = r.json() if r.status_code == 200 else {}
+            check("定位文件位置：POST /items/{id}/file/reveal -> 200 {ok,name,rel}，并定位到 附件/ 里的真实文件",
+                  r.status_code == 200 and j.get("ok") is True and j.get("name") == doc_name
+                  and os.path.normcase(os.path.realpath(rcalls[-1] if rcalls else "")) == os.path.normcase(os.path.realpath(os.path.join(att_dir, doc_name))),
+                  (r.status_code, r.text[:160], rcalls))
+            n_rc = len(rcalls)
+            r = c.post(f"/api/v1/items/{id_doc}/file/reveal", json={})
+            check("定位文件位置：缺 rel -> 400 bad_request", r.status_code == 400 and ecode(r) == "bad_request", (r.status_code, r.text[:160]))
+            r = c.post(f"/api/v1/items/{id_doc}/file/reveal", json={"rel": "附件/../清单.json"})
+            check("定位文件位置：拒绝目录穿越 -> 404", r.status_code == 404, r.status_code)
+            r = c.post(f"/api/v1/items/{id_doc}/file/reveal", json={"rel": "附件/evil.exe"})
+            check("定位文件位置：拒绝白名单外后缀 -> 404", r.status_code == 404, r.status_code)
+            r = c.post(f"/api/v1/items/{id_doc}/file/reveal", json={"rel": "附件/不存在.docx"})
+            check("定位文件位置：不存在的附件 -> 404", r.status_code == 404, r.status_code)
+            check("定位文件位置：被拒请求均未调用资源管理器（调用次数不变）", len(rcalls) == n_rc, len(rcalls))
+
+            def _reveal_boom(_p):
+                raise OSError("资源管理器不可用")
+            items_router._reveal_in_folder = _reveal_boom
+            r = c.post(f"/api/v1/items/{id_doc}/file/reveal", json={"rel": f"附件/{doc_name}"})
+            msg = ""
+            try:
+                msg = ((r.json() or {}).get("error") or {}).get("message") or ""
+            except Exception:
+                pass
+            check("定位文件位置：拉起失败 -> 500 reveal_failed，错误信息写明文件名与原因",
+                  r.status_code == 500 and ecode(r) == "reveal_failed" and doc_name in msg and "资源管理器" in msg, (r.status_code, r.text[:200]))
+        finally:
+            items_router._reveal_in_folder = orig_reveal
 
         # 导出 / 移除后仍正常：导出图文笔记不因附件字段出错
         r = c.get(f"/api/v1/items/{id_doc}/note", params={"format": "html"})

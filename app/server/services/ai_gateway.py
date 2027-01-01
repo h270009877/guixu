@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from core import ApiError, SEC_LEVEL_LABEL, now_iso, read_json, write_json_atomic
-from services.web_capture import check_host
+from services.web_capture import check_host, pinned_http_client
 
 AI_SCHEMA = "ai-service@1.0.0"
 CONTEXT_SCHEMA = "context-pack@1.0.0"
@@ -36,11 +36,18 @@ RECORD_DIR_REL = "AI/记录"
 
 SEC_RANK = {"public": 0, "internal": 1, "private": 2, "confidential": 3}
 MAX_CONTEXT_ITEMS = 8
+MAX_ATTACHMENTS = 36
 MAX_EXCERPT_CHARS = 1500
 MAX_TOTAL_CHARS = 12000
 MAX_DIRECTION_CHARS = 300
 CONFIRM_TTL_S = 600
 AI_TIMEOUT = httpx.Timeout(45.0, connect=8.0)
+MAX_AI_RESPONSE_BYTES = 4 * 1024 * 1024
+# 设置页「测试连接」：仅发一条极小 ping，不携带任何资料、不写分析台账（只写软件日志）
+TEST_TIMEOUT = httpx.Timeout(20.0, connect=8.0)
+MAX_TEST_RESPONSE_BYTES = 256 * 1024
+TEST_PING = "ping"
+TEST_NOTICE = "测试连接仅发送一条极小 ping 请求（不携带任何知识库资料），不写分析台账；结果只记入软件日志（不含密钥）。"
 DEFAULT_DIRECTION = "综合判断：基于所选资料提炼核心要点、分歧与建议，并标注引用来源"
 
 # 确认令牌一次性核销：同一令牌的并发发送只放行一个（失败后允许重试，串行重发仍按 confirm_not_found 处理）
@@ -173,8 +180,58 @@ def _normalize_ids(item_ids):
     return out
 
 
-def _check_items_for_ai(core, lib_id, item_ids, reg=None):
-    """校验来源库与条目可否参与外部 AI 分析；返回 (entry, eff, items)。任何不可出站项直接抛 ApiError。"""
+def _normalize_attachments(attachments):
+    """归一化「分析项目」里的外部占位文件（只保留文件名 / 大小 / 类型；不读取也不接收文件内容）。"""
+    if attachments is None:
+        return []
+    if isinstance(attachments, str):
+        attachments = [attachments]
+    if not isinstance(attachments, (list, tuple)):
+        raise ApiError("bad_request", "attachments 必须是文件数组", 400)
+    if len(attachments) > MAX_ATTACHMENTS:
+        raise ApiError("too_many_attachments", f"分析项目最多放入 {MAX_ATTACHMENTS} 个占位文件", 400)
+    out = []
+    for x in attachments:
+        if isinstance(x, str):
+            x = {"name": x}
+        if not isinstance(x, dict):
+            raise ApiError("bad_request", "attachments 条目必须是对象或文件名", 400)
+        name = str(x.get("name") or "")
+        name = name.replace("\x00", "").strip()
+        name = re.split(r"[\\/]", name)[-1].strip()
+        if not name:
+            raise ApiError("bad_request", "attachments 条目缺少文件名", 400)
+        if len(name) > 200:
+            name = name[:197] + "…"
+        try:
+            size = max(0, int(x.get("size") or 0))
+        except (TypeError, ValueError):
+            size = 0
+        ext = re.sub(r"[^0-9a-zA-Z]", "", str(x.get("ext") or ""))[:8].lower()
+        if not ext and "." in name:
+            ext = re.sub(r"[^0-9a-zA-Z]", "", name.rsplit(".", 1)[-1])[:8].lower()
+        kind = re.sub(r"[^\w\u4e00-\u9fff]", "", str(x.get("kind") or ""))[:16]
+        out.append({"name": name, "size": size, "ext": ext, "kind": kind})
+    return out
+
+
+def _fmt_att_size(n):
+    try:
+        n = int(n or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if n >= 1024 * 1024:
+        return f"{n / 1024 / 1024:.1f} MB"
+    if n >= 1024:
+        return f"{n / 1024:.1f} KB"
+    return f"{n} 字节"
+
+
+def _check_items_for_ai(core, lib_id, item_ids, reg=None, attachments=None):
+    """校验来源库与条目可否参与外部 AI 分析；返回 (entry, eff, items)。任何不可出站项直接抛 ApiError。
+
+    v0.52：允许 item_ids 为空，只要分析项目里放了外部占位文件（attachments）；敏感库仍整库禁止出站。
+    """
     reg = reg or core._registry()
     entry = next((e for e in reg.get("libraries", []) if e.get("library_id") == lib_id), None)
     if not entry:
@@ -183,8 +240,8 @@ def _check_items_for_ai(core, lib_id, item_ids, reg=None):
     if eff["mode"] != "standard":
         raise ApiError("library_sensitive",
                        f"敏感库「{entry['name']}」的内容不会被发送给外部 AI；请切换到通用库，或取消选择敏感库条目", 403)
-    if not item_ids:
-        raise ApiError("no_items", "请先选择至少一条资料", 400)
+    if not item_ids and not (attachments or []):
+        raise ApiError("no_items", "请先在分析项目中放入至少一条资料或一个占位文件", 400)
     if len(item_ids) > MAX_CONTEXT_ITEMS:
         raise ApiError("too_many_items", f"单次最多选择 {MAX_CONTEXT_ITEMS} 条资料（可按重点分批分析）", 400)
     items = []
@@ -205,8 +262,9 @@ def _check_items_for_ai(core, lib_id, item_ids, reg=None):
     return entry, eff, items
 
 
-def _make_context(entry, eff, items, direction):
+def _make_context(entry, eff, items, direction, attachments=None):
     direction = (str(direction or "").strip() or DEFAULT_DIRECTION)[:MAX_DIRECTION_CHARS]
+    att = list(attachments or [])
     max_level = "public"
     for it in items:
         if SEC_RANK.get(it["security_level"], 0) > SEC_RANK[max_level]:
@@ -239,42 +297,71 @@ def _make_context(entry, eff, items, direction):
             head += f"\n- 来源：{src['url']}"
         parts.append(head + "\n\n" + excerpt)
     notice = SECURITY_NOTICE.get(max_level, "")
+    att_lines = []
+    for j, a in enumerate(att, 1):
+        ext = (a.get("ext") or "").upper() or "文件"
+        att_lines.append(f"- [占位 {j}]《{a.get('name')}》（{ext} · {_fmt_att_size(a.get('size'))}）")
     text = ""
     if notice:
         text += "## 密级提示\n" + notice + "\n\n"
-    text += "## 分析方向\n" + direction + "\n\n## 资料\n\n" + "\n\n---\n\n".join(parts)
+    text += "## 分析方向\n" + direction + "\n\n"
+    if parts:
+        text += "## 资料\n\n" + "\n\n---\n\n".join(parts)
+    else:
+        text += "## 资料\n\n（本次未选择知识库资料，仅使用「分析项目」中的外部占位文件）"
+    if att_lines:
+        text += ("\n\n## 分析项目占位文件（仅文件名与大小，未读取也不上传文件内容）\n\n"
+                 + "\n".join(att_lines))
     return {"schema": CONTEXT_SCHEMA, "built_at": now_iso(), "direction": direction,
             "library": {"id": entry.get("library_id"), "name": entry.get("name"), "mode": eff["mode"]},
-            "items": pack_items, "security_level": max_level,
+            "items": pack_items, "attachments": att, "security_level": max_level,
             "security_level_label": SEC_LEVEL_LABEL.get(max_level, max_level),
             "security_notice": notice, "text": text, "prompt_version": PROMPT_VERSION,
             "totals": {"items": len(items), "included": sum(1 for x in pack_items if x.get("included")),
-                       "chars": len(text), "truncated": truncated},
+                       "attachments": len(att), "chars": len(text), "truncated": truncated},
             "network": "none", "note": "本地构造的上下文包，尚未发送任何数据"}
 
 
-def build_context(core, library_id=None, item_ids=None, direction=""):
+def build_context(core, library_id=None, item_ids=None, direction="", attachments=None):
     lib_id = library_id or core.current_library()
     ids = _normalize_ids(item_ids)
+    att = _normalize_attachments(attachments)
     with core.lock:
         reg = core._registry()
-    entry, eff, items = _check_items_for_ai(core, lib_id, ids, reg)
-    return _make_context(entry, eff, items, direction)
+    entry, eff, items = _check_items_for_ai(core, lib_id, ids, reg, attachments=att)
+    return _make_context(entry, eff, items, direction, att)
 
 
 # ---------------- 确认卡 ----------------
 
-def prepare_confirm(core, library_id=None, item_ids=None, direction=""):
-    """生成本地确认卡 + 确认令牌（不联网）。令牌 10 分钟有效，发送时一次性核销。"""
-    ctx = build_context(core, library_id, item_ids, direction)
+def _config_sha256(cfg):
+    """确认卡绑定的出站目标指纹；只在本地待确认记录保存摘要，不保存或输出密钥。"""
+    target = {
+        "provider": str(cfg.get("ai_provider") or ""),
+        "model": str(cfg.get("ai_model") or ""),
+        "base_url": str(cfg.get("ai_base_url") or "").strip().rstrip("/"),
+        "api_key": str(cfg.get("ai_api_key") or ""),
+    }
+    return "sha256:" + hashlib.sha256(json.dumps(target, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def prepare_confirm(core, library_id=None, item_ids=None, direction="", attachments=None):
+    """生成本地确认卡 + 确认令牌（不联网）。令牌 10 分钟有效，发送时一次性核销。
+
+    v0.52：item_ids 可为空，只要分析项目里有外部占位文件（attachments，只含文件名 / 大小 / 类型）即可生成确认卡。
+    """
+    ctx = build_context(core, library_id, item_ids, direction, attachments)
     cfg = core.get_ai_config()
     now = datetime.now().astimezone().replace(microsecond=0)
     token = "cf_" + secrets.token_hex(8)
     ctx_hash = "sha256:" + hashlib.sha256(ctx["text"].encode("utf-8")).hexdigest()
+    atts = ctx.get("attachments") or []
     rec = {"confirm_token": token, "created_at": now.isoformat(),
            "expires_at": (now + timedelta(seconds=CONFIRM_TTL_S)).isoformat(),
            "library_id": ctx["library"]["id"], "item_ids": [x["id"] for x in ctx["items"]],
-           "direction": ctx["direction"], "context_sha256": ctx_hash, "context": ctx}
+           "attachments": atts,
+           "direction": ctx["direction"], "context_sha256": ctx_hash,
+           "config_sha256": _config_sha256(cfg), "context": ctx}
     with core.lock:
         os.makedirs(os.path.dirname(_confirm_path(core, token)), exist_ok=True)
         write_json_atomic(_confirm_path(core, token), rec)
@@ -285,21 +372,37 @@ def prepare_confirm(core, library_id=None, item_ids=None, direction=""):
         warnings.append("尚未填写 AI 服务 API Key")
     if not cfg.get("outbound_enabled"):
         warnings.append("「出站网络请求」总开关未开启（发送前需开启）")
+    if atts and not ctx["items"]:
+        warnings.append(f"本次未选择知识库资料，仅使用「分析项目」中的 {len(atts)} 个外部占位文件"
+                        f"（只发送文件名与大小，不读取也不上传文件内容）")
     base = cfg.get("ai_base_url") or ""
+    if atts:
+        if ctx["items"]:
+            what = f"{ctx['totals']['included']} 条资料及 {len(atts)} 个外部占位文件（仅文件名与大小）"
+        else:
+            what = f"{len(atts)} 个外部占位文件（仅文件名与大小，不含文件内容）"
+        msg = (f"即将把 {what}（共 {ctx['totals']['chars']} 字上下文，"
+               f"最高密级「{ctx['security_level_label']}」）发送给 {cfg.get('ai_provider')} / {cfg.get('ai_model')} "
+               f"进行分析；确认前不会发出任何数据。")
+    else:
+        msg = (f"即将把 {ctx['totals']['included']} 条资料（共 {ctx['totals']['chars']} 字，"
+               f"最高密级「{ctx['security_level_label']}」）发送给 {cfg.get('ai_provider')} / {cfg.get('ai_model')} "
+               f"进行分析；确认前不会发出任何数据。")
     card = {"confirm_token": token, "expires_at": rec["expires_at"], "ttl_s": CONFIRM_TTL_S,
             "direction": ctx["direction"], "provider": cfg.get("ai_provider"), "model": cfg.get("ai_model"),
             "base_url": base, "base_url_host": urlsplit(base).hostname or "",
             "items": [{"id": x["id"], "title": x["title"], "security_level": x["security_level"],
                        "security_label": x["security_label"], "chars": x["chars"],
                        "included": x.get("included", True)} for x in ctx["items"]],
+            "attachments": [{"name": a["name"], "size": a["size"], "ext": a.get("ext") or "",
+                             "kind": a.get("kind") or ""} for a in atts],
             "counts": {"items": ctx["totals"]["items"], "included": ctx["totals"]["included"],
+                       "attachments": ctx["totals"]["attachments"],
                        "chars": ctx["totals"]["chars"]},
             "security_level": ctx["security_level"], "security_label": ctx["security_level_label"],
             "security_notice": ctx["security_notice"], "truncated": ctx["totals"]["truncated"],
             "warnings": warnings, "context_sha256": ctx_hash,
-            "message": (f"即将把 {ctx['totals']['included']} 条资料（共 {ctx['totals']['chars']} 字，"
-                        f"最高密级「{ctx['security_level_label']}」）发送给 {cfg.get('ai_provider')} / {cfg.get('ai_model')} "
-                        f"进行分析；确认前不会发出任何数据。")}
+            "message": msg}
     return {"ok": True, "confirm_token": token, "confirm_card": card, "context": ctx}
 
 
@@ -335,9 +438,16 @@ def _parse_ai_content(content):
 
 def _mock_response(ctx):
     titles = [x["title"] for x in ctx["items"] if x.get("included", True)]
+    atts = [a["name"] for a in (ctx.get("attachments") or [])]
+    if titles and atts:
+        basis = f"{len(titles)} 条资料及 {len(atts)} 个占位文件"
+    elif atts:
+        basis = f"{len(atts)} 个占位文件（仅文件名与大小）"
+    else:
+        basis = f"{len(titles)} 条资料"
     payload = {
-        "summary": f"（离线模拟 mock）已基于 {len(titles)} 条资料按「{ctx['direction'][:40]}」生成分析；"
-                   f"涉及资料：{'、'.join(titles[:3])}。",
+        "summary": f"（离线模拟 mock）已基于 {basis}按「{ctx['direction'][:40]}」生成分析；"
+                   f"涉及资料：{'、'.join((titles + atts)[:3])}。",
         "conclusions": [{"text": f"【模拟】《{t}》为核心依据之一，请结合实际人工复核。", "citations": [i]}
                         for i, t in enumerate(titles, 1)],
         "gaps": ["mock 模式不调用真实模型，结论仅用于流程演示与自动化测试。"],
@@ -371,6 +481,7 @@ def _finish_ok(core, rec, ctx, provider, model, base, content, http_status, elap
                   "direction": ctx["direction"], "confirm_token": token,
                   "context_sha256": rec.get("context_sha256"),
                   "context": {"library": ctx["library"], "items": ctx["items"],
+                              "attachments": ctx.get("attachments") or [],
                               "security_level": ctx["security_level"],
                               "security_notice": ctx["security_notice"], "totals": ctx["totals"]},
                   "response": {"raw_text": content, "parsed": parsed, "parse_note": parse_note},
@@ -445,6 +556,7 @@ def _send_once(core, cfg_runtime, token):
     ctx = rec.get("context") or {}
     lib_id = rec.get("library_id")
     item_ids = rec.get("item_ids") or []
+    attachments = rec.get("attachments") or []
     ai_cfg = core.get_ai_config()
     provider = ai_cfg.get("ai_provider") or "deepseek"
     model = ai_cfg.get("ai_model")
@@ -469,14 +581,16 @@ def _send_once(core, cfg_runtime, token):
         block("ai_not_configured", "尚未填写 AI 服务 API Key：请先在设置 › AI 服务中配置")
     if not ai_cfg.get("outbound_enabled"):
         block("outbound_disabled", "「出站网络请求」总开关未开启：未发出任何请求")
+    if rec.get("config_sha256") != _config_sha256(ai_cfg):
+        block("config_changed", "AI 服务提供方、模型、地址或密钥在确认后发生变化，请重新生成确认卡", 409)
     with core.lock:
         try:
-            entry, eff, items = _check_items_for_ai(core, lib_id, item_ids)
+            entry, eff, items = _check_items_for_ai(core, lib_id, item_ids, attachments=attachments)
         except ApiError as e:
             code = e.code if e.code in ("library_sensitive", "protected_whitelist", "security_sensitive",
                                         "item_not_found", "item_not_in_library", "too_many_items", "no_items") else "items_changed"
             block(code, e.message, e.status if 400 <= e.status < 500 else 403)
-    fresh = _make_context(entry, eff, items, rec.get("direction") or "")
+    fresh = _make_context(entry, eff, items, rec.get("direction") or "", attachments)
     fresh_hash = "sha256:" + hashlib.sha256(fresh["text"].encode("utf-8")).hexdigest()
     if fresh_hash != rec.get("context_sha256"):
         block("context_changed", "资料内容在确认后发生变化，请重新生成确认卡", 409)
@@ -523,10 +637,25 @@ def _send_once(core, cfg_runtime, token):
                   "library_id": lib_id, "item_ids": item_ids, "chars": fresh["totals"]["chars"],
                   "security_level": fresh["security_level"], "direction": fresh["direction"]})
     t0 = time.monotonic()
+    raw = bytearray()
+    status = None
+    too_large = False
     try:
-        with httpx.Client(timeout=AI_TIMEOUT, follow_redirects=False) as client:
-            r = client.post(endpoint, headers={"Authorization": f"Bearer {ai_cfg.get('ai_api_key')}",
-                                               "Content-Type": "application/json"}, json=body)
+        with pinned_http_client(allow_private, timeout=AI_TIMEOUT, follow_redirects=False) as client:
+            with client.stream("POST", endpoint, headers={
+                    "Authorization": f"Bearer {ai_cfg.get('ai_api_key')}",
+                    "Content-Type": "application/json"}, json=body) as r:
+                status = r.status_code
+                if status not in (401, 403):
+                    for chunk in r.iter_bytes():
+                        if len(raw) + len(chunk) > MAX_AI_RESPONSE_BYTES:
+                            too_large = True
+                            break
+                        raw.extend(chunk)
+    except ApiError as e:
+        code = "private_address" if e.code == "private_address" else "ai_request_failed"
+        _finish_error(core, rec, fresh, provider, model, base, token, code, e.message,
+                      403 if code == "private_address" else 502, int((time.monotonic() - t0) * 1000))
     except httpx.TimeoutException:
         _finish_error(core, rec, fresh, provider, model, base, token, "ai_timeout",
                       "AI 服务响应超时（45 秒），请稍后重试或检查网络/服务地址", 504,
@@ -535,27 +664,355 @@ def _send_once(core, cfg_runtime, token):
         _finish_error(core, rec, fresh, provider, model, base, token, "ai_request_failed",
                       f"AI 请求失败：{e.__class__.__name__}", 502, int((time.monotonic() - t0) * 1000))
     elapsed = int((time.monotonic() - t0) * 1000)
-    if r.status_code in (401, 403):
+    if status in (401, 403):
         _finish_error(core, rec, fresh, provider, model, base, token, "ai_auth_failed",
-                      f"AI 服务拒绝认证（HTTP {r.status_code}）：请检查 API Key", 502, elapsed, r.status_code)
-    if r.status_code >= 400:
+                      f"AI 服务拒绝认证（HTTP {status}）：请检查 API Key", 502, elapsed, status)
+    if too_large:
+        _finish_error(core, rec, fresh, provider, model, base, token, "ai_response_too_large",
+                      f"AI 服务响应超过 {MAX_AI_RESPONSE_BYTES // 1024 // 1024} MB 上限，已停止读取", 502,
+                      elapsed, status)
+    raw_bytes = bytes(raw)
+    if status >= 400:
         msg = ""
         try:
-            j = r.json()
+            j = json.loads(raw_bytes)
             msg = (j.get("error") or {}).get("message") or ""
         except Exception:
-            msg = (r.text or "")[:120]
+            msg = raw_bytes.decode("utf-8", errors="replace")[:120]
         _finish_error(core, rec, fresh, provider, model, base, token, "ai_http_error",
-                      f"AI 服务返回错误（HTTP {r.status_code}）{('：' + str(msg)[:160]) if msg else ''}", 502,
-                      elapsed, r.status_code)
+                      f"AI 服务返回错误（HTTP {status}）{('：' + str(msg)[:160]) if msg else ''}", 502,
+                      elapsed, status)
     try:
-        data = r.json()
+        data = json.loads(raw_bytes)
         content = data["choices"][0]["message"]["content"]
         usage = data.get("usage") or {}
     except Exception:
         _finish_error(core, rec, fresh, provider, model, base, token, "ai_bad_response",
-                      "AI 服务返回了无法解析的响应", 502, elapsed, r.status_code)
-    return _finish_ok(core, rec, fresh, provider, model, base, content, r.status_code, elapsed, usage, token)
+                      "AI 服务返回了无法解析的响应", 502, elapsed, status)
+    return _finish_ok(core, rec, fresh, provider, model, base, content, status, elapsed, usage, token)
+
+
+# ---------------- 连接测试（设置页「测试连接」） ----------------
+
+def _test_result(provider, model, host, ok, code, message, http_status=None, elapsed_ms=0,
+                 mock=False, key_masked="", key_source="", notice=TEST_NOTICE):
+    return {"ok": bool(ok), "code": code, "message": message, "provider": provider, "model": model,
+            "base_url_host": host or "", "http_status": http_status, "elapsed_ms": int(elapsed_ms or 0),
+            "mock": bool(mock), "api_key_masked": key_masked or "", "api_key_source": key_source or "",
+            "notice": notice, "at": now_iso()}
+
+
+def test_connection(core, cfg_runtime=None, payload=None):
+    """设置页「测试连接」：验证当前 AI 服务配置能否连上。
+
+    · 可临时覆盖 ai_provider / ai_base_url / ai_model / ai_api_key（表单未保存的值）；未提供或为空的字段
+      回落到已保存配置；临时值不落盘、不进日志，返回结果只有脱敏串
+    · 安全闸门与正式发送一致：真实 provider 必须已开启「出站网络请求」总开关（否则零请求）；
+      接口地址须为 http/https 且不带账号密码，强制 https（allow_private_fetch 仅测试用），并做 check_host 私网拦截
+    · 不要求「启用 AI 智能分析」已保存（便于保存前先验证连通性）；mock 为本地离线模拟，不发网络请求
+    · 只发一条 ping，不带任何知识库内容；不写 AI 分析台账、不生成分析记录；仅写一条软件日志 ai_connection_test
+    """
+    return _test_connection_impl(core, cfg_runtime, payload, "mind")
+
+
+def test_steward_connection(core, cfg_runtime=None, payload=None):
+    """v0.30.1：设置页「智能管家 AI 大模型接入」的测试连接。
+    只读取 steward_ai_* 这一套独立配置（字段名同前缀 steward_ai_*），与主 AI 配置互不读取；
+    安全闸门（出站总开关 / https / 私网拦截 / 只发 ping / 不写台账）与主 AI 完全一致。"""
+    return _test_connection_impl(core, cfg_runtime, payload, "steward")
+
+
+def _test_connection_impl(core, cfg_runtime=None, payload=None, profile="mind"):
+    steward = profile == "steward"
+    pfx = "steward_ai_" if steward else "ai_"
+    b = payload if isinstance(payload, dict) else {}
+    with core.lock:
+        cfg = core.get_steward_ai_config() if steward else core.get_ai_config()
+    allow_private = bool(getattr(cfg_runtime, "allow_private_fetch", False))
+
+    def pick(field, saved):
+        """字段存在则用表单值（非字符串按空串，交给后面校验报错），否则回落到已保存值。"""
+        if field in b:
+            v = b.get(field)
+            return v.strip() if isinstance(v, str) else ""
+        return saved
+
+    provider = pick(pfx + "provider", cfg.get(pfx + "provider") or "deepseek") or "deepseek"
+    base = pick(pfx + "base_url", (cfg.get(pfx + "base_url") or "").strip()).strip().rstrip("/")
+    model = pick(pfx + "model", (cfg.get(pfx + "model") or "").strip()).strip()
+    tmp_key = pick(pfx + "api_key", "").strip()
+    key = tmp_key or (cfg.get(pfx + "api_key") or "")
+    key_source = "input" if tmp_key else ("saved" if key else "none")
+    key_masked = core.mask_key(key) if key else ""
+    host = ""
+
+    def done(ok, code, message, http_status=None, elapsed_ms=0, mock=False):
+        if key and len(key) >= 6 and key in message:
+            message = message.replace(key, "***")
+        with core.lock:
+            if steward:
+                core.log("steward_ai_connection_test",
+                         ("测试智能管家 AI 连接成功：" if ok else "测试智能管家 AI 连接失败：") + message,
+                         {"ok": bool(ok), "code": code, "provider": provider, "model": model,
+                          "base_url_host": host, "http_status": http_status, "elapsed_ms": int(elapsed_ms or 0),
+                          "api_key_source": key_source, "mock": bool(mock)})
+            else:
+                core.log("ai_connection_test",
+                         ("测试 AI 服务连接成功：" if ok else "测试 AI 服务连接失败：") + message,
+                         {"ok": bool(ok), "code": code, "provider": provider, "model": model,
+                          "base_url_host": host, "http_status": http_status, "elapsed_ms": int(elapsed_ms or 0),
+                          "api_key_source": key_source, "mock": bool(mock)})
+        return _test_result(provider, model, host, ok, code, message, http_status, elapsed_ms,
+                            mock, key_masked, key_source)
+
+    if provider not in ("deepseek", "openai_compatible", "mock"):
+        return done(False, "bad_provider", "服务商只能是 deepseek / openai_compatible / mock")
+
+    # 地址与模型的基础校验
+    if not base or len(base) > 500 or re.search(r"[\s\x00-\x1f]", base):
+        return done(False, "bad_base_url", "接口地址格式不正确（需 1–500 字符、不含空白）")
+    try:
+        u = urlsplit(base)
+        u_port = u.port
+    except Exception:
+        u, u_port = None, None
+    if (not u or u.scheme not in ("http", "https") or not u.hostname or u.username or u.password):
+        return done(False, "bad_base_url", "接口地址必须是 http/https 完整地址，且不能携带账号密码")
+    host = u.hostname or ""
+    if not model or len(model) > 80:
+        return done(False, "ai_not_configured", "AI 服务配置不完整：请填写模型名（1–80 字符）")
+
+    # mock：本地离线模拟，不发网络请求
+    if provider == "mock":
+        return done(True, "ok", "连接成功（本地离线模拟 mock，未发出网络请求）", 200, 0, True)
+
+    # 真实出站闸门：出站总开关（关闭时零请求）
+    if not cfg.get("outbound_enabled"):
+        return done(False, "outbound_disabled", "「出站网络请求」总开关未开启：测试连接不会发出任何请求，请先开启上方总开关")
+    if not key:
+        return done(False, "ai_not_configured", "AI 服务配置不完整：请填写 API Key（或先保存后再测试）")
+    if u.scheme != "https" and not allow_private:
+        return done(False, "bad_base_url", "接口地址必须使用 https（http 仅限本机调试测试）")
+    try:
+        check_host(host, u_port or (443 if u.scheme == "https" else 80), allow_private)
+    except ApiError as e:
+        return done(False, "private_address" if e.code == "private_address" else "bad_base_url", e.message)
+
+    endpoint = base if base.endswith("/chat/completions") else base + "/chat/completions"
+    body = {"model": model, "messages": [{"role": "user", "content": TEST_PING}],
+            "max_tokens": 8, "stream": False}
+    t0 = time.monotonic()
+    raw, status, too_large = bytearray(), None, False
+    try:
+        with pinned_http_client(allow_private, timeout=TEST_TIMEOUT, follow_redirects=False) as client:
+            with client.stream("POST", endpoint, headers={
+                    "Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=body) as r:
+                status = r.status_code
+                if status not in (401, 403):
+                    for chunk in r.iter_bytes():
+                        if len(raw) + len(chunk) > MAX_TEST_RESPONSE_BYTES:
+                            too_large = True
+                            break
+                        raw.extend(chunk)
+    except ApiError as e:
+        return done(False, "private_address" if e.code == "private_address" else "ai_request_failed",
+                    e.message, None, int((time.monotonic() - t0) * 1000))
+    except httpx.TimeoutException:
+        return done(False, "ai_timeout", "AI 服务响应超时（20 秒），请检查网络或接口地址",
+                    None, int((time.monotonic() - t0) * 1000))
+    except httpx.HTTPError as e:
+        return done(False, "ai_request_failed", f"连接失败：{e.__class__.__name__}",
+                    None, int((time.monotonic() - t0) * 1000))
+    elapsed = int((time.monotonic() - t0) * 1000)
+
+    if status in (401, 403):
+        return done(False, "ai_auth_failed", f"AI 服务拒绝认证（HTTP {status}）：请检查 API Key", status, elapsed)
+    if too_large:
+        return done(False, "ai_response_too_large",
+                    f"AI 服务响应超过 {MAX_TEST_RESPONSE_BYTES // 1024} KB 上限，已停止读取", status, elapsed)
+    raw_bytes = bytes(raw)
+    if status is not None and 300 <= status < 400:
+        return done(False, "ai_http_error",
+                    f"AI 服务返回了重定向（HTTP {status}），请检查接口地址是否正确", status, elapsed)
+    if status is None or status >= 400:
+        msg = ""
+        try:
+            j = json.loads(raw_bytes)
+            msg = ((j.get("error") or {}).get("message") if isinstance(j.get("error"), dict) else "") or ""
+        except Exception:
+            msg = raw_bytes.decode("utf-8", errors="replace")[:120]
+        return done(False, "ai_http_error",
+                    f"AI 服务返回错误（HTTP {status}）{('：' + str(msg)[:160]) if msg else ''}", status, elapsed)
+    try:
+        data = json.loads(raw_bytes)
+        content = data["choices"][0]["message"]["content"]
+        if not isinstance(content, str):
+            raise ValueError("content")
+    except Exception:
+        return done(False, "ai_bad_response",
+                    "AI 服务返回了无法解析的响应（不是 OpenAI 兼容的 chat/completions 结果）", status, elapsed)
+    return done(True, "ok", f"连接成功：{provider} / {model}（HTTP {status}，{elapsed} ms）", status, elapsed)
+
+
+# ---------------- 模型列表（设置页「模型」下拉，v0.21.2） ----------------
+
+BUILTIN_MODELS = {
+    "deepseek": ["deepseek-chat", "deepseek-reasoner"],
+    "openai_compatible": [],
+    "mock": ["mock-chat"],
+}
+
+
+def _models_endpoint(base):
+    b = (base or "").rstrip("/")
+    if b.endswith("/chat/completions"):
+        b = b[: -len("/chat/completions")]
+    if b.endswith("/models"):
+        return b
+    return b + "/models"
+
+
+def list_models(core, cfg_runtime=None, payload=None):
+    """设置页「模型」下拉：读当前 AI 服务的可用模型清单（OpenAI 兼容 GET {base}/models）。
+
+    · 只读模型清单：不带任何知识库资料、不写 AI 台账、不写软件日志；表单值可临时覆盖（未保存也能读）
+    · 真实服务同样受安全闸门约束：必须已开启「出站网络请求」总开关、地址 http/https 无账密、
+      强制 https（allow_private_fetch 仅测试用）并做 check_host 私网拦截
+    · 读不到时仍返回内置候选（deepseek：deepseek-chat / deepseek-reasoner），保证下拉可用；
+      返回字段：{ok, provider, models[], suggested[], code, message}
+    """
+    return _list_models_impl(core, cfg_runtime, payload, "mind")
+
+
+def list_steward_models(core, cfg_runtime=None, payload=None):
+    """v0.30.1：「智能管家 AI 大模型接入」的模型下拉：只读取 steward_ai_* 独立配置，表单字段为 steward_ai_*。"""
+    return _list_models_impl(core, cfg_runtime, payload, "steward")
+
+
+def _list_models_impl(core, cfg_runtime=None, payload=None, profile="mind"):
+    steward = profile == "steward"
+    pfx = "steward_ai_" if steward else "ai_"
+    b = payload if isinstance(payload, dict) else {}
+    with core.lock:
+        cfg = core.get_steward_ai_config() if steward else core.get_ai_config()
+    allow_private = bool(getattr(cfg_runtime, "allow_private_fetch", False))
+
+    def pick(field, saved):
+        if field in b:
+            v = b.get(field)
+            return v.strip() if isinstance(v, str) else ""
+        return saved
+
+    provider = pick(pfx + "provider", cfg.get(pfx + "provider") or "deepseek") or "deepseek"
+    base = pick(pfx + "base_url", (cfg.get(pfx + "base_url") or "").strip()).strip().rstrip("/")
+    tmp_key = pick(pfx + "api_key", "").strip()
+    key = tmp_key or (cfg.get(pfx + "api_key") or "")
+    suggested = list(BUILTIN_MODELS.get(provider, []))
+    out = {"ok": False, "provider": provider, "models": [], "suggested": suggested, "code": "", "message": ""}
+
+    if provider not in ("deepseek", "openai_compatible", "mock"):
+        out["code"] = "bad_provider"
+        out["message"] = "服务商只能是 deepseek / openai_compatible / mock"
+        return out
+    if provider == "mock":
+        out.update(ok=True, code="ok", models=list(suggested), message="本地离线模拟（mock）：内置候选模型")
+        return out
+
+    if not base or len(base) > 500 or re.search(r"[\s\x00-\x1f]", base):
+        out["code"] = "bad_base_url"
+        out["message"] = "接口地址格式不正确（需 1–500 字符、不含空白）"
+        return out
+    try:
+        u = urlsplit(base)
+        u_port = u.port
+    except Exception:
+        u, u_port = None, None
+    if (not u or u.scheme not in ("http", "https") or not u.hostname or u.username or u.password):
+        out["code"] = "bad_base_url"
+        out["message"] = "接口地址必须是 http/https 完整地址，且不能携带账号密码"
+        return out
+    host = u.hostname or ""
+
+    if not cfg.get("outbound_enabled"):
+        out["code"] = "outbound_disabled"
+        out["message"] = "「出站网络请求」总开关未开启：读不到在线模型列表，先显示内置候选；开启后可点「刷新模型列表」"
+        return out
+    if not key:
+        out["code"] = "ai_not_configured"
+        out["message"] = "未填写 API Key：读不到在线模型列表，先显示内置候选；填好 Key 后可点「刷新模型列表」"
+        return out
+    if u.scheme != "https" and not allow_private:
+        out["code"] = "bad_base_url"
+        out["message"] = "接口地址必须使用 https（http 仅限本机调试测试）"
+        return out
+    try:
+        check_host(host, u_port or (443 if u.scheme == "https" else 80), allow_private)
+    except ApiError as e:
+        out["code"] = "private_address" if e.code == "private_address" else "bad_base_url"
+        out["message"] = e.message
+        return out
+
+    endpoint = _models_endpoint(base)
+    raw, status, too_large = bytearray(), None, False
+    try:
+        with pinned_http_client(allow_private, timeout=httpx.Timeout(10.0, connect=6.0), follow_redirects=False) as client:
+            with client.stream("GET", endpoint, headers={
+                    "Authorization": f"Bearer {key}", "Accept": "application/json"}) as r:
+                status = r.status_code
+                if status == 200:
+                    for chunk in r.iter_bytes():
+                        if len(raw) + len(chunk) > MAX_TEST_RESPONSE_BYTES:
+                            too_large = True
+                            break
+                        raw.extend(chunk)
+    except ApiError as e:
+        out["code"] = "private_address" if e.code == "private_address" else "models_request_failed"
+        out["message"] = e.message
+        return out
+    except httpx.TimeoutException:
+        out["code"] = "ai_timeout"
+        out["message"] = "读取模型列表超时（10 秒），请检查网络或接口地址；先显示内置候选"
+        return out
+    except httpx.HTTPError as e:
+        out["code"] = "models_request_failed"
+        out["message"] = f"读取模型列表失败：{e.__class__.__name__}；先显示内置候选"
+        return out
+
+    if status in (401, 403):
+        out["code"] = "ai_auth_failed"
+        out["message"] = f"AI 服务拒绝认证（HTTP {status}）：请检查 API Key；先显示内置候选"
+        return out
+    if status is not None and 300 <= status < 400:
+        out["code"] = "ai_http_error"
+        out["message"] = f"读取模型列表被重定向（HTTP {status}），请检查接口地址；先显示内置候选"
+        return out
+    if too_large:
+        out["code"] = "ai_response_too_large"
+        out["message"] = f"模型列表响应超过 {MAX_TEST_RESPONSE_BYTES // 1024} KB 上限；先显示内置候选"
+        return out
+    if status != 200:
+        out["code"] = "ai_http_error"
+        out["message"] = f"AI 服务返回错误（HTTP {status}）；先显示内置候选"
+        return out
+    try:
+        data = json.loads(bytes(raw)) if raw else None
+        items = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            raise ValueError("data")
+    except Exception:
+        out["code"] = "ai_bad_response"
+        out["message"] = "接口返回的不是 OpenAI 兼容的 /models 列表；先显示内置候选"
+        return out
+    ids = []
+    for it in items:
+        mid = it.get("id") if isinstance(it, dict) else None
+        if isinstance(mid, str) and mid.strip() and len(mid.strip()) <= 80:
+            mid = mid.strip()
+            if mid not in ids:
+                ids.append(mid)
+    out.update(ok=True, code="ok", models=ids[:60],
+               message=(f"已从接口读取 {len(ids[:60])} 个模型" if ids else "接口返回了空模型列表，先显示内置候选"))
+    return out
 
 
 # ---------------- 台账 ----------------

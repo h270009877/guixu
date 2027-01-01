@@ -8,12 +8,39 @@ v0.2.0 相对 v0.1.0 的内核增量：
   · 设置读写（设置/设置.json）：当前仅 outbound_enabled（出站网络请求总开关，默认关）
   其余行为与 v0.1.0 完全兼容。
 """
-import os, re, json, hashlib, sqlite3, shutil, secrets, string, threading
+import os, re, json, hashlib, sqlite3, shutil, secrets, string, threading, time
 from collections import deque
 from datetime import datetime
 from urllib.parse import urlsplit
 
 from errors import ApiError
+
+try:
+    from services import secret_store
+except Exception:                                  # 极端情况下（单文件拷贝）退回原样读写密钥
+    secret_store = None
+
+# v0.30.0：敏感设置字段 → 落盘只写 `<字段>_enc`（Windows DPAPI 密文），不再写明文
+SECRET_SETTING_FIELDS = ("ai_api_key", "steward_ai_api_key")
+
+
+def _protect_secret(value):
+    text = "" if value is None else str(value)
+    if not text or secret_store is None:
+        return ""
+    try:
+        return secret_store.protect(text)
+    except Exception:
+        return ""
+
+
+def _unprotect_secret(stored):
+    if secret_store is None or not isinstance(stored, str) or not stored:
+        return ""
+    try:
+        return secret_store.unprotect(stored)
+    except Exception:
+        return ""
 
 SCHEMA_LIB = "3.1"
 SCHEMA_ITEM = "2.1"
@@ -27,6 +54,9 @@ SENSITIVE_VAULT_NAME = "敏感资料库"               # 私密 / 机密条目�
 GENESIS = "genesis"
 SOURCE_KINDS = ("file", "url", "note", "web", "clipboard", "ai")
 DEFAULT_SETTINGS = {"outbound_enabled": False}
+
+# v0.58：哈希链日志的追加（读尾事件 → 算哈希 → 追加）必须串行，否则并发写入会撞 seq / prev_hash
+_LOG_CHAIN_LOCK = threading.RLock()
 AI_PROVIDERS = ("deepseek", "openai_compatible", "mock")
 AI_DEFAULTS = {
     "ai_enabled": False,
@@ -34,6 +64,47 @@ AI_DEFAULTS = {
     "ai_base_url": "https://api.deepseek.com",
     "ai_model": "deepseek-chat",
     "ai_api_key": "",
+}
+# 视觉模型（v0.21.0 · 图文总结（精读））：只接本机 Ollama，不走云端；与上面的 DeepSeek 文字分析配置互不影响。
+VISION_PROVIDERS = ("ollama",)
+VISION_DEFAULTS = {
+    "vision_enabled": False,
+    "vision_provider": "ollama",
+    "vision_base_url": "http://127.0.0.1:11434",
+    "vision_model": "qwen2.5vl:7b",
+    "vision_timeout": 300,
+    "vision_writer": "auto",   # 文字归纳（复盘 + 归纳）用谁写：auto=有可用文字模型（DeepSeek）就用它 / local=只用本地视觉模型
+}
+# 下载文件设置（v0.28.9 · 全局参数；附件区齿轮弹窗与设置页共用同一份）：
+#   download_mode：ask=每次弹系统「另存为」/ folder=直接保存到 download_dir（留空=系统默认下载文件夹）
+#   download_conflict：rename=同名自动加 (1)(2)… / overwrite=覆盖同名文件
+#   download_open：下载完成后打开所在文件夹
+DOWNLOAD_MODES = ("ask", "folder")
+DOWNLOAD_CONFLICTS = ("rename", "overwrite")
+DOWNLOAD_DEFAULTS = {
+    "download_mode": "ask",
+    "download_dir": "",
+    "download_conflict": "rename",
+    "download_open": False,
+}
+# 故障自动处理（v0.29.0 · 故障处理窗口「自动处理」开关）：
+#   fault_auto_fix：true=检测到未解决故障后自动发送给智能体处理；false=只在手动点「发送给…」时处理
+#   fault_auto_provider：自动处理交给谁：deepseek=自动修复并登记解决方法 / workbuddy=生成任务单（半自动）
+FAULT_PROVIDERS = ("deepseek", "workbuddy")
+FAULT_DEFAULTS = {
+    "fault_auto_fix": False,
+    "fault_auto_provider": "deepseek",
+}
+# 智能管家 AI 大模型接入（v0.30.1 · 设置页独立一节，仅用于活知识「待我定夺 › 管家代管」）：
+# 与 AI_DEFAULTS（AI 智能分析）和 VISION_DEFAULTS（视觉模型）完全分开保存、互不读取、互不覆盖；
+# 改这里不会动到其它 AI 的配置，其它 AI 的开关/密钥也不会接管管家。每日 token 上限单独计。
+STEWARD_AI_DEFAULTS = {
+    "steward_ai_enabled": False,
+    "steward_ai_provider": "deepseek",
+    "steward_ai_base_url": "https://api.deepseek.com",
+    "steward_ai_model": "deepseek-chat",
+    "steward_ai_api_key": "",
+    "steward_ai_daily_budget": 40000,
 }
 EXTRA_DIRS = ("扩展", "附件")
 
@@ -66,7 +137,15 @@ def write_text_atomic(path, text, newline="\n"):
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        # v0.20.6：Windows 下刚写出的 tmp 可能被杀软 / 索引器短暂占用，os.replace 报 WinError 5；短暂重试即可
+        for attempt in range(6):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
     finally:
         if os.path.exists(tmp):
             try:
@@ -102,6 +181,12 @@ def _yaml_scalar(v):
 def _parse_scalar(s):
     s = s.strip()
     if s.startswith("[") and s.endswith("]"):
+        try:
+            val = json.loads(s)
+            if isinstance(val, list):
+                return val
+        except (TypeError, ValueError):
+            pass
         inner = s[1:-1].strip()
         if not inner:
             return []
@@ -131,6 +216,10 @@ def dump_md(fm, body):
     order = ["id", "title", "type", "security_level", "created", "updated", "category", "topic", "tags", "version", "content_hash"]
     for k in order:
         if k in fm and fm[k] is not None and fm[k] != "":
+            lines.append(f"{k}: {_yaml_scalar(fm[k])}")
+    # 可选软归档元数据：旧数据没有这些字段，旧客户端可忽略；正文与版本照常保留。
+    for k in ("archived", "archived_at", "archived_by", "archive_reason", "archive_expected_version"):
+        if k in fm and fm[k] not in (None, ""):
             lines.append(f"{k}: {_yaml_scalar(fm[k])}")
     src = fm.get("source")
     if isinstance(src, dict) and src:
@@ -208,9 +297,30 @@ def norm_tags(v):
     return out[:30]
 
 
+_WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | \
+    {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
+
+
 def clean_title(title, n=24):
     t = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", title or "").strip().rstrip(". ")
+    if t.split(".", 1)[0].rstrip(" ").upper() in _WINDOWS_RESERVED:
+        t = "_" + t
     return (t[:n] or "未命名").strip()
+
+
+def strict_int(v):
+    """严格整数解析：整数 / 值为整数的浮点 / 纯整数字符串 → int；布尔、小数、非数字 → None。
+
+    用于 expected_version 这类「版本号必须精确」的入参，避免 true→1、1.5→1 被误判为合法版本。"""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        return int(v) if v.is_integer() else None
+    if isinstance(v, str) and re.fullmatch(r"\s*-?\d+\s*", v):
+        return int(v)
+    return None
 
 
 # ---------------- 元素（混合内容按章节拆分后的子条目，v0.4 起） ----------------
@@ -252,9 +362,15 @@ class Core:
         self.registry_path = os.path.join(self.root, "库清单.json")
         self.log_path = os.path.join(self.root, "日志", "软件日志.jsonl")
         self.settings_path = os.path.join(self.root, "设置", "设置.json")
+        # v0.30.0：旧版明文密钥就地迁移为 DPAPI 密文（失败不影响启动）
+        try:
+            self._migrate_plaintext_secrets()
+        except Exception:
+            pass
         self.db_path = os.path.join(self.root, "索引", "全文", "ft.sqlite")
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
-        self.db = sqlite3.connect(self.db_path, check_same_thread=False)
+        # v0.58：busy timeout 从默认 5 秒放宽到 15 秒，减少多进程/并发写入时偶发 "database is locked"
+        self.db = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
         self.db.execute("CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, library_id TEXT, title TEXT, body TEXT, tags TEXT, category TEXT, topic TEXT, version INTEGER, path TEXT, updated TEXT)")
         self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(id UNINDEXED, title, body, tags, tokenize='trigram')")
         self.db.execute("CREATE TABLE IF NOT EXISTS elements(el_id TEXT PRIMARY KEY, parent_id TEXT, library_id TEXT, order_no INTEGER, type TEXT, title TEXT, body TEXT, path TEXT, updated TEXT)")
@@ -281,7 +397,7 @@ class Core:
     def _read_settings_raw(self):
         """内部读取完整设置（含原始 API Key）；缺失或损坏时回落到默认值。"""
         data = read_json(self.settings_path, None)
-        out = {**DEFAULT_SETTINGS, **AI_DEFAULTS}
+        out = {**DEFAULT_SETTINGS, **AI_DEFAULTS, **VISION_DEFAULTS, **DOWNLOAD_DEFAULTS, **FAULT_DEFAULTS, **STEWARD_AI_DEFAULTS}
         if isinstance(data, dict):
             for k in DEFAULT_SETTINGS:
                 if isinstance(data.get(k), bool):
@@ -295,9 +411,78 @@ class Core:
                 v = data.get(k)
                 if isinstance(v, str):
                     out[k] = v
+            # v0.21.0：视觉模型（本地 Ollama）配置
+            if isinstance(data.get("vision_enabled"), bool):
+                out["vision_enabled"] = data["vision_enabled"]
+            vprov = data.get("vision_provider")
+            if isinstance(vprov, str) and vprov in VISION_PROVIDERS:
+                out["vision_provider"] = vprov
+            for k in ("vision_base_url", "vision_model"):
+                v = data.get(k)
+                if isinstance(v, str) and v.strip():
+                    out[k] = v
+            vt = data.get("vision_timeout")
+            if isinstance(vt, int) and not isinstance(vt, bool) and 30 <= vt <= 600:
+                out["vision_timeout"] = vt
+            vw = data.get("vision_writer")
+            if isinstance(vw, str) and vw in ("auto", "local"):
+                out["vision_writer"] = vw
+            # v0.28.9：下载文件设置（全局参数）
+            if isinstance(data.get("download_mode"), str) and data["download_mode"] in DOWNLOAD_MODES:
+                out["download_mode"] = data["download_mode"]
+            if isinstance(data.get("download_dir"), str):
+                out["download_dir"] = data["download_dir"][:500]
+            if isinstance(data.get("download_conflict"), str) and data["download_conflict"] in DOWNLOAD_CONFLICTS:
+                out["download_conflict"] = data["download_conflict"]
+            if isinstance(data.get("download_open"), bool):
+                out["download_open"] = data["download_open"]
+            # v0.29.0：故障自动处理设置
+            if isinstance(data.get("fault_auto_fix"), bool):
+                out["fault_auto_fix"] = data["fault_auto_fix"]
+            if isinstance(data.get("fault_auto_provider"), str) and data["fault_auto_provider"] in FAULT_PROVIDERS:
+                out["fault_auto_provider"] = data["fault_auto_provider"]
+            # v0.30.1：智能管家 AI 大模型接入（独立配置，仅管家代管使用）
+            if isinstance(data.get("steward_ai_enabled"), bool):
+                out["steward_ai_enabled"] = data["steward_ai_enabled"]
+            sprov = data.get("steward_ai_provider")
+            if isinstance(sprov, str) and sprov in AI_PROVIDERS:
+                out["steward_ai_provider"] = sprov
+            for k in ("steward_ai_base_url", "steward_ai_model", "steward_ai_api_key"):
+                v = data.get(k)
+                if isinstance(v, str):
+                    out[k] = v
+            sb = data.get("steward_ai_daily_budget")
+            if isinstance(sb, int) and not isinstance(sb, bool) and 0 <= sb <= 10000000:
+                out["steward_ai_daily_budget"] = sb
             if isinstance(data.get("updated_at"), str):
                 out["updated_at"] = data["updated_at"]
+            # v0.30.0：密钥落盘只存 `<字段>_enc`（DPAPI 密文）。有密文以密文为准（旧明文仍兼容读取，
+            # 下次保存时迁移为密文）；密文解不开（换电脑 / 换账户）按「未配置」处理。
+            for sk in SECRET_SETTING_FIELDS:
+                enc = data.get(sk + "_enc")
+                if isinstance(enc, str) and enc:
+                    out[sk] = _unprotect_secret(enc)
         return out
+
+    def _migrate_plaintext_secrets(self):
+        """v0.30.0：启动时把 config 里残留的明文 API Key 迁移为 DPAPI 密文（只改存储，不改值）。"""
+        data = read_json(self.settings_path, None)
+        if not isinstance(data, dict):
+            return False
+        changed = False
+        for sk in SECRET_SETTING_FIELDS:
+            if sk in data:
+                plain = data.get(sk)
+                if isinstance(plain, str) and plain and not data.get(sk + "_enc"):
+                    data[sk + "_enc"] = _protect_secret(plain)
+                data.pop(sk, None)
+                changed = True
+        if changed:
+            try:
+                write_json_atomic(self.settings_path, data)
+            except OSError:
+                return False
+        return changed
 
     def get_settings(self):
         """公开读取设置：不回传原始 API Key（只给是否已设置 + 脱敏串）。"""
@@ -305,6 +490,16 @@ class Core:
         out = {k: raw[k] for k in ("outbound_enabled", "ai_enabled", "ai_provider", "ai_base_url", "ai_model")}
         out["ai_api_key_set"] = bool(raw.get("ai_api_key"))
         out["ai_api_key_masked"] = self.mask_key(raw.get("ai_api_key"))
+        for k in VISION_DEFAULTS:
+            out[k] = raw.get(k, VISION_DEFAULTS[k])
+        for k in DOWNLOAD_DEFAULTS:
+            out[k] = raw.get(k, DOWNLOAD_DEFAULTS[k])
+        for k in FAULT_DEFAULTS:
+            out[k] = raw.get(k, FAULT_DEFAULTS[k])
+        for k in ("steward_ai_enabled", "steward_ai_provider", "steward_ai_base_url", "steward_ai_model", "steward_ai_daily_budget"):
+            out[k] = raw.get(k, STEWARD_AI_DEFAULTS[k])
+        out["steward_ai_api_key_set"] = bool(raw.get("steward_ai_api_key"))
+        out["steward_ai_api_key_masked"] = self.mask_key(raw.get("steward_ai_api_key"))
         if isinstance(raw.get("updated_at"), str):
             out["updated_at"] = raw["updated_at"]
         return out
@@ -316,11 +511,31 @@ class Core:
         out["outbound_enabled"] = bool(raw.get("outbound_enabled"))
         return out
 
+    def get_steward_ai_config(self):
+        """供活知识网关的「智能管家」档案使用：与 get_ai_config 完全独立的一套大模型接入配置。
+        含原始 API Key，仅内部调用（不得直接回传前端/日志）。"""
+        raw = self._read_settings_raw()
+        out = {k: raw.get(k, v) for k, v in STEWARD_AI_DEFAULTS.items()}
+        out["outbound_enabled"] = bool(raw.get("outbound_enabled"))
+        return out
+
+    def get_vision_config(self):
+        """供 services/xiao_a 使用：本地视觉模型（Ollama）内部配置（无密钥，可直接读）。"""
+        raw = self._read_settings_raw()
+        out = {k: raw.get(k, v) for k, v in VISION_DEFAULTS.items()}
+        out["outbound_enabled"] = bool(raw.get("outbound_enabled"))
+        return out
+
     def update_settings(self, patch):
         """更新设置：布尔开关 + AI 服务配置（ai_provider/base_url/model/api_key）。
         校验类型与取值；有变化才落盘并写软件日志（日志与返回值均不含原始 API Key）。"""
         if not isinstance(patch, dict):
             raise ApiError("bad_request", "settings 必须是 JSON 对象", 400)
+        unknown = [k for k in patch if k not in DEFAULT_SETTINGS and k not in AI_DEFAULTS
+                   and k not in VISION_DEFAULTS and k not in DOWNLOAD_DEFAULTS and k not in FAULT_DEFAULTS
+                   and k not in STEWARD_AI_DEFAULTS]
+        if unknown:
+            raise ApiError("bad_request", "未知设置项：" + "、".join(map(str, unknown[:5])), 400)
         cur = self._read_settings_raw()
         changed = []
         for k in DEFAULT_SETTINGS:
@@ -386,15 +601,202 @@ class Core:
                 if cur.get("ai_api_key") != v:
                     cur["ai_api_key"] = v
                     changed.append("ai_api_key")
-        unknown = [k for k in patch if k not in DEFAULT_SETTINGS and k not in AI_DEFAULTS]
-        if unknown and not changed:
-            raise ApiError("bad_request", "未知设置项：" + "、".join(map(str, unknown[:5])), 400)
+        # ---- v0.21.0 视觉模型（本地 Ollama） ----
+        if "vision_enabled" in patch:
+            v = patch["vision_enabled"]
+            if not isinstance(v, bool):
+                raise ApiError("bad_request", "vision_enabled 必须是 true / false", 400)
+            if bool(cur.get("vision_enabled")) != v:
+                cur["vision_enabled"] = v
+                changed.append("vision_enabled")
+        if "vision_provider" in patch:
+            v = patch["vision_provider"]
+            if not isinstance(v, str) or v.strip() not in VISION_PROVIDERS:
+                raise ApiError("bad_provider", "vision_provider 目前只支持 ollama（本地视觉模型）", 400)
+            v = v.strip()
+            if cur.get("vision_provider") != v:
+                cur["vision_provider"] = v
+                changed.append("vision_provider")
+        if "vision_base_url" in patch:
+            v = patch["vision_base_url"]
+            if v is None:
+                v = ""
+            if not isinstance(v, str):
+                raise ApiError("bad_base_url", "vision_base_url 必须是字符串", 400)
+            v = v.strip() or VISION_DEFAULTS["vision_base_url"]
+            if len(v) > 500 or re.search(r"[\s\x00-\x1f]", v):
+                raise ApiError("bad_base_url", "vision_base_url 格式不正确（≤500 字符，不能含空白）", 400)
+            u = None
+            try:
+                u = urlsplit(v)
+            except Exception:
+                u = None
+            if not u or u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
+                raise ApiError("bad_base_url", "vision_base_url 必须是 http/https 完整地址（如 http://127.0.0.1:11434），且不能携带账号密码", 400)
+            if cur.get("vision_base_url") != v:
+                cur["vision_base_url"] = v
+                changed.append("vision_base_url")
+        if "vision_model" in patch:
+            v = patch["vision_model"]
+            if not isinstance(v, str) or not v.strip() or len(v.strip()) > 80:
+                raise ApiError("bad_request", "vision_model 必须是 1–80 字符的模型名（如 qwen2.5vl:7b）", 400)
+            v = v.strip()
+            if cur.get("vision_model") != v:
+                cur["vision_model"] = v
+                changed.append("vision_model")
+        if "vision_timeout" in patch:
+            v = patch["vision_timeout"]
+            try:
+                v = int(v)
+            except (TypeError, ValueError):
+                raise ApiError("bad_request", "vision_timeout 必须是 30–600 的整数（秒）", 400)
+            if isinstance(patch["vision_timeout"], bool) or not (30 <= v <= 600):
+                raise ApiError("bad_request", "vision_timeout 必须是 30–600 的整数（秒）", 400)
+            if int(cur.get("vision_timeout") or 0) != v:
+                cur["vision_timeout"] = v
+                changed.append("vision_timeout")
+        if "vision_writer" in patch:
+            v = patch["vision_writer"]
+            if v is None:
+                v = "auto"
+            if not isinstance(v, str) or v.strip() not in ("auto", "local"):
+                raise ApiError("bad_request", "vision_writer 只能是 auto（自动：有文字模型就用）或 local（只用本地视觉模型）", 400)
+            v = v.strip()
+            if cur.get("vision_writer") != v:
+                cur["vision_writer"] = v
+                changed.append("vision_writer")
+        # ---- v0.28.9 下载文件设置（全局参数） ----
+        if "download_mode" in patch:
+            v = patch["download_mode"]
+            if not isinstance(v, str) or v.strip() not in DOWNLOAD_MODES:
+                raise ApiError("bad_request", "download_mode 只能是 ask（每次询问保存位置）或 folder（直接保存到指定文件夹）", 400)
+            v = v.strip()
+            if cur.get("download_mode") != v:
+                cur["download_mode"] = v
+                changed.append("download_mode")
+        if "download_dir" in patch:
+            v = patch["download_dir"]
+            if v is None:
+                v = ""
+            if not isinstance(v, str):
+                raise ApiError("bad_request", "download_dir 必须是字符串", 400)
+            v = v.strip()
+            if len(v) > 500 or re.search(r"[\x00-\x1f]", v):
+                raise ApiError("bad_request", "download_dir 格式不正确（≤500 字符，不能含控制字符）", 400)
+            if cur.get("download_dir") != v:
+                cur["download_dir"] = v
+                changed.append("download_dir")
+        if "download_conflict" in patch:
+            v = patch["download_conflict"]
+            if not isinstance(v, str) or v.strip() not in DOWNLOAD_CONFLICTS:
+                raise ApiError("bad_request", "download_conflict 只能是 rename（同名自动重命名）或 overwrite（覆盖同名文件）", 400)
+            v = v.strip()
+            if cur.get("download_conflict") != v:
+                cur["download_conflict"] = v
+                changed.append("download_conflict")
+        if "download_open" in patch:
+            v = patch["download_open"]
+            if not isinstance(v, bool):
+                raise ApiError("bad_request", "download_open 必须是 true / false", 400)
+            if bool(cur.get("download_open")) != v:
+                cur["download_open"] = v
+                changed.append("download_open")
+        # ---- v0.29.0 故障自动处理（故障处理窗口「自动处理」开关） ----
+        if "fault_auto_fix" in patch:
+            v = patch["fault_auto_fix"]
+            if not isinstance(v, bool):
+                raise ApiError("bad_request", "fault_auto_fix 必须是 true / false", 400)
+            if bool(cur.get("fault_auto_fix")) != v:
+                cur["fault_auto_fix"] = v
+                changed.append("fault_auto_fix")
+        if "fault_auto_provider" in patch:
+            v = patch["fault_auto_provider"]
+            if not isinstance(v, str) or v.strip() not in FAULT_PROVIDERS:
+                raise ApiError("bad_request", "fault_auto_provider 只能是 deepseek（自动修复）或 workbuddy（生成任务单）", 400)
+            v = v.strip()
+            if cur.get("fault_auto_provider") != v:
+                cur["fault_auto_provider"] = v
+                changed.append("fault_auto_provider")
+        # ---- v0.30.1 智能管家 AI 大模型接入（独立存储；与 ai_* / vision_* 互不读取、互不覆盖） ----
+        if "steward_ai_enabled" in patch:
+            v = patch["steward_ai_enabled"]
+            if not isinstance(v, bool):
+                raise ApiError("bad_request", "steward_ai_enabled 必须是 true / false", 400)
+            if bool(cur.get("steward_ai_enabled")) != v:
+                cur["steward_ai_enabled"] = v
+                changed.append("steward_ai_enabled")
+        if "steward_ai_provider" in patch:
+            v = patch["steward_ai_provider"]
+            if not isinstance(v, str) or v.strip() not in AI_PROVIDERS:
+                raise ApiError("bad_provider", "steward_ai_provider 只能是 deepseek / openai_compatible / mock", 400)
+            v = v.strip()
+            if cur.get("steward_ai_provider") != v:
+                cur["steward_ai_provider"] = v
+                changed.append("steward_ai_provider")
+        if "steward_ai_base_url" in patch:
+            v = patch["steward_ai_base_url"]
+            if v is None:
+                v = ""
+            if not isinstance(v, str):
+                raise ApiError("bad_base_url", "steward_ai_base_url 必须是字符串", 400)
+            v = v.strip()
+            if not v:
+                v = STEWARD_AI_DEFAULTS["steward_ai_base_url"]
+            if len(v) > 500 or re.search(r"[\s\x00-\x1f]", v):
+                raise ApiError("bad_base_url", "steward_ai_base_url 格式不正确（≤500 字符，不能含空白）", 400)
+            u = None
+            try:
+                u = urlsplit(v)
+            except Exception:
+                u = None
+            if not u or u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
+                raise ApiError("bad_base_url", "steward_ai_base_url 必须是 http/https 完整地址，且不能携带账号密码", 400)
+            if cur.get("steward_ai_base_url") != v:
+                cur["steward_ai_base_url"] = v
+                changed.append("steward_ai_base_url")
+        if "steward_ai_model" in patch:
+            v = patch["steward_ai_model"]
+            if not isinstance(v, str) or not v.strip() or len(v.strip()) > 80:
+                raise ApiError("bad_request", "steward_ai_model 必须是 1–80 字符的模型名", 400)
+            v = v.strip()
+            if cur.get("steward_ai_model") != v:
+                cur["steward_ai_model"] = v
+                changed.append("steward_ai_model")
+        if "steward_ai_api_key" in patch:
+            v = patch["steward_ai_api_key"]
+            if v is not None:
+                if not isinstance(v, str):
+                    raise ApiError("bad_request", "steward_ai_api_key 必须是字符串", 400)
+                v = v.strip()
+                if len(v) > 300:
+                    raise ApiError("bad_request", "steward_ai_api_key 过长（上限 300 字符）", 400)
+                if cur.get("steward_ai_api_key") != v:
+                    cur["steward_ai_api_key"] = v
+                    changed.append("steward_ai_api_key")
+        if "steward_ai_daily_budget" in patch:
+            v = patch["steward_ai_daily_budget"]
+            if isinstance(v, bool):
+                raise ApiError("bad_request", "steward_ai_daily_budget 必须是 0–10000000 的整数（tokens）", 400)
+            try:
+                v = int(v)
+            except (TypeError, ValueError):
+                raise ApiError("bad_request", "steward_ai_daily_budget 必须是 0–10000000 的整数（tokens）", 400)
+            if v < 0 or v > 10000000:
+                raise ApiError("bad_request", "steward_ai_daily_budget 必须是 0–10000000 的整数（tokens）", 400)
+            if int(cur.get("steward_ai_daily_budget")) != v:
+                cur["steward_ai_daily_budget"] = v
+                changed.append("steward_ai_daily_budget")
         if not changed:
             return {k: v for k, v in self.get_settings().items() if k != "updated_at"}
         ts = now_iso()
-        out = {k: cur.get(k, v) for k, v in {**DEFAULT_SETTINGS, **AI_DEFAULTS}.items()}
+        out = {k: cur.get(k, v) for k, v in {**DEFAULT_SETTINGS, **AI_DEFAULTS, **VISION_DEFAULTS, **DOWNLOAD_DEFAULTS, **FAULT_DEFAULTS, **STEWARD_AI_DEFAULTS}.items()}
         out["updated_at"] = ts
-        write_json_atomic(self.settings_path, out)
+        disk = dict(out)
+        for sk in SECRET_SETTING_FIELDS:          # v0.30.0：密钥只以密文落盘
+            val = out.get(sk) or ""
+            disk.pop(sk, None)
+            disk[sk + "_enc"] = _protect_secret(val) if val else ""
+        write_json_atomic(self.settings_path, disk)
         if "outbound_enabled" in changed:
             on = bool(out["outbound_enabled"])
             self.log("ai_switch_on" if on else "ai_switch_off",
@@ -410,6 +812,42 @@ class Core:
                      "更新 AI 服务配置：" + "、".join(("密钥" if k == "ai_api_key" else k) for k in ai_changed),
                      {"keys": ai_changed, "ai_enabled": bool(out.get("ai_enabled")), "provider": out.get("ai_provider"),
                       "model": out.get("ai_model"), "base_url_host": host, "api_key_changed": "ai_api_key" in ai_changed})
+        vision_changed = [k for k in changed if k.startswith("vision_")]
+        if vision_changed:
+            try:
+                vhost = urlsplit(out.get("vision_base_url") or "").hostname or ""
+            except Exception:
+                vhost = ""
+            self.log("vision_config_update",
+                     "更新视觉模型（本地 Ollama）配置：" + "、".join(vision_changed),
+                     {"keys": vision_changed, "vision_enabled": bool(out.get("vision_enabled")),
+                      "provider": out.get("vision_provider"), "model": out.get("vision_model"),
+                      "base_url_host": vhost, "timeout": out.get("vision_timeout"),
+                      "writer": out.get("vision_writer")})
+        dl_changed = [k for k in changed if k.startswith("download_")]
+        if dl_changed:
+            self.log("download_config_update",
+                     "更新下载文件设置（全局）：" + "、".join(dl_changed),
+                     {"keys": dl_changed, "mode": out.get("download_mode"), "dir": out.get("download_dir"),
+                      "conflict": out.get("download_conflict"), "open": bool(out.get("download_open"))})
+        fa_changed = [k for k in changed if k.startswith("fault_auto_")]
+        if fa_changed:
+            self.log("fault_auto_update",
+                     "更新故障自动处理设置：" + "、".join(fa_changed),
+                     {"keys": fa_changed, "auto_fix": bool(out.get("fault_auto_fix")),
+                      "provider": out.get("fault_auto_provider")})
+        st_changed = [k for k in changed if k.startswith("steward_ai_")]
+        if st_changed:
+            try:
+                shost = urlsplit(out.get("steward_ai_base_url") or "").hostname or ""
+            except Exception:
+                shost = ""
+            self.log("steward_ai_config_update",
+                     "更新智能管家 AI 配置：" + "、".join(("密钥" if k == "steward_ai_api_key" else k) for k in st_changed),
+                     {"keys": st_changed, "steward_ai_enabled": bool(out.get("steward_ai_enabled")),
+                      "provider": out.get("steward_ai_provider"), "model": out.get("steward_ai_model"),
+                      "base_url_host": shost, "api_key_changed": "steward_ai_api_key" in st_changed,
+                      "daily_budget": out.get("steward_ai_daily_budget")})
         return {k: v for k, v in self.get_settings().items() if k != "updated_at"}
 
     # ---- paths ----
@@ -428,7 +866,7 @@ class Core:
     # ---- 软件日志（哈希链） ----
     @staticmethod
     def _tail_event(path):
-        """只读文件尾部取最后一条有效事件（O(1) 而非读整文件）；尾部损坏返回 None。"""
+        """从文件尾部向前找最后一条有效事件；单条事件超过 64KiB 时逐步扩大窗口。"""
         try:
             size = os.path.getsize(path)
         except OSError:
@@ -437,46 +875,53 @@ class Core:
             return None
         try:
             with open(path, "rb") as f:
-                if size > 65536:
-                    f.seek(size - 65536)
-                    data = f.read()
-                    cut = data.find(b"\n")
-                    data = data[cut + 1:] if cut >= 0 else data
-                else:
-                    data = f.read()
+                pos, buf = size, b""
+                while pos > 0:
+                    step = min(65536, pos)
+                    pos -= step
+                    f.seek(pos)
+                    buf = f.read(step) + buf
+                    data = buf
+                    if pos > 0:
+                        cut = data.find(b"\n")
+                        if cut < 0:
+                            continue
+                        data = data[cut + 1:]
+                    for raw in reversed(data.decode("utf-8", errors="replace").splitlines()):
+                        raw = raw.strip()
+                        if not raw:
+                            continue
+                        try:
+                            ev = json.loads(raw)
+                        except Exception:
+                            continue          # 跳过损坏行，继续向前找最后一条有效事件
+                        if isinstance(ev, dict):
+                            return ev
+                    if pos == 0:
+                        break
         except OSError:
             return None
-        for raw in reversed(data.decode("utf-8", errors="replace").splitlines()):
-            raw = raw.strip()
-            if not raw:
-                continue
-            try:
-                ev = json.loads(raw)
-            except Exception:
-                continue          # 跳过损坏行，继续向前找最后一条有效事件
-            if isinstance(ev, dict):
-                return ev
-            continue
         return None
 
     def _append_chained(self, path, fields):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        prev, seq = GENESIS, 1
-        last = self._tail_event(path)
-        if last:
-            try:
-                seq = int(last.get("seq", 0)) + 1
-                prev = str(last.get("event_hash") or GENESIS)
-            except (TypeError, ValueError):
-                prev, seq = GENESIS, 1
-        ev = {"seq": seq, "at": now_iso(), "actor": "human:owner"}
-        ev.update(fields)
-        ev["prev_hash"] = prev
-        ev["event_hash"] = "sha256:" + sha256_hex(prev + "\n" + canon({k: v for k, v in ev.items() if k != "event_hash"}))
-        with open(path, "a", encoding="utf-8", newline="\n") as f:
-            f.write(json.dumps(ev, ensure_ascii=False) + "\n")
-            f.flush()
-        return ev
+        with _LOG_CHAIN_LOCK:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            prev, seq = GENESIS, 1
+            last = self._tail_event(path)
+            if last:
+                try:
+                    seq = int(last.get("seq", 0)) + 1
+                    prev = str(last.get("event_hash") or GENESIS)
+                except (TypeError, ValueError):
+                    prev, seq = GENESIS, 1
+            ev = {"seq": seq, "at": now_iso(), "actor": "human:owner"}
+            ev.update(fields)
+            ev["prev_hash"] = prev
+            ev["event_hash"] = "sha256:" + sha256_hex(prev + "\n" + canon({k: v for k, v in ev.items() if k != "event_hash"}))
+            with open(path, "a", encoding="utf-8", newline="\n") as f:
+                f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+                f.flush()
+            return ev
 
     def log(self, action, summary, detail=None):
         fields = {"action": action, "summary": summary}
@@ -594,9 +1039,15 @@ class Core:
             return {"mode": "sensitive", "raw_mode": None, "verified": False, "reason": "policy_unverified", "generation": 0}
         if info.get("library_id") != lib_id:
             return {"mode": "sensitive", "raw_mode": None, "verified": False, "reason": "policy_unverified", "generation": 0}
-        mirror = entry.get("egress") or {}
+        mirror = entry.get("egress")
+        if not isinstance(mirror, dict):
+            return {"mode": "sensitive", "raw_mode": mode, "verified": False, "reason": "policy_unverified", "generation": gen}
         h = self.policy_hash(lib_id, mode, gen, upd)
-        if not (mirror.get("mode") == mode and int(mirror.get("generation", -1)) == gen and mirror.get("updated_at") == upd and mirror.get("policy_hash") == h):
+        try:
+            mirror_gen = int(mirror.get("generation", -1))
+        except (TypeError, ValueError):
+            mirror_gen = -1
+        if not (mirror.get("mode") == mode and mirror_gen == gen and mirror.get("updated_at") == upd and mirror.get("policy_hash") == h):
             return {"mode": "sensitive", "raw_mode": mode, "verified": False, "reason": "policy_unverified", "generation": gen}
         return {"mode": mode, "raw_mode": mode, "verified": True, "reason": "verified", "generation": gen}
 
@@ -643,13 +1094,16 @@ class Core:
     def create_library(self, name, description="", mode="standard"):
         name = ("" if name is None else str(name)).strip()
         description = "" if description is None else str(description)
-        if not name or re.search(r'[\\/:*?"<>|]', name) or name in (".", ".."):
+        if (not name or re.search(r'[\\/:*?"<>|\x00-\x1f]', name) or name in (".", "..")
+                or name.endswith(".") or name.split(".", 1)[0].rstrip(" ").upper() in _WINDOWS_RESERVED):
             raise ApiError("bad_library_name", "库名不能为空，且不能包含 \\ / : * ? \" < > |", 400)
         reg = self._registry()
         if any(e["name"] == name for e in reg["libraries"]):
             raise ApiError("library_exists", "同名知识库已存在", 409)
         if mode not in ("standard", "sensitive"):
             raise ApiError("bad_mode", "mode 只能是 standard 或 sensitive", 400)
+        if name == SENSITIVE_VAULT_NAME and mode != "sensitive":
+            raise ApiError("bad_library_name", "「敏感资料库」为系统保留名称，只能以敏感模式创建", 400)
         lib_id = "lib_" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
         while any(e.get("library_id") == lib_id for e in reg["libraries"]):
             lib_id = "lib_" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
@@ -688,10 +1142,14 @@ class Core:
         if eff_before["mode"] == "sensitive" and mode == "standard":
             if ("" if confirm_name is None else str(confirm_name)).strip() != entry["name"]:
                 raise ApiError("confirm_name_required", "把敏感库改回通用库需要输入库名确认", 400)
-        old_eg = info.get("egress") or {}
+        old_eg = info.get("egress") if isinstance(info.get("egress"), dict) else {}
         if old_eg.get("mode") == mode and eff_before["verified"]:
             raise ApiError("same_mode", "当前已是该策略", 400)
-        gen = int(old_eg.get("generation", 0) or 0) + 1
+        try:
+            old_gen = int(old_eg.get("generation", 0) or 0)
+        except (TypeError, ValueError):
+            old_gen = 0
+        gen = max(old_gen, int(eff_before.get("generation") or 0), 0) + 1
         ts = now_iso()
         change_id = "egc_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + rand_code()
         info["egress"] = {"mode": mode, "generation": gen, "policy_version": POLICY_VERSION,
@@ -709,13 +1167,14 @@ class Core:
         category = (category or "").strip()
         if not category or category == "未分类":
             return "00_收件箱"
+        key = clean_title(category.replace("/", "__"), 20)
         existing = {}
         for name in os.listdir(lib_dir):
             m = re.match(r"^(\d{2})_(.+)$", name)
             if os.path.isdir(os.path.join(lib_dir, name)) and m and m.group(1) not in ("99",):
                 existing.setdefault(m.group(2), name)
-        if category in existing:
-            return existing[category]
+        if key in existing:
+            return existing[key]
         used = set()
         for name in os.listdir(lib_dir):
             m = re.match(r"^(\d{2})_", name)
@@ -724,7 +1183,7 @@ class Core:
         n = 1
         while n in used:
             n += 1
-        return f"{n:02d}_{clean_title(category, 20)}"
+        return f"{n:02d}_{key}"
 
     def _item_dir(self, lib_dir, lib_name, fm):
         cat = self._category_dir(lib_dir, fm.get("category"))
@@ -734,7 +1193,7 @@ class Core:
         return os.path.join(lib_dir, cat, topic, folder)
 
     # ---- 索引 ----
-    def _index_put(self, lib_id, fm, body, path, meta=None):
+    def _index_put(self, lib_id, fm, body, path, meta=None, commit=True):
         tags = " ".join(fm.get("tags") or [])
         self.db.execute("INSERT OR REPLACE INTO docs VALUES(?,?,?,?,?,?,?,?,?,?)",
                         (fm["id"], lib_id, fm.get("title", ""), body, tags, fm.get("category", ""),
@@ -742,13 +1201,15 @@ class Core:
         self.db.execute("DELETE FROM docs_fts WHERE id=?", (fm["id"],))
         self.db.execute("INSERT INTO docs_fts(id,title,body,tags) VALUES(?,?,?,?)",
                         (fm["id"], fm.get("title", ""), body, tags))
-        self.db.commit()
+        if commit:
+            self.db.commit()
 
-    def _index_drop(self, item_id):
+    def _index_drop(self, item_id, commit=True):
         self.db.execute("DELETE FROM docs WHERE id=?", (item_id,))
         self.db.execute("DELETE FROM docs_fts WHERE id=?", (item_id,))
         self._drop_elements(item_id)
-        self.db.commit()
+        if commit:
+            self.db.commit()
 
     # ---- 元素索引（与条目索引同构，独立检索） ----
     def _drop_elements(self, parent_id):
@@ -757,7 +1218,7 @@ class Core:
             self.db.execute("DELETE FROM elements_fts WHERE el_id=?", (eid,))
         self.db.execute("DELETE FROM elements WHERE parent_id=?", (parent_id,))
 
-    def _index_elements(self, lib_id, parent_id, folder, el_meta):
+    def _index_elements(self, lib_id, parent_id, folder, el_meta, commit=True):
         """重建某父条目的元素索引：读 元素/…/内容.md 正文写入 elements + elements_fts。"""
         self._drop_elements(parent_id)
         for el in el_meta or []:
@@ -776,34 +1237,39 @@ class Core:
                  el.get("title") or "", body_e, os.path.relpath(p, self.root).replace("\\", "/") if p else "", ""))
             self.db.execute("INSERT INTO elements_fts(el_id,parent_id,title,body) VALUES(?,?,?,?)",
                             (el.get("el_id"), parent_id, el.get("title") or "", body_e))
-        self.db.commit()
+        if commit:
+            self.db.commit()
 
     def reindex(self):
+        """从磁盘全量重建搜索索引：整轮只提交一次事务（逐条 commit 在 Windows 上每次约 0.26 秒）。"""
         self.db.execute("DELETE FROM docs")
         self.db.execute("DELETE FROM docs_fts")
         self.db.execute("DELETE FROM elements")
         self.db.execute("DELETE FROM elements_fts")
         self.db.commit()
         reg = self._registry()
-        for e in reg.get("libraries", []):
-            ldir = os.path.join(self.root, *e["path"].split("/"))
-            if not os.path.isdir(ldir):
-                continue
-            for dp, dns, fns in os.walk(ldir):
-                if "99_回收站" in dp.replace("\\", "/").split("/"):
-                    dns[:] = []            # 回收站里的条目不再进索引（移入回收站 = 摘索引 + 移夹）
+        try:
+            for e in reg.get("libraries", []):
+                ldir = os.path.join(self.root, *e["path"].split("/"))
+                if not os.path.isdir(ldir):
                     continue
-                if "正文.md" in fns:
-                    p = os.path.join(dp, "正文.md")
-                    try:
-                        with open(p, "r", encoding="utf-8") as f:
-                            fm, body = parse_md(f.read())
-                        self._index_put(e["library_id"], fm, body, os.path.relpath(dp, self.root).replace("\\", "/"))
-                        mf = read_json(os.path.join(dp, "清单.json"), None)
-                        if isinstance(mf, dict) and mf.get("elements"):
-                            self._index_elements(e["library_id"], fm["id"], dp, mf.get("elements"))
-                    except Exception:
-                        pass
+                for dp, dns, fns in os.walk(ldir):
+                    if "99_回收站" in dp.replace("\\", "/").split("/"):
+                        dns[:] = []            # 回收站里的条目不再进索引（移入回收站 = 摘索引 + 移夹）
+                        continue
+                    if "正文.md" in fns:
+                        p = os.path.join(dp, "正文.md")
+                        try:
+                            with open(p, "r", encoding="utf-8") as f:
+                                fm, body = parse_md(f.read())
+                            self._index_put(e["library_id"], fm, body, os.path.relpath(dp, self.root).replace("\\", "/"), commit=False)
+                            mf = read_json(os.path.join(dp, "清单.json"), None)
+                            if isinstance(mf, dict) and mf.get("elements"):
+                                self._index_elements(e["library_id"], fm["id"], dp, mf.get("elements"), commit=False)
+                        except Exception:
+                            pass
+        finally:
+            self.db.commit()
 
     def _path_of(self, item_id):
         row = self.db.execute("SELECT path FROM docs WHERE id=?", (item_id,)).fetchone()
@@ -915,9 +1381,12 @@ class Core:
             res["state"] = "active"
         return res
 
-    def get_item(self, item_id, ctx=None):
-        folder = self._path_of(item_id)
+    def get_item(self, item_id, ctx=None, folder=None):
+        folder = folder or self._path_of(item_id)
         fm, body, manifest = self._read_item(folder)
+        if isinstance(ctx, dict):
+            # 同一请求内已读到的条目原始数据（目录 / 头信息 / 正文 / 清单），供列表补齐等后续步骤复用，避免重复读盘
+            ctx.setdefault("_items", {})[item_id] = (folder, fm, body, manifest)
         if not fm.get("id") or not fm.get("title"):
             raise ApiError("bad_markdown", "正文.md 缺少 id 或 title", 500)
         cur = content_hash(fm, body)
@@ -944,7 +1413,21 @@ class Core:
                 "tags": fm.get("tags", []), "version": fm.get("version", 1), "created": fm.get("created"),
                 "updated": fm.get("updated"), "content_hash": cur, "body": body,
                 "library_id": lib_id, "library_name": lib_name, "library_mode": eff["mode"],
-                "whitelist": wl, "folder": os.path.relpath(folder, self.root).replace("\\", "/")}
+                "whitelist": wl, "folder": os.path.relpath(folder, self.root).replace("\\", "/"),
+                "archived": bool(fm.get("archived")), "archived_at": fm.get("archived_at"),
+                "archived_by": fm.get("archived_by"), "archive_reason": fm.get("archive_reason")}
+
+    def _is_archived(self, item_id):
+        """软归档是正交生命周期标记，不改变原目录与版本链。"""
+        try:
+            folder = self._path_of(item_id)
+            manifest = read_json(os.path.join(folder, "清单.json"), {}) or {}
+            if "archived" in manifest:
+                return bool(manifest.get("archived"))
+            fm, _, _ = self._read_item(folder)
+            return bool(fm.get("archived"))
+        except (ApiError, OSError, ValueError):
+            return False
 
     @staticmethod
     def security_of(fm):
@@ -959,7 +1442,7 @@ class Core:
             raise ApiError("bad_security_level", "security_level 只能是 public / internal / private / confidential", 400)
         return level
 
-    def list_items(self, lib_id=None, limit=500, tag=None, security_level=None):
+    def list_items(self, lib_id=None, limit=500, tag=None, security_level=None, ctx=None):
         reg = self._registry()
         if not lib_id:
             lib_id = reg.get("current_library_id")
@@ -969,13 +1452,17 @@ class Core:
             limit = 500
         q_limit = 2000 if (tag or security_level) else limit
         rows = self.db.execute("SELECT id FROM docs WHERE library_id=? ORDER BY updated DESC LIMIT ?", (lib_id or "", q_limit)).fetchall()
-        ctx = {"reg": reg}   # 同一请求内缓存库信息与策略判定，避免逐条重复读盘
+        if ctx is None:
+            ctx = {}   # 同一请求内缓存库信息与策略判定，避免逐条重复读盘
+        ctx.setdefault("reg", reg)
         out = []
         tf = str(tag).strip().casefold() if tag else None
         for (iid,) in rows:
             try:
                 it = self.get_item(iid, ctx=ctx)
             except (ApiError, OSError, sqlite3.Error):
+                continue
+            if it.get("archived"):
                 continue
             if tf and not any(str(t).strip().casefold() == tf for t in (it.get("tags") or [])):
                 continue
@@ -1046,6 +1533,12 @@ class Core:
             parts = [p for p in rel.split("/") if p]
             if len(parts) < 2 or parts[0] not in EXTRA_DIRS or any(p in (".", "..") for p in parts) or ":" in rel:
                 raise ApiError("bad_extras", "附属文件只能写入 扩展/ 或 附件/ 目录", 400)
+            # Windows 文件名规则：不能含 <>:"|?* 与控制字符、不能以点/空格结尾、不能是保留设备名；
+            # 这些名称会让落盘 open() 抛 OSError（接口变 500）或被子系统归一化改写路径。
+            for p in parts:
+                if (p != p.rstrip(" .") or re.search(r'[<>"|?*\x00-\x1f]', p)
+                        or p.split(".", 1)[0].rstrip(" ").upper() in _WINDOWS_RESERVED):
+                    raise ApiError("bad_extras", "附属文件路径包含不合法的文件名：" + p[:40], 400)
             if isinstance(data, str):
                 data = data.encode("utf-8")
             elif isinstance(data, (bytes, bytearray)):
@@ -1058,10 +1551,19 @@ class Core:
     # ---- 库归属工具（敏感资料库 / 移动条目） ----
     def _ensure_sensitive_vault(self):
         """私密 / 机密条目归入的敏感库：优先已有「敏感资料库」，否则自动创建（sensitive）。"""
-        for e in self._registry().get("libraries", []):
-            if e.get("name") == SENSITIVE_VAULT_NAME:
+        reg = self._registry()
+        for e in reg.get("libraries", []):
+            # 不能只按名字识别：普通库恰好同名时，必须另建真正的敏感库，
+            # 否则 private 条目会落进 standard 库并可被导出。
+            if e.get("name") == SENSITIVE_VAULT_NAME and self.effective_egress(e["library_id"], reg)["mode"] == "sensitive":
                 return e["library_id"]
-        entry = self.create_library(SENSITIVE_VAULT_NAME, "私密 / 机密条目自动归入（禁止导出与出网）", mode="sensitive")
+        name = SENSITIVE_VAULT_NAME
+        names = {e.get("name") for e in reg.get("libraries", [])}
+        n = 2
+        while name in names:
+            name = f"{SENSITIVE_VAULT_NAME}_{n}"
+            n += 1
+        entry = self.create_library(name, "私密 / 机密条目自动归入（禁止导出与出网）", mode="sensitive")
         return entry["library_id"]
 
     def _standard_library_id(self, prefer=None):
@@ -1099,10 +1601,11 @@ class Core:
         ev = self._item_event(target, "move_library", {"from": old_lib_id, "to": target_lib_id, "reason": str(reason or "")[:100]})
         manifest["log_head"] = ev["event_hash"]
         write_json_atomic(os.path.join(target, "清单.json"), manifest)
-        self._index_drop(item_id)
-        self._index_put(target_lib_id, fm, body, os.path.relpath(target, self.root).replace("\\", "/"))
+        self._index_drop(item_id, commit=False)
+        self._index_put(target_lib_id, fm, body, os.path.relpath(target, self.root).replace("\\", "/"), commit=False)
         if manifest.get("elements"):
-            self._index_elements(target_lib_id, item_id, target, manifest.get("elements"))
+            self._index_elements(target_lib_id, item_id, target, manifest.get("elements"), commit=False)
+        self.db.commit()
         self.log("item_move", f"条目「{fm.get('title', item_id)}」移入知识库「{new_e['name']}」",
                  {"item_id": item_id, "from": old_lib_id, "to": target_lib_id, "reason": str(reason or "")[:100]})
         return target
@@ -1110,6 +1613,8 @@ class Core:
     def create_item(self, lib_id, title, body, category="", topic="", tags=None,
                     type=None, source=None, extras=None, event_action=None, event_detail=None,
                     security_level=None, confirm_sensitive=False, compliance_report=None, elements=None):
+        if not isinstance(confirm_sensitive, bool):
+            raise ApiError("bad_request", "confirm_sensitive 必须为布尔值 true/false", 400)
         title = ("" if title is None else str(title)).strip()
         category = ("" if category is None else str(category)).strip()
         topic = ("" if topic is None else str(topic)).strip()
@@ -1239,9 +1744,11 @@ class Core:
             if os.path.isdir(tmp):
                 shutil.rmtree(tmp, ignore_errors=True)   # 失败不留半成品
             raise
-        self._index_put(lib_id, fm, body, os.path.relpath(final, self.root).replace("\\", "/"))
+        self._index_put(lib_id, fm, body, os.path.relpath(final, self.root).replace("\\", "/"), commit=False)
         if el_meta:
-            self._index_elements(lib_id, fm["id"], final, el_meta)
+            self._index_elements(lib_id, fm["id"], final, el_meta, commit=False)
+        self.db.commit()
+        if el_meta:
             self.log("split_apply", f"混合内容按章节拆分为 {len(el_meta)} 个元素：「{title}」",
                      {"item_id": fm["id"], "library_id": lib_id, "elements": len(el_meta),
                       "classes": sorted({e["type"] for e in el_meta})})
@@ -1256,9 +1763,8 @@ class Core:
         folder = self._path_of(item_id)
         fm, body, manifest = self._read_item(folder)
         if expected_version is not None:
-            try:
-                exp = int(expected_version)
-            except (TypeError, ValueError):
+            exp = strict_int(expected_version)
+            if exp is None:
                 raise ApiError("bad_request", "expected_version 必须为整数", 400)
             if exp != int(fm.get("version", 1)):
                 raise ApiError("version_conflict", "条目已被修改（版本不一致），请刷新后重试", 409)
@@ -1293,16 +1799,67 @@ class Core:
         manifest.update({"title": fm["title"], "category": fm.get("category", ""), "topic": fm.get("topic", ""),
                          "tags": fm.get("tags", []), "version": fm["version"], "updated": fm["updated"], "content_hash": new_hash})
         write_json_atomic(os.path.join(folder, "清单.json"), manifest)
-        self._item_event(folder, "edit", {"version": fm["version"]})
+        ev = self._item_event(folder, "edit", {"version": fm["version"]})
+        manifest["log_head"] = ev["event_hash"]
+        write_json_atomic(os.path.join(folder, "清单.json"), manifest)
         if os.path.normcase(target) != os.path.normcase(old_folder):
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.move(old_folder, target)
             folder = target
-        self._index_put(lib_id, fm, body, os.path.relpath(folder, self.root).replace("\\", "/"))
+        self._index_put(lib_id, fm, body, os.path.relpath(folder, self.root).replace("\\", "/"), commit=False)
         if manifest.get("elements"):
-            self._index_elements(lib_id, item_id, folder, manifest.get("elements"))
+            self._index_elements(lib_id, item_id, folder, manifest.get("elements"), commit=False)
+        self.db.commit()
         self.log("item_edit", f"编辑条目「{fm['title']}」到 v{fm['version']}", {"item_id": item_id, "version": fm["version"]})
         return self.get_item(item_id)
+
+    def set_archived(self, item_id, archived, expected_version=None, actor="", reason=""):
+        """MCP 软归档/恢复：原地保留目录、正文、附件和全部历史版本。
+
+        不经过 update_item，因为归档是独立生命周期操作，且必须保留原密级/白名单绑定。
+        """
+        with self.lock:
+            folder = self._path_of(item_id)
+            fm, body, manifest = self._read_item(folder)
+            if expected_version is not None:
+                exp = strict_int(expected_version)
+                if exp is None:
+                    raise ApiError("bad_request", "expected_version 必须为整数", 400)
+                if exp != int(fm.get("version", 1)):
+                    raise ApiError("version_conflict", "条目已被修改（版本不一致），请刷新后重试", 409)
+            if bool(fm.get("archived")) == bool(archived):
+                return self.get_item(item_id)
+            ts = now_iso()
+            fm["version"] = int(fm.get("version", 1)) + 1
+            fm["updated"] = ts
+            if archived:
+                fm.update({"archived": True, "archived_at": ts, "archived_by": str(actor or "mcp")[:80],
+                           "archive_reason": str(reason or "").strip()[:500],
+                           "archive_expected_version": expected_version if expected_version is not None else ""})
+            else:
+                for k in ("archived", "archived_at", "archived_by", "archive_reason", "archive_expected_version"):
+                    fm.pop(k, None)
+            fm["content_hash"] = content_hash(fm, body)
+            md = dump_md(fm, body)
+            write_text_atomic(os.path.join(folder, "正文.md"), md)
+            write_text_atomic(os.path.join(folder, "版本", f"v{fm['version']:04d}.md"), md)
+            for k in ("archived", "archived_at", "archived_by", "archive_reason", "archive_expected_version"):
+                if k in fm:
+                    manifest[k] = fm[k]
+                else:
+                    manifest.pop(k, None)
+            manifest.update({"version": fm["version"], "updated": ts, "content_hash": fm["content_hash"]})
+            ev = self._item_event(folder, "archive" if archived else "restore",
+                                  {"version": fm["version"], "reason": str(reason or "")[:500], "by": str(actor or "mcp")[:80]})
+            manifest["log_head"] = ev["event_hash"]
+            write_json_atomic(os.path.join(folder, "清单.json"), manifest)
+            self._index_put(self._lib_of_path(folder)[0], fm, body,
+                            os.path.relpath(folder, self.root).replace("\\", "/"), commit=False)
+            self.db.commit()
+            self.log("item_archive" if archived else "item_restore",
+                     ("归档" if archived else "恢复") + f"条目「{fm.get('title', item_id)}」",
+                     {"item_id": item_id, "version": fm["version"], "actor": str(actor or "mcp")[:80]})
+            return self.get_item(item_id)
 
     # ---- 白名单（v0.3 起 = 受软件保护：禁止导出、不被外部 AI 引用/分析） ----
     def mark_whitelist(self, item_id, scopes=None, reason="", auto=False):
@@ -1355,7 +1912,9 @@ class Core:
         self.log("whitelist_unmark", f"条目移出白名单（解除保护），新保密级别：{SEC_LEVEL_LABEL[lvl]}：「{fm.get('title', item_id)}」",
                  {"item_id": item_id, "mark_id": old_id, "new_security_level": lvl})
         if cur_lvl != lvl:
-            self._item_event(folder, "security_level_change", {"from": cur_lvl, "to": lvl, "via": "whitelist_clear"})
+            ev2 = self._item_event(folder, "security_level_change", {"from": cur_lvl, "to": lvl, "via": "whitelist_clear"})
+            manifest["log_head"] = ev2["event_hash"]
+            write_json_atomic(os.path.join(folder, "清单.json"), manifest)
             self.log("security_level_change", f"条目保密级别：{SEC_LEVEL_LABEL[cur_lvl]} → {SEC_LEVEL_LABEL[lvl]}",
                      {"item_id": item_id, "from": cur_lvl, "to": lvl})
         if lvl == "private":
@@ -1381,6 +1940,8 @@ class Core:
     # ---- 条目保密级别（security_level） ----
     def set_security_level(self, item_id, level, confirm=False):
         """改条目保密级别。私密/机密且当前不在敏感库时需 confirm；机密自动加入受保护白名单。"""
+        if not isinstance(confirm, bool):
+            raise ApiError("bad_request", "confirm 必须为布尔值 true/false", 400)
         lvl = self.norm_security_level(level)
         folder = self._path_of(item_id)
         fm, body, manifest = self._read_item(folder)
@@ -1424,7 +1985,7 @@ class Core:
         lib_id, lib_name = self._lib_of_path(folder)
         eff = self.effective_egress(lib_id)
         if wl["state"] != "unmarked":
-            self.log("export_blocked", f"拒绝导出：条目「{fm.get('title', item_id)}」处于受保护白名单", 
+            self.log("export_blocked", f"拒绝导出：条目「{fm.get('title', item_id)}」处于受保护白名单",
                      {"item_id": item_id, "code": "protected_whitelist", "format": fmt})
             raise ApiError("export_blocked",
                            "该条目处于「受软件保护」状态（白名单）：禁止导出；如需导出，请先移出白名单并选择新的保密级别", 403)
@@ -1468,6 +2029,100 @@ class Core:
         return out
 
     # ---- 检索 ----
+    @staticmethod
+    def _fallback_units(q):
+        """把未命中的自然词拆成原词与中文二元组；只用于召回回退。"""
+        units, seen = [], set()
+        for token in re.findall(r"[A-Za-z0-9_]+|[\u3400-\u4dbf\u4e00-\u9fff]+", (q or "").lower()):
+            parts = [token] if len(token) >= 2 else []
+            if len(token) >= 3 and re.fullmatch(r"[\u3400-\u4dbf\u4e00-\u9fff]+", token):
+                parts += [token[i:i + 2] for i in range(len(token) - 1)]
+            for part in parts:
+                if part not in seen:
+                    seen.add(part)
+                    units.append(part)
+            if len(units) >= 96:
+                break
+        return units[:96]
+
+    @staticmethod
+    def _fallback_snippet(body, units):
+        text = body or ""
+        low = text.lower()
+        positions = [pos for pos in (low.find(u) for u in units) if pos >= 0]
+        if not positions:
+            return text[:140].replace("\n", " ")
+        pos = min(positions)
+        return text[max(0, pos - 30):max(0, pos - 30) + 140].replace("\n", " ")
+
+    def _fallback_search(self, q, lib_id, limit, kind):
+        """精确 FTS/LIKE 无命中时，按原词/二元组覆盖与频次找回相关条目。
+
+        召回后仍复用原有结果字段，不返回内部打分；范围限定为同一知识库。
+        """
+        units = self._fallback_units(q)
+        if not units:
+            return []
+        table = "elements e" if kind == "element" else "docs"
+        # 检索文本与既有 FTS/LIKE 的可见范围一致：条目标题/正文/标签，元素标题/正文。
+        cols = ["e.title", "e.body"] if kind == "element" else ["title", "body", "coalesce(tags, '')"]
+        searchable = "(lower(" + " || ' ' || ".join("coalesce(" + c + ", '')" for c in cols) + "))"
+        where = " OR ".join("instr(" + searchable + ", ?) > 0" for _ in units)
+        score = " + ".join("(instr(" + searchable + ", ?) > 0)" for _ in units)
+        id_col = "e.el_id" if kind == "element" else "id"
+        pool = min(max(limit * 8, 200), 500)
+        sql = ("SELECT " + id_col + " FROM " + table + " WHERE library_id = ? AND (" + where + ") "
+               "ORDER BY (" + score + ") DESC, updated DESC, " + id_col + " LIMIT ?")
+        try:
+            ids = [r[0] for r in self.db.execute(sql, [lib_id or ""] + units + units + [pool]).fetchall()]
+        except sqlite3.Error:
+            return []
+        if not ids:
+            return []
+        marks = ",".join("?" for _ in ids)
+        if kind == "element":
+            found = self.db.execute(
+                "SELECT e.el_id, e.parent_id, e.title, e.type, e.body, d.title, d.category, d.topic, d.version, d.updated "
+                "FROM elements e JOIN docs d ON d.id = e.parent_id WHERE e.el_id IN (" + marks + ")", ids).fetchall()
+            details = {r[0]: r for r in found}
+        else:
+            found = self.db.execute(
+                "SELECT id, title, category, topic, version, updated, body, coalesce(tags, '') FROM docs "
+                "WHERE id IN (" + marks + ")", ids).fetchall()
+            details = {r[0]: r for r in found}
+        ranked = []
+        for order, cid in enumerate(ids):
+            r = details.get(cid)
+            if not r:
+                continue
+            if kind == "element":
+                probe = (r[2] + " " + (r[4] or "")).lower()
+            else:
+                probe = (r[1] + " " + (r[6] or "") + " " + (r[7] or "")).lower()
+            counts = [probe.count(u) for u in units]
+            matched = sum(1 for c in counts if c)
+            if not matched:
+                continue
+            # 覆盖的不同单元数优先；同覆盖时比较封顶后的命中频次，防止高频泛词压过精确主题。
+            ranked.append(((-matched, -sum(min(c, 8) for c in counts), order), cid, r))
+        ranked.sort(key=lambda item: item[0])
+        out = []
+        for _, cid, r in ranked:
+            if kind == "element":
+                if self._is_archived(r[1]):
+                    continue
+                out.append({"id": r[1], "el_id": r[0], "kind": "element", "title": r[2], "el_type": r[3],
+                            "parent_title": r[5], "category": r[6], "topic": r[7], "version": r[8],
+                            "updated": r[9], "snippet": self._fallback_snippet(r[4], units)})
+            else:
+                if self._is_archived(cid):
+                    continue
+                out.append({"id": r[0], "title": r[1], "category": r[2], "topic": r[3], "version": r[4],
+                            "updated": r[5], "snippet": self._fallback_snippet(r[6], units)})
+            if len(out) >= limit:
+                break
+        return out
+
     def search(self, q, lib_id=None, limit=50):
         q = (q or "").strip()
         reg = self._registry()
@@ -1500,6 +2155,8 @@ class Core:
                 (q, lib_id or "", like, like, like, limit))
             rows = [{"id": r[0], "title": r[1], "category": r[2], "topic": r[3], "version": r[4],
                      "updated": r[5], "snippet": (r[6] or "").replace("\n", " ")} for r in cur.fetchall()]
+        if not rows:
+            rows = self._fallback_search(q, lib_id, limit, "docs")
         # 元素命中（混合内容拆分后的子条目）：独立检索，结果带 el_id 与父条目 id
         el_rows = []
         if len(q) >= 3:
@@ -1526,7 +2183,9 @@ class Core:
             el_rows = [{"id": r[1], "el_id": r[0], "kind": "element", "title": r[2], "el_type": r[3],
                         "parent_title": r[4], "category": r[5], "topic": r[6], "version": r[7],
                         "updated": r[8], "snippet": (r[9] or "").replace("\n", " ")} for r in cur.fetchall()]
-        rows = (rows + el_rows)[:limit]
+        if not el_rows:
+            el_rows = self._fallback_search(q, lib_id, limit, "element")
+        rows = [r for r in (rows + el_rows) if not self._is_archived(r.get("id") or r.get("parent_id"))][:limit]
         if lib_id:
             self.log("search", f"检索「{q}」命中 {len(rows)} 条（含元素 {len(el_rows)} 条）",
                      {"q": q, "hits": len(rows), "element_hits": len(el_rows), "library_id": lib_id})
@@ -1594,7 +2253,9 @@ class Core:
     # ---- 新建内容自动检索入口用 ----
     def stats(self):
         reg = self._registry()
+        ids = [r[0] for r in self.db.execute("SELECT id FROM docs").fetchall()]
+        active = [i for i in ids if not self._is_archived(i)]
+        elements = self.db.execute("SELECT el_id, parent_id FROM elements").fetchall()
         return {"libraries": len(reg.get("libraries", [])), "current_library_id": reg.get("current_library_id"),
-                "items": self.db.execute("SELECT COUNT(*) FROM docs").fetchone()[0],
-                "elements": self.db.execute("SELECT COUNT(*) FROM elements").fetchone()[0],
+                "items": len(active), "elements": sum(1 for _, pid in elements if not self._is_archived(pid)),
                 "log_chain": self._verify_chain_cached(self.log_path)}

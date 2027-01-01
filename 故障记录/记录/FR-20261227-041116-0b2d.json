@@ -1,0 +1,53 @@
+{
+  "id": "FR-20261227-041116-0b2d",
+  "at": "2026-12-27T04:11:16+08:00",
+  "last_seen": "2026-12-27T04:15:43+08:00",
+  "source": "plugin",
+  "category": "plugin_asset",
+  "signature": "asset_too_large_img_zcool_cn",
+  "title": "网页采集插件：图片超过体积上限",
+  "symptom": "素材本地化：正文 45 张图片中 7 张未能本地化（图片超过体积上限），正文保留外链；可重试本地化，或由插件从浏览器当前页补采",
+  "error_log": "图片本地化结果：成功 38 / 共 45 张，失败 7 张，超出上限 0 张\n- https://img.zcool.cn/community/6b195f5c163a04ymzescya1722.gif → asset_too_large\n- https://img.zcool.cn/community/6b195f5c236f8dwjc5d59l9540.gif → asset_too_large\n- https://img.zcool.cn/community/6b195fa6302a2ptlruza606191.gif → asset_too_large\n--- 再次发生 ---\n图片本地化结果：成功 38 / 共 45 张，失败 7 张，超出上限 0 张\n- https://img.zcool.cn/community/6b195f5c163a04ymzescya1722.gif → asset_too_large\n- https://img.zcool.cn/community/6b195f5c236f8dwjc5d59l9540.gif → asset_too_large\n- https://img.zcool.cn/community/6b195fa6302a2ptlruza606191.gif → asset_too_large",
+  "evidence": {
+    "stage": "asset",
+    "code": "asset_too_large",
+    "host": "img.zcool.cn",
+    "device_id": "dev_73f1d0f3",
+    "device_name": "Chrome · Windows",
+    "allow_heal": true,
+    "asset_total": 45,
+    "asset_localized": 38,
+    "asset_failed": 7,
+    "item_id": "kb_20261227_0004",
+    "via": "browser_plugin",
+    "asset_reasons": [
+      "asset_too_large"
+    ]
+  },
+  "resolution": {
+    "type": "manual",
+    "action": "retry_once",
+    "steps": [
+      "根因：7 张站酷 GIF 动图实测 15.03–16.68 MB，超过当时单张图片 8 MB 上限 → asset_too_large",
+      "改 app/server/services/web_capture.py：普通图片上限 8 MB→800 MB；新增 GIF 单独 2000 MB（image_limit_for 按响应 MIME image/gif 或地址 .gif 判定）",
+      "同步关联上限：单页 200→2000 张、补采整批 40 MB→4000 MB、预取缓存 500 MB→8000 MB，extension/popup.js 抓图上限同步为 GIF 2000 MB / 普通 800 MB",
+      "重启归墟服务后对该条目执行「重试本地化」（或插件「从浏览器补采」），7 张 GIF 全部落盘、offline_ready=true"
+    ],
+    "result": "ok",
+    "notes": "用户登记已解决，实际解决方法见步骤",
+    "verified_at": "2026-12-27T16:29:02+08:00"
+  },
+  "status": "resolved",
+  "occurrences": 2,
+  "attempts": 1,
+  "hits": 1,
+  "tags": [
+    "插件",
+    "自动上报",
+    "plugin_asset",
+    "asset",
+    "asset_too_large"
+  ],
+  "related": [],
+  "app_version": "0.9.0"
+}

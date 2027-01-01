@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-and-test:
+    # 项目是 Windows 本地应用（DPAPI 密钥、Electron 桌面端），用 windows-latest 跑最贴近真实环境
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: 安装 Node 22（前端构建与语法检查用）
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 安装 Python 依赖（含固定版本 ruff）
+        shell: pwsh
+        run: |
+          python -m venv app/.venv
+          app/.venv/Scripts/python -m pip install --upgrade pip
+          app/.venv/Scripts/python -m pip install -r app/requirements.txt
+          app/.venv/Scripts/python -m pip install ruff==0.9.10
+
+      - name: 版本号一致性检查（VERSION 单一来源）
+        run: app/.venv/Scripts/python tools/bump_version.py --check
+
+      - name: Ruff 静态检查
+        run: app/.venv/Scripts/python -m ruff check .
+
+      - name: 前端 / 桌面端 JS 语法检查（node --check）
+        run: app/.venv/Scripts/python tools/check_js.py
+
+      - name: 构建前端指纹产物（esbuild 打包 app.js + modules）
+        run: |
+          npm install --no-save --no-package-lock esbuild@0.25.0
+          app/.venv/Scripts/python app/tools/build_frontend.py --esbuild node_modules/.bin/esbuild.cmd --node node
+
+      - name: 运行全部单元与契约测试（生成汇总报告）
+        run: app/.venv/Scripts/python tools/run_tests.py --report reports -j 4
+
+      - name: 上传测试汇总报告（Markdown + JSON）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: reports/
+          if-no-files-found: warn

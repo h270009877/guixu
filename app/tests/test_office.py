@@ -45,6 +45,17 @@ from config import RuntimeConfig                       # noqa: E402
 from core import Core                                  # noqa: E402
 from services import office_table                      # noqa: E402
 
+
+def _web_js():
+    """v0.30.0：app.js 拆成 ES Module（modules/*.js）后，静态契约按「入口 + 全部模块」的源码匹配。"""
+    _base = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
+    _paths = [os.path.join(_base, "app.js")]
+    _mdir = os.path.join(_base, "modules")
+    if os.path.isdir(_mdir):
+        _paths += [os.path.join(_mdir, _f) for _f in sorted(os.listdir(_mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in _paths)
+
+
 PASS, FAIL = [], []
 
 
@@ -212,17 +223,17 @@ def main():
 
         # ================= 0) 前端静态断言 =================
         idx = open(os.path.join(WEB, "index.html"), encoding="utf-8").read()
-        js = open(os.path.join(WEB, "app.js"), encoding="utf-8").read()
+        js = _web_js()
         ocs = open(os.path.join(WEB, "office-core.js"), encoding="utf-8").read()
         ogs = open(os.path.join(WEB, "office-grid.js"), encoding="utf-8").read()
         oca = open(os.path.join(WEB, "office-canvas.js"), encoding="utf-8").read()
         ocss = open(os.path.join(WEB, "office.css"), encoding="utf-8").read()
-        check("首页：v0.19.0 + 办公样式与六份编辑器脚本（core / grid / canvas / chart / mind / board）+ 思维导图 vendor 样式按顺序引入",
-              all(k in idx for k in ('href="/office.css?v=0.19.0"', 'src="/office-core.js?v=0.19.0"',
-                                     'src="/office-grid.js?v=0.19.0"', 'src="/office-canvas.js?v=0.19.0"',
-                                     'src="/office-chart.js?v=0.19.0"', 'src="/office-mind.js?v=0.19.0"',
-                                     'src="/office-board.js?v=0.19.0"',
-                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.19.0"',
+        check("首页：v0.20.0 + 办公样式与六份编辑器脚本（core / grid / canvas / chart / mind / board）+ 思维导图 vendor 样式按顺序引入",
+              all(k in idx for k in ('href="/office.css?v=0.20.0"', 'src="/office-core.js?v=0.20.0"',
+                                     'src="/office-grid.js?v=0.20.0"', 'src="/office-canvas.js?v=0.20.0"',
+                                     'src="/office-chart.js?v=0.20.0"', 'src="/office-mind.js?v=0.20.0"',
+                                     'src="/office-board.js?v=0.20.0"',
+                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.20.0"',
                                      'id="i-pen"', 'id="i-undo"', 'id="i-redo"', 'id="i-chart"', 'id="i-mind"', 'id="i-board"'))
               and idx.index("/office-core.js") < idx.index("/office-grid.js") < idx.index("/office-canvas.js")
               < idx.index("/office-chart.js") < idx.index("/office-mind.js") < idx.index("/office-board.js"), "")

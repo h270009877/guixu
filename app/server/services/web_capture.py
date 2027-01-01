@@ -6,7 +6,7 @@
   2. 同 URL 去重（本地查询 source.url，不联网）：默认跳过并返回已有条目信息；on_duplicate=new 才新建
   3. 出站策略检查：敏感库拒绝；出站网络请求总开关关闭拒绝（均写 egress_blocked，未访问目标）
   4. robots.txt 检查（禁止则不抓）
-  5. 静态抓取：仅 http/https；SSRF 防护（每次跳转都校验解析地址为公网）；超时 15s；最多 5 次跳转；
+  5. 静态抓取：仅 http/https；SSRF 防护（每次跳转都校验解析地址，并把连接固定到已校验的 IP）；超时 15s；最多 5 次跳转；
      只接收 HTML / PDF / DOCX / XLSX / PPTX / TXT；编码探测（响应头 → meta → utf-8 → gb18030）
   6. 内容抽取：
      - HTML：trafilatura 选主内容区、去导航/评论/广告 → Markdown（可保留正文图片，下载到 附件/assets/）
@@ -30,16 +30,17 @@ import threading
 import time
 import urllib.robotparser
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from html import unescape
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 
+import httpcore
 import httpx
 
 from core import ApiError, now_iso
-from services import page_modules
+from services import page_modules, prefetch_cache
 
 try:
     import trafilatura
@@ -52,8 +53,12 @@ except ImportError:
     pypdf = None
 
 UA_TOKEN = "Guixu"
+try:
+    from config import SERVER_VERSION as _SV
+except Exception:                                   # 独立脚本 / 单测导入失败时保持历史默认
+    _SV = "Guixu/0.9"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-      "Chrome/126.0 Safari/537.36 Guixu/0.9")
+      "Chrome/126.0 Safari/537.36 " + _SV)
 ACCEPT = "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.5"
 ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.6"
 HTML_CONTENT_TYPES = ("text/html", "application/xhtml+xml")
@@ -86,24 +91,45 @@ MEDIA_EXT_MIME = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/qui
                   ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac",
                   ".wav": "audio/wav", ".ogg": "audio/ogg", ".flac": "audio/flac"}
 
-MAX_HTML_BYTES = 5 * 1024 * 1024
+MAX_HTML_BYTES = 500 * 1024 * 1024      # 网页 HTML / TXT 单页上限 500 MB（v0.20.10；原 5 MB）
 MAX_DOC_BYTES = 20 * 1024 * 1024
-MAX_IMAGE_BYTES = 8 * 1024 * 1024
-MAX_MEDIA_BYTES = 60 * 1024 * 1024
+MAX_IMAGE_BYTES = 800 * 1024 * 1024      # 普通图片单张上限 800 MB
+MAX_GIF_BYTES = 2000 * 1024 * 1024       # 动图 GIF 单张上限 2000 MB（按 MIME / 扩展名判断，v0.20.9）
+MAX_MEDIA_BYTES = 600 * 1024 * 1024     # 单个视频 / 音频文件上限 600 MB（v0.20.10；原 60 MB）
 MAX_ROBOTS_BYTES = 256 * 1024
 MAX_REDIRECTS = 5
 MAX_URL_LEN = 2048
 MAX_TITLE_LEN = 120
-MAX_IMAGES = 200                         # 单页最多本地化 200 张正文图片（设计图集常 50–100+ 张）
+MAX_IMAGES = 2000                        # 单页最多本地化 2000 张正文图片（v0.20.9；原 200）
+
+
+def image_limit_for(url="", mime=""):
+    """单张图片体积上限：动图 GIF → MAX_GIF_BYTES（2000 MB）；普通图片 → MAX_IMAGE_BYTES（800 MB）。
+    按响应 MIME（image/gif）或地址路径扩展名（.gif）任一命中即视为 GIF。"""
+    m = str(mime or "").split(";")[0].strip().lower()
+    if m == "image/gif":
+        return MAX_GIF_BYTES
+    try:
+        if urlsplit(str(url or "")).path.lower().endswith(".gif"):
+            return MAX_GIF_BYTES
+    except Exception:
+        pass
+    return MAX_IMAGE_BYTES
 MAX_MEDIA = 8                            # 单页最多本地化 8 个视频 / 音频文件
 MAX_ASSET_WORKERS = 6                    # 资源并发下载线程数
 MIN_CONTENT_CHARS = 80                   # HTML 正文短于该值视为抽取失败（登录墙 / 纯脚本页 / 空页）
 MIN_DOC_CHARS = 20                       # 文档/纯文本抽取文字下限（去空白）
+MAX_OFFICE_ENTRY_BYTES = 64 * 1024 * 1024
+MAX_OFFICE_TOTAL_BYTES = 128 * 1024 * 1024
+MAX_OFFICE_RATIO = 100
 TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 ASSET_TIMEOUT = httpx.Timeout(10.0, connect=4.0)
 MEDIA_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
+ASSET_LOCALIZE_BUDGET_S = 30.0           # 单次采集正文图片 / 音视频本地化总预算（秒）；超出后未完成的保留原链接
+ATTACH_BUDGET_S = 15.0                   # 单次采集内嵌附件下载总预算（秒）
 MIN_HOST_GAP = 1.0                       # 同域名两次抓取间隔（礼貌抓取）
 ROBOTS_TTL = 3600.0
+ROBOTS_TIMEOUT_S = 5.0
 
 DEFAULT_CATEGORY = "阅读剪藏"
 DEFAULT_TOPIC = "网页剪藏"
@@ -116,6 +142,8 @@ _robots_cache = {}                        # origin -> (expires_at, RobotFilePars
 
 _MD_IMG_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 _MD_MEDIA_RE = re.compile(r"\[((?:视频|音频)[^\]\n]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+# 每个本地化下载线程的取消信号；不改 _fetch_asset 的既有调用签名，直接调用方默认无信号。
+_ASSET_CANCEL_LOCAL = threading.local()
 
 
 @dataclass
@@ -226,6 +254,41 @@ def check_host(host, port, allow_private=False):
     return ips
 
 
+class _PinnedBackend(httpcore.SyncBackend):
+    """只连接 check_host 当次校验过的 IP，杜绝“校验时公网、连接时内网”的 DNS rebinding。"""
+
+    def __init__(self, allow_private=False):
+        self.allow_private = allow_private
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        ips = check_host(host, port, self.allow_private)
+        last_error = None
+        deadline = None if timeout is None else time.monotonic() + timeout
+        for ip in ips:
+            remaining = timeout if deadline is None else deadline - time.monotonic()
+            if remaining is not None and remaining <= 0:
+                raise httpcore.ConnectTimeout("connect timeout")
+            try:
+                return super().connect_tcp(ip, port, timeout=remaining, local_address=local_address,
+                                           socket_options=socket_options)
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                last_error = exc
+        if last_error is not None:
+            raise last_error
+        raise httpcore.ConnectError("no validated address")
+
+
+def pinned_http_client(allow_private=False, **kwargs):
+    """创建出站用同步 httpx.Client：保留 URL 的 Host/SNI，但 TCP 只连接 check_host 返回的 IP。"""
+    transport = httpx.HTTPTransport()
+    pool = getattr(transport, "_pool", None)
+    if not isinstance(pool, httpcore.ConnectionPool):
+        transport.close()
+        raise RuntimeError("httpx transport pool unavailable")
+    pool._network_backend = _PinnedBackend(allow_private)
+    return httpx.Client(transport=transport, **kwargs)
+
+
 def _polite_wait(host, allow_private=False):
     """同域名两次抓取间隔 ≥ 1 秒（夹具测试例外）。"""
     if allow_private:
@@ -240,33 +303,89 @@ def _polite_wait(host, allow_private=False):
         time.sleep(min(wait, 0.25))
 
 
+def _deadline_seconds(timeout, default):
+    if timeout is None:
+        return default
+    if isinstance(timeout, (int, float)):
+        return max(0.001, float(timeout))
+    return float(getattr(timeout, "read", None) or default)
+
+
+def _check_deadline(deadline, message):
+    if time.monotonic() > deadline:
+        raise ApiError("fetch_timeout", message, 504)
+
+
+def _zip_xml_read(zf, name, state):
+    """按实际解压体积和压缩比限额读取 Office XML，避免 20MB 压缩包展开成数 GB。"""
+    try:
+        info = zf.getinfo(name)
+        size, packed = int(info.file_size), int(info.compress_size)
+        if size < 0 or packed < 0:
+            raise ValueError("bad_size")
+        if state["total"] + size > MAX_OFFICE_TOTAL_BYTES or size > MAX_OFFICE_ENTRY_BYTES:
+            raise ApiError("extract_failed", "文档解压后的体积超过安全上限，已停止解析", 422)
+        if size > 2 * 1024 * 1024 and (packed == 0 or size > packed * MAX_OFFICE_RATIO):
+            raise ApiError("extract_failed", "文档解压压缩比异常（疑似 ZIP 炸弹），已停止解析", 422)
+        with zf.open(info) as f:
+            raw = f.read(MAX_OFFICE_ENTRY_BYTES + 1)
+        if len(raw) > MAX_OFFICE_ENTRY_BYTES or state["total"] + len(raw) > MAX_OFFICE_TOTAL_BYTES:
+            raise ApiError("extract_failed", "文档解压后的体积超过安全上限，已停止解析", 422)
+        state["total"] += len(raw)
+        return raw
+    except ApiError:
+        raise
+    except Exception as e:
+        raise ApiError("extract_failed", f"文档内部文件读取失败：{str(e)[:60]}", 422)
+
+
 # ---------------- robots.txt ----------------
 
-def _load_robots(origin, allow_private=False):
-    """返回 RobotFileParser；None 表示不限制（404/网络异常）。401/403 → 全站禁止。"""
+def _robots_deny_all():
+    rp = urllib.robotparser.RobotFileParser()
+    rp.parse(["User-agent: *", "Disallow: /"])
+    return rp
+
+
+def _load_robots(origin, allow_private=False, timeout=None):
+    """返回 RobotFileParser；None 表示不限制（404/网络异常）。401/403/重定向异常 → 全站禁止。"""
+    budget = _deadline_seconds(timeout, ROBOTS_TIMEOUT_S)
+    deadline = time.monotonic() + budget
     try:
-        with httpx.Client(follow_redirects=False, timeout=httpx.Timeout(5.0, connect=3.0),
-                          headers={"User-Agent": UA, "Accept": "text/plain,*/*;q=0.5"}) as client:
-            with client.stream("GET", origin + "/robots.txt") as r:
-                if r.status_code == 200:
-                    buf = b""
-                    for chunk in r.iter_bytes():
-                        buf += chunk
-                        if len(buf) > MAX_ROBOTS_BYTES:
-                            break
-                    rp = urllib.robotparser.RobotFileParser()
-                    rp.parse(buf.decode("utf-8", errors="replace").splitlines())
-                    return rp
-                if r.status_code in (401, 403):
-                    rp = urllib.robotparser.RobotFileParser()
-                    rp.parse(["User-agent: *", "Disallow: /"])
-                    return rp
-                return None
+        with pinned_http_client(allow_private, follow_redirects=False,
+                                timeout=httpx.Timeout(budget, connect=min(3.0, budget)),
+                                headers={"User-Agent": UA, "Accept": "text/plain,*/*;q=0.5"}) as client:
+            cur = origin + "/robots.txt"
+            for hop in range(MAX_REDIRECTS + 1):
+                _check_deadline(deadline, "robots.txt 读取超时")
+                u = urlsplit(cur)
+                check_host(u.hostname or "", u.port or (443 if u.scheme == "https" else 80), allow_private)
+                with client.stream("GET", cur) as r:
+                    if r.status_code in (301, 302, 303, 307, 308):
+                        loc = r.headers.get("location")
+                        if not loc or hop >= MAX_REDIRECTS:
+                            return _robots_deny_all()
+                        cur = normalize_url(urljoin(cur, loc))
+                        continue
+                    if r.status_code == 200:
+                        buf = bytearray()
+                        for chunk in r.iter_bytes():
+                            _check_deadline(deadline, "robots.txt 读取超时")
+                            buf.extend(chunk)
+                            if len(buf) > MAX_ROBOTS_BYTES:
+                                break
+                        rp = urllib.robotparser.RobotFileParser()
+                        rp.parse(bytes(buf).decode("utf-8", errors="replace").splitlines())
+                        return rp
+                    if r.status_code in (401, 403):
+                        return _robots_deny_all()
+                    return None
+            return _robots_deny_all()
     except Exception:
         return None
 
 
-def robots_allowed(url, allow_private=False):
+def robots_allowed(url, allow_private=False, timeout=None):
     u = urlsplit(url)
     port = u.port or (443 if u.scheme == "https" else 80)
     check_host(u.hostname or "", port, allow_private)
@@ -277,7 +396,7 @@ def robots_allowed(url, allow_private=False):
     if hit and hit[0] > now:
         rp = hit[1]
     else:
-        rp = _load_robots(origin, allow_private)
+        rp = _load_robots(origin, allow_private, timeout)
         with _robots_lock:
             _robots_cache[origin] = (now + ROBOTS_TTL, rp)
     if rp is None:
@@ -362,14 +481,20 @@ def fetch_url(url, allow_private=False, timeout=None, max_bytes=None):
     cur = url
     redirects = []
     t0 = time.monotonic()
+    deadline = t0 + _deadline_seconds(timeout, 15.0)
+    timeout_msg = "抓取超时（15 秒），目标站点响应过慢或不可达"
     host0 = urlsplit(url).hostname or ""
     _polite_wait(host0, allow_private)
     headers = {"User-Agent": UA, "Accept": ACCEPT, "Accept-Language": ACCEPT_LANGUAGE}
-    with httpx.Client(follow_redirects=False, timeout=timeout or TIMEOUT, headers=headers) as client:
+    with pinned_http_client(allow_private, follow_redirects=False, timeout=timeout or TIMEOUT, headers=headers) as client:
         for hop in range(MAX_REDIRECTS + 1):
+            _check_deadline(deadline, timeout_msg)
             u = urlsplit(cur)
             port = u.port or (443 if u.scheme == "https" else 80)
             check_host(u.hostname or "", port, allow_private)
+            if not robots_allowed(cur, allow_private, timeout=max(0.001, deadline - time.monotonic())):
+                raise ApiError("robots_disallowed", "目标站点的 robots.txt 不允许抓取该页面；可改用浏览器打开后复制正文", 403)
+            _check_deadline(deadline, timeout_msg)
             try:
                 with client.stream("GET", cur) as r:
                     status = r.status_code
@@ -400,11 +525,13 @@ def fetch_url(url, allow_private=False, timeout=None, max_bytes=None):
                     limit = max_bytes or (MAX_HTML_BYTES if kind in ("html", "txt") else MAX_DOC_BYTES)
                     chunks, total = [], 0
                     for chunk in r.iter_bytes():
+                        _check_deadline(deadline, timeout_msg)
                         total += len(chunk)
                         if total > limit:
                             raise ApiError("page_too_large",
                                            f"内容体积超过 {limit // 1024 // 1024} MB 上限，已停止抓取", 413)
                         chunks.append(chunk)
+                    _check_deadline(deadline, timeout_msg)
                     raw = b"".join(chunks)
                     if not raw.strip():
                         raise ApiError("extract_failed", "目标页面返回了空内容", 422)
@@ -423,24 +550,27 @@ def fetch_url(url, allow_private=False, timeout=None, max_bytes=None):
             except httpx.InvalidURL as e:
                 raise ApiError("bad_url", "链接格式不正确：" + str(e)[:80], 400)
             except httpx.TimeoutException:
-                raise ApiError("fetch_timeout", "抓取超时（15 秒），目标站点响应过慢或不可达", 504)
+                raise ApiError("fetch_timeout", timeout_msg, 504)
             except httpx.HTTPError as e:
                 raise ApiError("fetch_failed", f"抓取失败：{e.__class__.__name__}", 502)
     raise ApiError("too_many_redirects", f"页面跳转次数过多（超过 {MAX_REDIRECTS} 次），已停止", 502)
 
 
-def fetch_html(url, allow_private=False, timeout=None, max_bytes=MAX_HTML_BYTES):
-    """兼容旧入口：抓取一个地址（M3 起按内容类型识别 HTML / PDF / Office / TXT）。"""
-    return fetch_url(url, allow_private=allow_private, timeout=timeout, max_bytes=max_bytes)
 
-
-def _fetch_asset(url, allow_private=False, max_bytes=MAX_IMAGE_BYTES, timeout=None, referer="", media=False):
-    """轻量二进制下载（图片 / 视频 / 音频等资源）：逐跳地址校验，返回 (final_url, status, ctype, raw)。"""
+def _fetch_asset(url, allow_private=False, max_bytes=None, timeout=None, referer="", media=False):
+    """轻量二进制下载（图片 / 视频 / 音频等资源）：逐跳地址校验，返回 (final_url, status, ctype, raw)。
+    max_bytes=None 时按资源类型取默认上限：图片走 image_limit_for（普通 800 MB / GIF 2000 MB，按最终地址与响应 MIME 判断），
+    音视频走 MAX_MEDIA_BYTES。"""
     cur = url
+    deadline = time.monotonic() + _deadline_seconds(timeout, 10.0)
+    cancel_event = getattr(_ASSET_CANCEL_LOCAL, "event", None)
     headers = {"User-Agent": UA, "Referer": referer or "/",
                "Accept": ("*/*" if media else "image/avif,image/webp,image/png,image/*;q=0.8,*/*;q=0.5")}
-    with httpx.Client(follow_redirects=False, timeout=timeout or ASSET_TIMEOUT, headers=headers) as client:
+    with pinned_http_client(allow_private, follow_redirects=False, timeout=timeout or ASSET_TIMEOUT, headers=headers) as client:
         for hop in range(MAX_REDIRECTS + 1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise ApiError("fetch_cancelled", "资源下载已取消", 504)
+            _check_deadline(deadline, "资源下载超时")
             u = urlsplit(cur)
             port = u.port or (443 if u.scheme == "https" else 80)
             check_host(u.hostname or "", port, allow_private)
@@ -453,14 +583,32 @@ def _fetch_asset(url, allow_private=False, max_bytes=MAX_IMAGE_BYTES, timeout=No
                         cur = normalize_url(urljoin(cur, loc))
                         continue
                     if r.status_code >= 400:
-                        raise ApiError("fetch_http_error", f"HTTP {r.status_code}", 502)
+                        err = ApiError("fetch_http_error", f"HTTP {r.status_code}", 502)
+                        try:
+                            err.http_status = int(r.status_code)
+                            err.cdn_error = str(r.headers.get("x-tengine-error") or r.headers.get("x-cdn-error") or "")[:160]
+                        except Exception:
+                            pass
+                        raise err
                     ctype = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
+                    if max_bytes is not None:
+                        limit = max_bytes
+                    elif media:
+                        limit = MAX_MEDIA_BYTES
+                    else:
+                        limit = max(image_limit_for(url, ctype), image_limit_for(cur, ctype))
                     chunks, total = [], 0
                     for chunk in r.iter_bytes():
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise ApiError("fetch_cancelled", "资源下载已取消", 504)
+                        _check_deadline(deadline, "资源下载超时")
                         total += len(chunk)
-                        if total > max_bytes:
-                            raise ApiError("asset_too_large", f"超过 {max_bytes // 1024 // 1024} MB 上限", 413)
+                        if total > limit:
+                            raise ApiError("asset_too_large", f"超过 {limit // 1024 // 1024} MB 上限", 413)
                         chunks.append(chunk)
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise ApiError("fetch_cancelled", "资源下载已取消", 504)
+                    _check_deadline(deadline, "资源下载超时")
                     raw = b"".join(chunks)
                     if not raw:
                         raise ApiError("extract_failed", "资源为空", 422)
@@ -624,7 +772,9 @@ def extract_docx(page):
             names = set(z.namelist())
             if "word/document.xml" not in names:
                 raise ValueError("缺少 word/document.xml")
-            root = ET.fromstring(z.read("word/document.xml"))
+            root = ET.fromstring(_zip_xml_read(z, "word/document.xml", {"total": 0}))
+    except ApiError:
+        raise
     except Exception as e:
         raise ApiError("extract_failed", f"Word 文档无法解析（可能已损坏或不是 .docx）：{str(e)[:60]}", 422)
     body_el = root.find(_W_NS + "body")
@@ -682,29 +832,33 @@ def extract_xlsx(page):
     try:
         with zipfile.ZipFile(io.BytesIO(page.raw)) as z:
             names = set(z.namelist())
+            state = {"total": 0}
             shared = []
             if "xl/sharedStrings.xml" in names:
-                sroot = ET.fromstring(z.read("xl/sharedStrings.xml"))
+                sroot = ET.fromstring(_zip_xml_read(z, "xl/sharedStrings.xml", state))
                 for si in sroot.findall(_S_NS + "si"):
                     shared.append("".join(t.text or "" for t in si.iter(_S_NS + "t")))
             sheets = []
-            try:
-                wb = ET.fromstring(z.read("xl/workbook.xml"))
-                rels = {}
-                if "xl/_rels/workbook.xml.rels" in names:
-                    rr = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
-                    for rel in rr:
-                        rels[rel.get("Id")] = rel.get("Target") or ""
-                for sh in wb.iter(_S_NS + "sheet"):
-                    nm = sh.get("name") or "Sheet"
-                    rid = sh.get(_R_NS + "id") or sh.get("id") or ""
-                    tgt = str(rels.get(rid, "")).lstrip("/")
-                    if tgt and not tgt.startswith("xl/"):
-                        tgt = "xl/" + tgt
-                    if tgt:
-                        sheets.append((nm, tgt))
-            except Exception:
-                sheets = []
+            if "xl/workbook.xml" in names:
+                try:
+                    wb = ET.fromstring(_zip_xml_read(z, "xl/workbook.xml", state))
+                    rels = {}
+                    if "xl/_rels/workbook.xml.rels" in names:
+                        rr = ET.fromstring(_zip_xml_read(z, "xl/_rels/workbook.xml.rels", state))
+                        for rel in rr:
+                            rels[rel.get("Id")] = rel.get("Target") or ""
+                    for sh in wb.iter(_S_NS + "sheet"):
+                        nm = sh.get("name") or "Sheet"
+                        rid = sh.get(_R_NS + "id") or sh.get("id") or ""
+                        tgt = str(rels.get(rid, "")).lstrip("/")
+                        if tgt and not tgt.startswith("xl/"):
+                            tgt = "xl/" + tgt
+                        if tgt:
+                            sheets.append((nm, tgt))
+                except ApiError:
+                    raise
+                except Exception:
+                    sheets = []
             if not sheets:
                 ws = sorted(n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n))
                 sheets = [(f"Sheet{i + 1}", n) for i, n in enumerate(ws)]
@@ -714,10 +868,11 @@ def extract_xlsx(page):
             for nm, sp in sheets:
                 if sp not in names:
                     continue
-                root = ET.fromstring(z.read(sp))
+                root = ET.fromstring(_zip_xml_read(z, sp, state))
                 rows = []
                 for row in root.iter(_S_NS + "row"):
                     vals = []
+                    next_col = 0
                     for c in row.findall(_S_NS + "c"):
                         t = c.get("t") or ""
                         v = c.find(_S_NS + "v")
@@ -731,7 +886,23 @@ def extract_xlsx(page):
                             val = "".join(x.text or "" for x in isel.iter(_S_NS + "t"))
                         else:
                             val = (v.text or "") if v is not None else ""
-                        vals.append(str(val).replace("\n", " ").replace("|", "\\|").strip())
+                        text = str(val).replace("\n", " ").replace("|", "\\|").strip()
+                        ref = str(c.get("r") or "")
+                        m = re.fullmatch(r"([A-Za-z]+)([0-9]+)", ref)
+                        col = next_col
+                        if m:
+                            try:
+                                col = 0
+                                for ch in m.group(1).upper():
+                                    col = col * 26 + ord(ch) - 64
+                                col -= 1
+                            except (ValueError, OverflowError):
+                                col = next_col
+                        if 0 <= col < 30:
+                            if len(vals) <= col:
+                                vals.extend([""] * (col + 1 - len(vals)))
+                            vals[col] = text
+                        next_col = col + 1 if 0 <= col < 16384 else next_col + 1
                     while vals and not vals[-1]:
                         vals.pop()
                     if vals:
@@ -765,6 +936,7 @@ def extract_pptx(page):
     try:
         with zipfile.ZipFile(io.BytesIO(page.raw)) as z:
             names = z.namelist()
+            state = {"total": 0}
             slides = []
             for n in names:
                 m = re.match(r"ppt/slides/slide(\d+)\.xml$", n)
@@ -775,7 +947,7 @@ def extract_pptx(page):
                 raise ValueError("缺少幻灯片")
             blocks = []
             for num, sp in slides:
-                root = ET.fromstring(z.read(sp))
+                root = ET.fromstring(_zip_xml_read(z, sp, state))
                 paras = []
                 for p in root.iter(_A_NS + "p"):
                     t = "".join(x.text or "" for x in p.iter(_A_NS + "t")).strip()
@@ -846,18 +1018,53 @@ def build_body(page, article):
 
 # ---------------- 正文图片 / 视频本地化 ----------------
 
-def _localize_asset_job(kind, absu, base_url, allow_private=False):
-    """下载单个资源并分类；不抛异常，返回 {ok, rel?, reason?}。图片与音视频分别套用体积 / 类型上限。"""
+def _localize_asset_job(kind, absu, base_url, allow_private=False, cancel_event=None):
+    """在线程局部保存本次任务的取消信号，兼容未声明 cancel_event 的既有下载调用。"""
+    previous = getattr(_ASSET_CANCEL_LOCAL, "event", None)
+    _ASSET_CANCEL_LOCAL.event = cancel_event
     try:
+        return _localize_asset_job_impl(kind, absu, base_url, allow_private, cancel_event)
+    finally:
+        _ASSET_CANCEL_LOCAL.event = previous
+
+
+def _localize_asset_job_impl(kind, absu, base_url, allow_private=False, cancel_event=None):
+    """下载单个资源并分类；不抛异常，返回 {ok, rel?, reason?, http_status?, cdn_error?, diag?}。
+    图片与音视频分别套用体积 / 类型上限；超时 / 连接类错误最多重试 1 次。"""
+    def _download():
         if kind == "media":
-            final, _status, ctype, raw = _fetch_asset(
+            return _fetch_asset(
                 absu, allow_private=allow_private, max_bytes=MAX_MEDIA_BYTES, timeout=MEDIA_TIMEOUT,
                 referer=base_url, media=True)
-        else:
-            final, _status, ctype, raw = _fetch_asset(
-                absu, allow_private=allow_private, referer=base_url)
-    except ApiError as e:
-        return {"ok": False, "reason": e.code}
+        return _fetch_asset(absu, allow_private=allow_private, referer=base_url)
+
+    last_err = None
+    final = ctype = raw = None
+    for attempt in range(2):
+        try:
+            final, _status, ctype, raw = _download()
+            last_err = None
+            break
+        except ApiError as e:
+            last_err = e
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            if e.code in ("fetch_timeout", "fetch_failed") and attempt == 0:
+                time.sleep(0.5)
+                continue
+            break
+    if last_err is not None:
+        out = {"ok": False, "reason": last_err.code}
+        st = getattr(last_err, "http_status", 0)
+        if st:
+            out["http_status"] = int(st)
+        cd = str(getattr(last_err, "cdn_error", "") or "")
+        if cd:
+            out["cdn_error"] = cd[:160]
+            low = cd.lower()
+            if "expired timestamp" in low or "expired" in low and "auth" in low:
+                out["diag"] = "expired_signature"
+        return out
     if kind == "media":
         if not ctype:
             ctype = MEDIA_EXT_MIME.get(os.path.splitext(urlsplit(final).path)[1].lower(), "")
@@ -882,16 +1089,23 @@ def _localize_asset_job(kind, absu, base_url, allow_private=False):
             "sha256": "sha256:" + digest, "url": absu}
 
 
-def localize_markdown_images(markdown, base_url, allow_private=False):
+def localize_markdown_images(markdown, base_url, allow_private=False, *, cache_core=None, budget_s=None):
     """把 Markdown 中的远程图片与视频 / 音频下载到 附件/assets/<sha16>.<ext> 并改写为相对路径。
     返回 (新正文, extras{相对路径: bytes}, 报告)；单个资源失败不影响入库，保留原链接并记入报告。
-    资源是页面子资源（浏览器加载资源时不看 robots.txt），这里只做地址安全校验（SSRF 防护）。"""
+    资源是页面子资源（浏览器加载资源时不看 robots.txt），这里只做地址安全校验（SSRF 防护）。
+    cache_core 传入 Core 时：优先使用 临时/预取缓存 中嗅探阶段预取好的图片字节（不联网），
+    在线下载成功的图片也会回写缓存，供同图再次采集 / 重试时直接复用。
+    budget_s：本次下载等待的总时长预算（秒，默认 ASSET_LOCALIZE_BUDGET_S；<=0 表示不限）。
+    预算用尽后不再等待剩余下载（取消排队任务，保留未完成资源的原链接），防止采集卡死。"""
     text = markdown or ""
-    report = {"total": 0, "localized": 0, "failed": [], "skipped": [], "files": [],
+    budget = ASSET_LOCALIZE_BUDGET_S if budget_s is None else budget_s
+    report = {"total": 0, "localized": 0, "prefetched": 0, "failed": [], "skipped": [], "files": [],
+              "budget_exceeded": 0,
               "media": {"total": 0, "localized": 0, "failed": [], "skipped": [], "files": []}}
     extras = {}
     img_jobs, media_jobs = [], []
     img_seen, media_seen = set(), set()
+    cached_imgs = {}                             # absu -> {"entry":..., "raw":...}（预取缓存命中）
 
     for m in _MD_IMG_RE.finditer(text):
         src = m.group(2)
@@ -907,7 +1121,11 @@ def localize_markdown_images(markdown, base_url, allow_private=False):
         if len(img_jobs) >= MAX_IMAGES:
             report["skipped"].append({"url": absu[:200], "reason": "max_images"})
         else:
-            img_jobs.append(absu)
+            _hit = prefetch_cache.lookup_bytes(cache_core, absu) if cache_core is not None else None
+            if _hit and str((_hit.get("entry") or {}).get("mime") or "").lower() in IMAGE_MIME_EXT:
+                cached_imgs[absu] = _hit
+            else:
+                img_jobs.append(absu)
 
     for m in _MD_MEDIA_RE.finditer(text):
         src = m.group(2)
@@ -930,17 +1148,49 @@ def localize_markdown_images(markdown, base_url, allow_private=False):
 
     results = {}
     jobs = [("image", u) for u in img_jobs] + [("media", u) for u in media_jobs]
+    deadline = (time.monotonic() + float(budget)) if budget and budget > 0 else None
     if jobs:
-        with ThreadPoolExecutor(max_workers=min(MAX_ASSET_WORKERS, len(jobs))) as pool:
-            futs = {pool.submit(_localize_asset_job, kind, u, base_url, allow_private): (kind, u)
+        pool = ThreadPoolExecutor(max_workers=min(MAX_ASSET_WORKERS, len(jobs)))
+        cancel_event = threading.Event()
+        try:
+            futs = {pool.submit(_localize_asset_job, kind, u, base_url, allow_private, cancel_event): (kind, u)
                     for kind, u in jobs}
-            for fut, (kind, u) in futs.items():
+            if deadline is None:
+                done, pending = wait(futs.keys())
+            else:
+                done, pending = wait(futs.keys(), timeout=max(0.0, deadline - time.monotonic()))
+            for fut in done:
+                kind, u = futs[fut]
                 try:
                     results[(kind, u)] = fut.result()
-                except Exception as e:                  # 兜底：单资源异常不影响入库
+                except Exception as e:              # 兜底：单资源异常不影响入库
                     results[(kind, u)] = {"ok": False, "reason": f"fetch_failed:{e.__class__.__name__}"}
+            for fut in pending:
+                fut.cancel()
+                kind, u = futs[fut]
+                results[(kind, u)] = {"ok": False, "reason": "asset_budget_exceeded"}
+                report["budget_exceeded"] += 1
+        finally:
+            # 不等待仍在收尾的下载线程（各自受单资源超时约束），避免整次采集被拖住
+            # 通知仍在运行的下载停止重试/读流；仅取消排队项不足以释放连接与缓冲区。
+            cancel_event.set()
+            pool.shutdown(wait=False, cancel_futures=True)
 
     mapping = {}
+    for u, hit in cached_imgs.items():
+        raw = bytes(hit.get("raw") or b"")
+        ctype = str((hit.get("entry") or {}).get("mime") or "").lower()
+        ext = IMAGE_MIME_EXT.get(ctype)
+        if not raw or not ext:
+            continue
+        digest = hashlib.sha256(raw).hexdigest()
+        rel = f"附件/assets/{digest[:16]}.{ext}"
+        if rel not in extras:
+            extras[rel] = raw
+            report["files"].append({"url": u[:300], "path": rel, "bytes": len(raw), "mime": ctype,
+                                    "sha256": "sha256:" + digest, "source": "prefetch"})
+        mapping[u] = rel
+        report["prefetched"] += 1
     for u in img_jobs:
         r = results.get(("image", u)) or {"ok": False, "reason": "fetch_failed"}
         if r.get("ok"):
@@ -949,10 +1199,23 @@ def localize_markdown_images(markdown, base_url, allow_private=False):
                 extras[rel] = r["raw"]
                 report["files"].append({"url": u[:300], "path": rel, "bytes": r["bytes"], "mime": r["mime"],
                                         "sha256": r["sha256"]})
+            if cache_core is not None:
+                try:
+                    prefetch_cache.put_bytes(cache_core, u, r["raw"], r.get("mime"), source_url=base_url)
+                except Exception:
+                    pass
             mapping[u] = rel
             report["localized"] += 1
         else:
-            report["failed"].append({"url": u[:200], "reason": r.get("reason") or "fetch_failed"})
+            rsn = r.get("reason") or "fetch_failed"
+            ent = {"url": u[:200], "reason": rsn}
+            for _k in ("http_status", "cdn_error", "diag"):
+                if r.get(_k):
+                    ent[_k] = r.get(_k)
+            if rsn == "asset_budget_exceeded":
+                report["skipped"].append(ent)
+            else:
+                report["failed"].append(ent)
     for u in media_jobs:
         r = results.get(("media", u)) or {"ok": False, "reason": "fetch_failed"}
         if r.get("ok"):
@@ -964,7 +1227,12 @@ def localize_markdown_images(markdown, base_url, allow_private=False):
             mapping[u] = rel
             report["media"]["localized"] += 1
         else:
-            report["media"]["failed"].append({"url": u[:200], "reason": r.get("reason") or "fetch_failed"})
+            rsn = r.get("reason") or "fetch_failed"
+            ent = {"url": u[:200], "reason": rsn}
+            if rsn == "asset_budget_exceeded":
+                report["media"]["skipped"].append(ent)
+            else:
+                report["media"]["failed"].append(ent)
 
     def _abs_of(src):
         try:
@@ -1029,7 +1297,7 @@ def split_sections_markdown(markdown):
 
 # ---------------- v0.8.0（M6.6）：按嗅探模块勾选抽取 ----------------
 
-def _fetch_attachment(att, allow_private=False):
+def _fetch_attachment(att, allow_private=False, timeout=None):
     """抓取一个被勾选的文档附件（PDF / Markdown / Office / TXT）并抽取文字；失败只返回原因不阻断入库。"""
     url = (att.get("url") or "").strip()
     rep = {"name": att.get("name") or "", "url": url[:300], "ext": att.get("ext") or "",
@@ -1037,11 +1305,12 @@ def _fetch_attachment(att, allow_private=False):
     if not url:
         rep["reason"] = "empty_url"
         return "", rep
+    tmo = timeout if timeout is not None else 15.0
     try:
-        if not robots_allowed(url, allow_private=allow_private):
+        if not robots_allowed(url, allow_private=allow_private, timeout=min(ROBOTS_TIMEOUT_S, tmo)):
             rep["reason"] = "robots_disallowed"
             return "", rep
-        ap = fetch_url(url, allow_private=allow_private)
+        ap = fetch_url(url, allow_private=allow_private, timeout=min(15.0, tmo))
         if ap.kind == "html":
             rep["reason"] = "not_document"
             return "", rep
@@ -1079,13 +1348,20 @@ def _extract_by_modules(page, module_ids, allow_private=False):
                        f"所选模块与当前页面结构不一致（未知编号：{'、'.join(unknown[:3])}）；页面可能已更新，请重新嗅探后再抓取", 409)
     md = pm.markdown([m["id"] for m in selected])
     att_reports = []
+    att_deadline = time.monotonic() + ATTACH_BUDGET_S
     for m in selected:
         att = m.get("attachment")
         if not att or att.get("ext") == "zip":
             continue
         if len(att_reports) >= 5:
             break
-        txt, rep = _fetch_attachment(att, allow_private=allow_private)
+        remain = att_deadline - time.monotonic()
+        if remain <= 0.2:
+            att_reports.append({"name": att.get("name") or "", "url": (att.get("url") or "")[:300],
+                                "ext": att.get("ext") or "", "ok": False, "chars": 0,
+                                "reason": "attach_budget_exceeded"})
+            continue
+        txt, rep = _fetch_attachment(att, allow_private=allow_private, timeout=remain)
         att_reports.append(rep)
         if txt:
             md += f"\n\n## 附件：{att['name']}\n\n{txt}"
@@ -1119,7 +1395,7 @@ def _extract_by_modules(page, module_ids, allow_private=False):
 def _commit_web_capture(core, page, article, module_report, *, lib_id, category=None, topic=None,
                         tags=None, on_duplicate="skip", localize_images=True, split_sections=False,
                         sniff_ref=None, allow_private=False, render_mode="static",
-                        source_via="web_capture", extra_capture=None, device=None):
+                        source_via="web_capture", extra_capture=None, device=None, fault_store=None):
     """把一个已抽取好的页面/文档写入知识库（抓取与浏览器渲染采集共用：快照、图片本地化、章节拆分、日志）。"""
     captured_at = page.fetched_at
     extras = {}
@@ -1135,9 +1411,17 @@ def _commit_web_capture(core, page, article, module_report, *, lib_id, category=
     images_report = None
     if page.kind == "html" and localize_images:
         article.markdown, img_extras, images_report = localize_markdown_images(
-            article.markdown, page.final_url, allow_private=allow_private)
+            article.markdown, page.final_url, allow_private=allow_private, cache_core=core)
         extras.update(img_extras)
         article.char_count = len(article.markdown)
+
+    # 离线完整状态：正文图片与视频 / 音频全部落本地才算完整（失败或被上限跳过的都算缺失）
+    _imgs = images_report or {}
+    _med = _imgs.get("media") or {}
+    _offline_ready = bool(
+        images_report is None or (
+            not (_imgs.get("failed") or []) and not (_imgs.get("skipped") or [])
+            and not (_med.get("failed") or []) and not (_med.get("skipped") or [])))
 
     # 混合内容按章节拆分
     elements = None
@@ -1170,6 +1454,7 @@ def _commit_web_capture(core, page, article, module_report, *, lib_id, category=
         "extractor": article.extractor,
         "doc_meta": article.meta or {},
         "images": images_report,
+        "offline_ready": _offline_ready,
         "elements": [{"order": i, "type": e["type"], "title": e["title"]} for i, e in enumerate(elements or [], 1)],
         "options": {"on_duplicate": on_duplicate, "localize_images": bool(localize_images),
                     "split_sections": bool(split_sections)},
@@ -1236,15 +1521,37 @@ def _commit_web_capture(core, page, article, module_report, *, lib_id, category=
         core.log("import_commit", f"网页抓取入库：「{article.title}」 ← {host}",
                  {"item_id": item["id"], "library_id": lib_id, "url_host": host,
                   "source_url": page.final_url, "via": source_via, "page_kind": page.kind})
-    return {"ok": True, "status": "created", "item": item,
-            "capture": {**capture_meta, "snapshot_file": rel_snapshot, "meta_file": rel_meta},
-            "images": images_report, "elements": item.get("elements") or [],
-            "modules": module_report}
+    if images_report is not None:
+        images_report["offline_ready"] = _offline_ready
+    fault_info = None
+    if images_report is not None and not _offline_ready and fault_store is not None:
+        try:
+            from services.fault_store import runtime_recording_enabled
+            if runtime_recording_enabled():
+                from services import plugin_faults as PF
+                fault_info = PF.record_asset_failure(fault_store, images_report, item_id=item["id"],
+                                                     via=source_via, device=device)
+                if fault_info:
+                    with core.lock:
+                        core.log("asset_fault",
+                                 f"素材本地化未完成已登记故障：{fault_info.get('code')}（{fault_info.get('record_id')}）",
+                                 {"item_id": item["id"], "record_id": fault_info.get("record_id"),
+                                  "code": fault_info.get("code"), "signature": fault_info.get("signature"),
+                                  "auto_heal": bool((fault_info.get("auto_heal") or {}).get("available"))})
+        except Exception:
+            fault_info = None
+    out = {"ok": True, "status": "created", "item": item,
+           "capture": {**capture_meta, "snapshot_file": rel_snapshot, "meta_file": rel_meta},
+           "images": images_report, "elements": item.get("elements") or [],
+           "modules": module_report}
+    if fault_info:
+        out["fault"] = fault_info
+    return out
 
 
 def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, tags=None,
                 on_duplicate="skip", localize_images=True, split_sections=False, sniff_id=None,
-                module_ids=None):
+                module_ids=None, fault_store=None):
     """抓取一个地址并入库。返回 {ok, status, item, capture, images, elements}；
     同 URL 已入库且 on_duplicate=skip 时返回 {ok, status:"skipped", existing, duplicates}（不联网）。
     sniff_id：可选的嗅探编号（采集前置的页面结构嗅探结果），仅记录到 抓取信息.json 与条目事件，便于追溯。
@@ -1321,7 +1628,8 @@ def capture_web(core, cfg, *, url, library_id=None, category=None, topic=None, t
     return _commit_web_capture(
         core, page, article, module_report, lib_id=lib_id, category=category, topic=topic, tags=tags,
         on_duplicate=on_duplicate, localize_images=localize_images, split_sections=split_sections,
-        sniff_ref=sniff_ref, allow_private=allow_private, render_mode="static", source_via="web_capture")
+        sniff_ref=sniff_ref, allow_private=allow_private, render_mode="static", source_via="web_capture",
+        fault_store=fault_store)
 
 
 def parse_url_list(urls, max_urls=MAX_BATCH_URLS):
@@ -1345,7 +1653,8 @@ def parse_url_list(urls, max_urls=MAX_BATCH_URLS):
 
 
 def capture_web_batch(core, cfg, *, urls, library_id=None, category=None, topic=None, tags=None,
-                      on_duplicate="skip", localize_images=True, split_sections=False, module_ids=None):
+                      on_duplicate="skip", localize_images=True, split_sections=False, module_ids=None,
+                      fault_store=None):
     """批量抓取队列（进程内顺序执行，同域由 _polite_wait 保证 ≥1s 间隔）。单条失败不影响其余条目。
     批量队列不套用单页模块勾选（module_ids 忽略：模块编号只对单次嗅探对应的那个页面有效）。"""
     items = parse_url_list(urls)
@@ -1355,7 +1664,7 @@ def capture_web_batch(core, cfg, *, urls, library_id=None, category=None, topic=
         try:
             r = capture_web(core, cfg, url=raw, library_id=library_id, category=category, topic=topic, tags=tags,
                             on_duplicate=on_duplicate, localize_images=localize_images,
-                            split_sections=split_sections)
+                            split_sections=split_sections, fault_store=fault_store)
             if r.get("status") == "skipped":
                 n_skipped += 1
                 ex = r.get("existing") or {}

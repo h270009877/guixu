@@ -93,10 +93,6 @@ def sanitize_chart_model(model, title="图表"):
     return {"title": out_title, "type": ctype, "showLegend": show_legend, "categories": cats, "series": series}
 
 
-def _hex(c):
-    return c.lstrip("#").upper()
-
-
 def _new_chart(m):
     ctype = m["type"]
     if ctype in ("bar", "barH"):

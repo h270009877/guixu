@@ -20,7 +20,7 @@ def verify_logs(core: Core = Depends(get_core)):
     with core.lock:
         chain = core.verify_chain(core.log_path)
         bad_items = []
-        for dp, dns, fns in os.walk(os.path.join(core.root, "知识库")):
+        for dp, _dns, fns in os.walk(os.path.join(core.root, "知识库")):
             if "操作日志.jsonl" in fns:
                 r = core.verify_chain(os.path.join(dp, "操作日志.jsonl"))
                 if not r.get("ok"):

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""画板（.drawio）模型读写（v0.19.0）：架构图 / 流程图 / 自由布局。
+"""画板（.drawio）模型读写（v0.20.0）：架构图 / 流程图 / 自由布局。
 
 只用 Python 标准库（base64 / html / re / time / zlib / xml.etree），零新增依赖。
 原件是标准 draw.io / diagrams.net 文件（.drawio，归墟写出未压缩 XML；读取同时兼容压缩与 <object> 包装），
@@ -56,6 +56,7 @@ MAX_NODE_TEXT = 2000
 MAX_EDGE_TEXT = 200
 MAX_WAYPOINTS = 12
 MAX_EXTERNAL_CELLS = 3000
+MAX_DIAGRAM_XML_BYTES = 16 * 1024 * 1024
 ID_RE = re.compile(r"^[A-Za-z0-9_.:\-]{1,64}$")
 _WS_RE = re.compile(r"\s+")
 _CTRL_NL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -341,7 +342,7 @@ def build_board_drawio_bytes(model, title="", now=None):
     t = _text(title or m.get("title") or "未命名画板", 120)
     mode = m.get("mode") if m.get("mode") in MODES else "free"
     ts = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
-    mxfile = ET.Element("mxfile", {"host": "Guixu", "modified": ts, "agent": "Guixu 0.19.0",
+    mxfile = ET.Element("mxfile", {"host": "Guixu", "modified": ts, "agent": "Guixu 0.20.0",
                                    "etag": new_id("b"), "version": "24.0.0", "type": "device", "compressed": "false"})
     diagram = ET.SubElement(mxfile, "diagram", {"id": "guxu-board-" + mode, "name": t[:60] or "画板"})
     model_el = ET.SubElement(diagram, "mxGraphModel", {
@@ -464,8 +465,18 @@ def _decompress_diagram(text):
     """draw.io 默认保存的压缩 diagram：base64(deflate_raw(urlencode(xml)))。"""
     try:
         raw = base64.b64decode(text)
-        dec = zlib.decompress(raw, -15)
-        xml = urllib.parse.unquote(dec.decode("utf-8"))
+        dec = zlib.decompressobj(-15)
+        # 原 .drawio 大小上限挡不住 deflate 高膨胀比；最多解出 16MiB，
+        # 给正常模型留足空间，同时避免单个请求把进程内存拉爆。
+        out = dec.decompress(raw, MAX_DIAGRAM_XML_BYTES + 1)
+        if len(out) > MAX_DIAGRAM_XML_BYTES:
+            return None
+        if dec.unconsumed_tail and dec.decompress(dec.unconsumed_tail, 1):
+            return None
+        out += dec.flush()
+        if len(out) > MAX_DIAGRAM_XML_BYTES:
+            return None
+        xml = urllib.parse.unquote(out.decode("utf-8"))
         return ET.fromstring(xml)
     except Exception:
         return None

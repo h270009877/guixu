@@ -6,6 +6,7 @@
   · 插件（chrome-extension:// Origin + X-Guixu-Token）调用：
       POST /plugin/pair（用 6 位配对码换令牌，无需令牌）
       GET  /plugin/status、POST /plugin/precheck、POST /plugin/capture、POST /plugin/capture-document
+      POST /plugin/auto-learn（后台自动学习页面结构并保存规则；不抓取）
       GET  /plugin/rules、POST /plugin/rules（只保存规则不入库）、PATCH /plugin/rules/{rule_id}、DELETE /plugin/rules/{rule_id}
 """
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
@@ -13,7 +14,7 @@ from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from config import RuntimeConfig
 from core import ApiError, Core
 from deps import get_cfg, get_core
-from services import plugin_auth, plugin_capture, sniff_rules
+from services import asset_repair, plugin_auth, plugin_capture, plugin_faults as PF, sniff_rules
 
 router = APIRouter(prefix="/api/v1/plugin", tags=["plugin"])
 
@@ -65,24 +66,72 @@ def plugin_device_revoke(device_id: str, core: Core = Depends(get_core)):
 # ---------------- 插件运行接口（需令牌） ----------------
 
 @router.get("/status")
-def plugin_state(device: dict = Depends(require_plugin), core: Core = Depends(get_core)):
+def plugin_state(request: Request, device: dict = Depends(require_plugin), core: Core = Depends(get_core)):
     st = plugin_capture.plugin_status(core)
     st["paired"] = True
     st["device"] = device
+    try:
+        scan = PF.scan_unresolved(request.app.state.fault_store, max_items=10)
+        st["faults"] = {"unresolved": scan["count"], "scanned_at": scan["scanned_at"],
+                        "items": [{"id": x.get("id"), "title": x.get("title"), "at": x.get("at"),
+                                   "category": x.get("category")} for x in scan["items"][:10]]}
+    except Exception:
+        st["faults"] = {"unresolved": 0, "items": []}
     return st
 
 
 @router.post("/precheck")
 def plugin_precheck(payload: dict | None = Body(default=None), device: dict = Depends(require_plugin),
-                    core: Core = Depends(get_core)):
-    """只读预检：当前页 HTML → 模块清单 + 规则命中 + 库 / 总开关 / 重复链接。"""
+                    core: Core = Depends(get_core), cfg: RuntimeConfig = Depends(get_cfg)):
+    """只读预检：当前页 HTML → 模块清单 + 规则命中 + 库 / 总开关 / 重复链接（通过闸门时后台预取正文图片）。"""
     b = payload or {}
     return plugin_capture.plugin_precheck(core, url=b.get("url"), html=b.get("html"),
-                                          library_id=b.get("library_id") or None)
+                                          library_id=b.get("library_id") or None, cfg=cfg)
+
+
+@router.post("/auto-learn")
+def plugin_auto_learn_endpoint(payload: dict | None = Body(default=None),
+                               device: dict = Depends(require_plugin), core: Core = Depends(get_core),
+                               cfg: RuntimeConfig = Depends(get_cfg)):
+    """后台静默学习当前页结构：分析并保存站点规则，不抓取、不入库、不下载素材（命中规则时后台预取图片）。"""
+    b = payload or {}
+    return plugin_capture.plugin_auto_learn(core, url=b.get("url"), html=b.get("html"), device=device, cfg=cfg)
+
+
+@router.post("/faults/report")
+def plugin_fault_report_endpoint(request: Request, payload: dict | None = Body(default=None),
+                                 device: dict = Depends(require_plugin), core: Core = Depends(get_core)):
+    """插件运行故障自动上报：只收阶段/错误码/状态码/消息/堆栈等诊断信息，绝不收 HTML。"""
+    b = payload or {}
+    if not (b.get("code") or b.get("message") or b.get("http_status") or b.get("status")):
+        raise ApiError("bad_request", "缺少插件故障代码或现象描述", 400)
+    r = PF.report_plugin_fault(request.app.state.fault_store, b, device)
+    try:
+        core.log("plugin_fault_report", "插件自动上报故障：" + r["record"]["title"],
+                 {"id": r["record"]["id"], "code": b.get("code") or "",
+                  "stage": b.get("stage") or "", "auto_heal": r["auto_heal"].get("available") is True})
+    except Exception:
+        pass
+    return r
+
+
+@router.post("/faults/{fid}/resolve")
+def plugin_fault_resolve_endpoint(fid: str, request: Request, payload: dict | None = Body(default=None),
+                                   device: dict = Depends(require_plugin), core: Core = Depends(get_core)):
+    """插件回报自愈结果（只允许插件来源的故障记录）。"""
+    r = PF.resolve_plugin_fault(request.app.state.fault_store, fid, payload or {})
+    if r is None:
+        raise ApiError("not_found", "插件故障记录不存在", 404)
+    try:
+        core.log("plugin_fault_resolve", "插件自动重试已登记结果：" + r["title"],
+                 {"id": fid, "result": r["resolution"]["result"], "action": r["resolution"]["action"]})
+    except Exception:
+        pass
+    return {"ok": True, "record": r}
 
 
 @router.post("/capture")
-def plugin_capture_endpoint(response: Response, payload: dict | None = Body(default=None),
+def plugin_capture_endpoint(response: Response, request: Request, payload: dict | None = Body(default=None),
                             device: dict = Depends(require_plugin), core: Core = Depends(get_core),
                             cfg: RuntimeConfig = Depends(get_cfg)):
     """按浏览器已渲染 HTML 采集入库（不重新访问目标网页；图片 / 内嵌附件仍受出站总开关约束）。"""
@@ -95,8 +144,29 @@ def plugin_capture_endpoint(response: Response, payload: dict | None = Body(defa
         on_duplicate=b.get("on_duplicate") or "skip",
         localize_images=True if b.get("localize_images") is None else bool(b.get("localize_images")),
         split_sections=bool(b.get("split_sections")),
-        save_rule=bool(b.get("save_rule")), rule_name=b.get("rule_name"), device=device)
+        save_rule=bool(b.get("save_rule")), rule_name=b.get("rule_name"), device=device,
+        fault_store=request.app.state.fault_store)
     response.status_code = 201 if r.get("status") == "created" else 200
+    return r
+
+
+@router.post("/refetch-assets")
+def plugin_refetch_assets_endpoint(request: Request, payload: dict | None = Body(default=None),
+                                   device: dict = Depends(require_plugin), core: Core = Depends(get_core)):
+    """浏览器现场补采：接收当前页上下文取回的图片字节，替换条目正文里的外链图片并登记自愈结果。"""
+    b = payload or {}
+    item_id = str(b.get("item_id") or "").strip()
+    if not item_id:
+        raise ApiError("bad_request", "缺少 item_id", 400)
+    r = asset_repair.apply_browser_assets(core, item_id, b.get("assets"),
+                                          store=request.app.state.fault_store)
+    try:
+        core.log("plugin_asset_refetch", "浏览器现场补采图片：" + item_id,
+                 {"item_id": item_id, "received": r.get("received", 0), "replaced": r.get("replaced", 0),
+                  "remaining": r.get("remaining", 0),
+                  "device_id": (device or {}).get("device_id") or ""})
+    except Exception:
+        pass
     return r
 
 

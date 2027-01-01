@@ -31,11 +31,6 @@ _ANCHOR = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANC
 DEFAULT_FILL, DEFAULT_STROKE, DEFAULT_TEXT = "#E8F0EC", "#2E4642", "#1F2933"
 
 
-def _px(v, default=0.0):
-    n = to_number(v)
-    return default if n is None else float(n)
-
-
 def _clampf(v, lo, hi, default=0.0):
     n = to_number(v)
     if n is None:

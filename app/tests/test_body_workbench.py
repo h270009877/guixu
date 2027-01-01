@@ -45,6 +45,15 @@ def rd(fn):
     return open(fn, encoding="utf-8").read()
 
 
+def _web_js():
+    """v0.30.0：前端已拆分为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
+    paths = [os.path.join(WEB, "app.js")]
+    mdir = os.path.join(WEB, "modules")
+    if os.path.isdir(mdir):
+        paths += [os.path.join(mdir, f) for f in sorted(os.listdir(mdir)) if f.endswith(".js")]
+    return "\n".join(rd(p) for p in paths)
+
+
 def main():
     data = tempfile.mkdtemp(prefix="gx_body_wb_test_")
     try:
@@ -55,7 +64,7 @@ def main():
         c = TestClient(app, base_url="http://127.0.0.1")
 
         idx = rd(os.path.join(WEB, "index.html"))
-        js = rd(os.path.join(WEB, "app.js"))
+        js = _web_js()
         be = rd(os.path.join(WEB, "body-edit.js"))
         oc = rd(os.path.join(WEB, "office-core.js"))
         acss = rd(os.path.join(WEB, "app.css"))
@@ -65,8 +74,8 @@ def main():
         chart = rd(os.path.join(WEB, "office-chart.js"))
 
         # ================= 0) 静态断言 =================
-        check("首页 v0.19.0：引入 office-board.js 与 body-edit.js（带版本参数），顺序 office-mind.js < office-board.js < body-edit.js",
-              'v=0.19.0' in idx and 'src="/office-board.js?v=0.19.0"' in idx and 'src="/body-edit.js?v=0.19.0"' in idx
+        check("首页 v0.20.0：引入 office-board.js 与 body-edit.js（带版本参数），顺序 office-mind.js < office-board.js < body-edit.js",
+              'v=0.20.0' in idx and 'src="/office-board.js?v=0.20.0"' in idx and 'src="/body-edit.js?v=0.20.0"' in idx
               and idx.index("/office-mind.js") < idx.index("/office-board.js") < idx.index("/body-edit.js"), "")
 
         # ① 正文铺满详情面板
@@ -103,23 +112,24 @@ def main():
         check("app.js：syncTabsPad 实测顶栏 / 页签栏高度计算 --tabs-top 与 --bar-top，并把 --tabs-pad 设到 #detail 供页签与蓝工具栏继承",
               "--bar-top" in js and "(topH + th) + 'px'" in js and "detail.style.setProperty('--tabs-pad'" in js
               and "detail.style.setProperty('--tabs-top', topH + 'px')" in js, "")
-        check("草稿暂存与恢复：BodyEdit.destroy 暂存 { itemId, md, html }（含编辑区 html，重渲染后原样恢复）；renderTabBody 同时兼容 html 与 md 两种草稿",
-              "html: inst.article.innerHTML" in be
+        check("草稿暂存与恢复：BodyEdit.destroy 暂存 { itemId, md, html }（含编辑区 html，重渲染后原样恢复；内联办公块经 historyHtml 清为可重挂的壳）；renderTabBody 同时兼容 html 与 md 两种草稿",
+              "html: window.OfficeInline ? OfficeInline.historyHtml(inst.article) : inst.article.innerHTML" in be
+              and "OfficeInline.historyHtml(articleEl)" in be
               and "typeof state.bodyDraft.html === 'string' || typeof state.bodyDraft.md === 'string'" in js
               and "typeof draft.html === 'string' ? draft.html : mdToHtml(draft.md || ''" in js, "")
 
         # ③ 蓝工具栏：图文编辑模式
-        check("body-edit.js：图文工具栏按钮齐全（撤销 / 重做 / 段落样式 / B I U S / 颜色 / 左中右对齐 / 列表 / 编号 / 引用；表格 / 图片 / 分隔线 / 代码区已并入「＋ 插入」下拉，工具栏不再重复）",
+        check("body-edit.js：图文工具栏按钮齐全（撤销 / 重做 / 段落样式 / B I U S / 颜色 / 左中右对齐 / 列表 / 编号 / 引用；表格 / 图片 / 分隔线 / 代码区已并入「＋ 插入」插入中心，工具栏不再重复）",
               all(k in be for k in ('data-bcmd="undo"', 'data-bcmd="redo"', 'id="beStyle"', 'data-bcmd="bold"', 'data-bcmd="italic"',
                                     'data-bcmd="underline"', 'data-bcmd="strike"', 'id="beColor"', 'data-bcmd="align-left"',
                                     'data-bcmd="align-center"', 'data-bcmd="align-right"', 'data-bcmd="bullet"', 'data-bcmd="numbered"',
-                                    'data-bcmd="quote"', 'id="beAddBtn"', 'id="beAddPop"'))
+                                    'data-bcmd="quote"', 'id="beAddBtn"', "slashEl.id = 'beInsertPop'"))
               and not any(k in be for k in ('data-bcmd="table"', 'data-bcmd="image"', 'data-bcmd="hr"', 'id="beCodeBtn"')), "")
         check("body-edit.js：右侧 状态 / 保存 / 菜单 ▾（#beMenu + #beMenuPop，data-bm）；v0.14.0 按用户批注已删除「插入 ▾」（#beIns / #beInsPop / data-bk 不再存在）",
               all(k in be for k in ('id="beState"', 'id="beSave"', 'id="beMenu"',
                                     'id="beMenuPop"', 'data-bm="save"', 'data-bm="undo"', 'data-bm="redo"', 'data-bm="versions"',
                                     'data-bm="ctx"', 'data-bm="export"'))
-              and "beIns" not in be and "beInsPop" not in be and "data-bk=" not in be and "插入到正文（属于本文，不新建独立条目）" not in be, "")
+              and 'id="beIns"' not in be and 'id="beInsPop"' not in be and "data-bk=" not in be and "插入到正文（属于本文，不新建独立条目）" not in be, "")
         check("body-edit.js：编辑 HTML ↔ Markdown 往返（editHtmlToMd / inlineToMd / safePara / escMd / roundTrip）并导出 window.BodyEdit",
               all(k in be for k in ("function editHtmlToMd", "function inlineToMd", "function safePara", "function escMd",
                                     "window.BodyEdit", "roundTrip:", "mount: mount", "isDirty:", "unsavedBox:", "markSaved:")), "")
@@ -209,13 +219,13 @@ def main():
                                     "&lt;span style=&quot;color:\\s*(#[0-9a-fA-F]{3,6})&quot;&gt;", "&lt;\\/span&gt;")), "")
 
         # ================= 0.5) v0.14.0 代码区 / 代码块（Code Block）静态断言 =================
-        check("v0.14.0/v0.18.0 代码区菜单：下拉菜单 #beCodePop 仍在（包裹选区 / 插入 / 取消 三项 data-code + 语言按钮 data-clang），入口并入「＋ 插入 → 代码块 / 代码区 ›」，工具栏不再单列 #beCodeBtn",
+        check("v0.14.0/v0.20.0 代码区菜单：下拉菜单 #beCodePop 仍在（包裹选区 / 插入 / 取消三项 data-code + 语言按钮 data-clang）；插入中心直接插代码块，另有「代码区选项」保留完整菜单，工具栏不再单列 #beCodeBtn",
               all(k in be for k in ('id="beCodePop"', 'aria-haspopup="true"',
                                     "data-code=\"' + act", "data-clang=\"' + v", "包裹选区为代码区", "插入代码区", "取消代码区",
                                     "代码语言", "CODE_LANGS", "'plaintext', 'text'", "'cmd', 'CMD'", "'powershell', 'PowerShell'",
                                     "'bash', 'Bash'", "'python', 'Python'", "'json', 'JSON'", "'sql', 'SQL'",
                                     "function cbMenuState", "function cbMenuHtml", "function cbTogglePop", "function cbClosePop",
-                                    "function cbOpenPopAt", "cbTogglePop(barEl.querySelector('#beAddBtn') || insItem)"))
+                                    "function cbOpenPopAt", "key: 'code-options'", "cbOpenPopAt(cur.bar.querySelector('#beAddBtn'))"))
               and 'id="beCodeBtn"' not in be, "")
         check("v0.14.0 节点模型（app.js）：mdToHtml 围栏代码块 → .code-block[data-language] + 标题栏 .code-block__header[contenteditable=false]（标签 + 复制按钮）+ <pre class=\"code-block__body\"><code class=\"language-xxx\">；文案映射 codeLabelOf（label 覆盖 > 映射表 > 大写 language）",
               all(k in js for k in ("const CODE_LANG_LABELS = {", "function codeNormLang(v)", "function codeLabelOf(lang, label)",

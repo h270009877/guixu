@@ -14,3 +14,18 @@ python-docx==1.2.0     # MIT —— 读写 Word .docx（文档）
 openpyxl==3.1.5        # MIT —— 读写 Excel .xlsx（表格、数据表；含 DataValidation / 隐藏工作表）
 python-pptx==1.0.2     # MIT —— 读写 PowerPoint .pptx（画图、PPT；含自由图形 / 箭头 / 备注）
 pillow==11.3.0         # MIT-CMU —— 图片处理（python-pptx 的依赖，可免费商用）
+
+# ---- 图片文字识别 OCR（图片悬浮工具栏「OCR」）：本地离线、免费商用 ----
+# RapidOCR：Apache-2.0（模型来自 PaddleOCR，同为 Apache-2.0）；onnxruntime：MIT —— 纯 CPU 推理，不联网
+rapidocr==3.10.1
+onnxruntime==1.32.0
+
+# ---- v0.27 阅读室：电子书解析（PDF 渲染 + 上传表单）—— 均为可免费商用的开源许可证 ----
+pypdfium2==5.16.1      # BSD-3-Clause / Apache-2.0（含 PDFium，BSD-3-Clause）—— PDF 逐页渲染成图片，供扫描版 OCR
+python-multipart==0.0.37  # Apache-2.0 —— FastAPI 上传表单（multipart）解析
+
+# ---- v0.37 提取问答：COM 直连 Windows UI Automation（批量缓存读取目标窗口文字；缺失时自动回退 .NET 慢速路线）----
+comtypes==1.5.1        # MIT —— 让「提取问答」在 0.3~7 秒内读完长会话窗口（旧路线 >150 秒会超时）
+
+# ---- MCP（P0–P4）：官方 Python SDK v2，stdio Server / Client、OAuth 授权服务与 JWT ----
+mcp==2.4.1             # MIT —— MCP 协议、stdio / Streamable HTTP 与授权基础类型

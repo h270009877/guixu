@@ -21,6 +21,16 @@ from core import Core, write_text_atomic              # noqa: E402
 PASS, FAIL = [], []
 
 
+
+def _gx_web_js(web_dir):
+    """v0.30.0：前端拆为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
+    paths = [os.path.join(web_dir, "app.js")]
+    mdir = os.path.join(web_dir, "modules")
+    if os.path.isdir(mdir):
+        paths += [os.path.join(mdir, _f) for _f in sorted(os.listdir(mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in paths)
+
+
 def check(name, cond, extra=""):
     (PASS if cond else FAIL).append(name)
     print(("PASS " if cond else "FAIL ") + name + (("  -> " + str(extra)[:300]) if (extra and not cond) else ""))
@@ -47,16 +57,18 @@ def main():
         c = TestClient(app, base_url="http://127.0.0.1")
 
         idx = rd(os.path.join(WEB, "index.html"))
-        js = rd(os.path.join(WEB, "app.js"))
+        js = _gx_web_js(WEB)
         be = rd(os.path.join(WEB, "body-edit.js"))
         oc = rd(os.path.join(WEB, "office-core.js"))
+        oi = rd(os.path.join(WEB, "office-inline.js"))
+        om = rd(os.path.join(WEB, "office-mind.js"))
         acss = rd(os.path.join(WEB, "app.css"))
         items_py = rd(os.path.join(SERVER, "routers", "items.py"))
         ver_py = rd(os.path.join(SERVER, "services", "versions.py"))
 
         # ================= 0) 静态断言：P0-1 闸门 / P0-2 / P0-3 / P1-1 =================
         check("首页：静态资源版本参数与副标题同步（当前版本）",
-              'v=0.19.0' in idx and '本地知识库 · v0.19.0' in idx and 'v=0.14.1' not in idx, "")
+              'v=0.20.0' in idx and '本地知识库 · v0.20.0' in idx and 'v=0.14.1' not in idx, "")
 
         seg = js[js.index("if (act === 'ctx')"):]
         seg = seg[:seg.index("/* 关闭嵌入的办公编辑器后")]
@@ -80,18 +92,42 @@ def main():
               "invalidateDetailRequests()" in lib_seg and "function invalidateDetailRequests()" in js, "")
 
         check("P0-2：BodyEdit 捕获 version_conflict 弹三选一（继续编辑「data-close」/ 复制我的修改 #cfCopy / 重新加载最新 #cfReload）",
-              "function conflictBox(inst, after)" in be and 'id="cfCopy"' in be and 'id="cfReload"' in be
-              and "if (e && e.code === 'version_conflict') { conflictBox(inst, after); return false; }" in be
+              "function conflictBox(inst, after, info)" in be and 'id="cfCopy"' in be and 'id="cfReload"' in be
+              and "conflictBox(inst, after, { savedCount: inlineSaved }); return false;" in be
               and "async function save(after)" in be and "save(after)" in be and "closeModal(); if (after) after();" in be, "")
         check("P0-2：冲突框选择后不静默丢字 —— 继续编辑保持 dirty（data-close）、复制取编辑区当前 Markdown、重新加载先清 dirty/草稿再 reloadLatestItem，失败回 dirty",
               "data-close>继续编辑</button><button class=\"btn\" id=\"cfCopy\"" in be
               and "editHtmlToMd(inst.article, inst.item.id)" in be
+              and "OfficeInline.recoverySnapshot(inst.item.id)" in be
               and "inst.dirty = false;" in be and "if (!ok && cur === inst) { inst.dirty = true; setState('dirty'); }" in be
               and "function reloadLatestItem(id, after)" in js and "if (state.bodyDraft && state.bodyDraft.itemId === id) state.bodyDraft = null;" in js, "")
         check("P0-2：状态可读 —— #beState 带 role=status aria-live=polite；#oeState 与嵌入态 #oeTailState 同样播报",
               'id="beState" role="status" aria-live="polite" aria-atomic="true"' in be
               and 'id="oeState" role="status" aria-live="polite" aria-atomic="true"' in oc
               and 'id="oeTailState" role="status" aria-live="polite" aria-atomic="true"' in oc, "")
+        check("内联审查回归：导图快捷键只放行当前内联块（焦点作用域 + vendor 过滤器），画板/导图/多导图不串键",
+              "let activeScopeNode = null;" in oi and "function noteScope(target)" in oi
+              and "document.addEventListener('pointerdown', (e) => noteScope(e.target), true);" in oi
+              and "document.addEventListener('focusin', (e) => noteScope(e.target), true);" in oi
+              and "return !st.dead && st.node === activeScopeNode;" in oi
+              and "const shortcutGuard = typeof ctx.shortcutGuard === 'function' ? ctx.shortcutGuard : null;" in om
+              and "customCheckEnableShortcut: shortcutGuard ? function (e) {" in om
+              and "if (!shortcutGuard()) return false;" in om, "")
+        check("内联审查回归：hydrate 后重新绑定办公块按钮（正文 undo/redo 重绘后独立打开/删除不失效）",
+              "if (typeof bindBodyOfficeActs === 'function')" in oi
+              and "bindBodyOfficeActs((stt && stt.item) || item);" in oi, "")
+        check("内联审查回归：多块保存逐块携带 expected_item_version，前块成功后沿用返回的新版本，防跨窗口覆盖正文",
+              "async function saveAll(itemId, opts)" in oi
+              and "if (expectedItemVersion != null) payload.expected_item_version = expectedItemVersion;" in oi
+              and "if (d.item_version != null) expectedItemVersion = d.item_version;" in oi
+              and "else if (d.item && d.item.version != null) expectedItemVersion = d.item.version;" in oi
+              and "savedCount: savedBlocks.length, savedBlocks: savedBlocks.slice(), itemVersion: expectedItemVersion" in oi, "")
+        check("内联审查回归：部分保存冲突文案准确，复制恢复包含未保存块的 JSON 快照",
+              "本次已先保存了 ${savedCount} 个内联办公块" in be
+              and "OfficeInline.recoverySnapshot(inst.item.id)" in be
+              and "format: 'guixu-inline-blocks-v1'" in be
+              and "function recoverySnapshot(itemId)" in oi
+              and "out.push({ blockId: st.bid, kind: st.kind, title: st.title || '未命名', version: st.version, model: clone(model) });" in oi, "")
 
         open_fn = js[js.index("async function openItem(id, opts = {})"):js.index("function itemById(id)")]
         check("P0-3：openItem 领自增令牌；响应回来若令牌过期直接丢弃（不写 state.item / 不弹旧错误）；自动打开办公编辑器定时器同样校验",

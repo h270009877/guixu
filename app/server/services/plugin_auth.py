@@ -18,7 +18,6 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from config import APP_NAME, APP_VERSION
 from core import ApiError, now_iso, read_json, write_json_atomic
 
 TOKENS_SCHEMA = "guixu.plugin.tokens/1.0"
@@ -193,6 +192,3 @@ def revoke_device(core, device_id):
                  {"device_id": did, "device_name": hit.get("name") or "", "devices_count": len(d["devices"])})
     return {"ok": True, "revoked": True, "device_id": did, "devices_count": len(d["devices"])}
 
-
-def server_info():
-    return {"name": APP_NAME, "version": APP_VERSION}

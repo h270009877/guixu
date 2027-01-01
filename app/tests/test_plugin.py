@@ -37,9 +37,20 @@ sys.path.insert(0, SERVER)
 
 from fastapi.testclient import TestClient              # noqa: E402
 from app import create_app                             # noqa: E402
-from config import RuntimeConfig, SERVER_VERSION       # noqa: E402
+from config import RuntimeConfig, SERVER_VERSION, APP_VERSION       # noqa: E402
 from core import Core, ApiError                        # noqa: E402
 from services import page_modules, plugin_auth, plugin_capture, sniff_rules   # noqa: E402
+
+
+def _web_js():
+    """v0.30.0：app.js 拆成 ES Module（modules/*.js）后，静态契约按「入口 + 全部模块」的源码匹配。"""
+    _base = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
+    _paths = [os.path.join(_base, "app.js")]
+    _mdir = os.path.join(_base, "modules")
+    if os.path.isdir(_mdir):
+        _paths += [os.path.join(_mdir, _f) for _f in sorted(os.listdir(_mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in _paths)
+
 
 PASS, FAIL = [], []
 EX_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
@@ -173,12 +184,12 @@ def main():
 
         # ---------- 0) 版本 / 前端 / 插件静态断言 ----------
         hh = c.get("/api/v1/health").json()
-        check("health 版本 0.9.0 且 SERVER_VERSION Guixu/0.9",
-              hh.get("version") == "0.9.0" and SERVER_VERSION == "Guixu/0.9", (hh.get("version"), SERVER_VERSION))
+        check("health 版本取 config.APP_VERSION 且 SERVER_VERSION Guixu/<版本>",
+              hh.get("version") == APP_VERSION and SERVER_VERSION == "Guixu/" + APP_VERSION, (hh.get("version"), SERVER_VERSION))
         idx_html = c.get("/").text
-        app_js = open(os.path.join(APP, "web", "app.js"), encoding="utf-8").read()
+        app_js = _web_js()
         app_css = open(os.path.join(APP, "web", "app.css"), encoding="utf-8").read()
-        check("首页版本 v0.19.0", "v0.19.0" in idx_html and "v0.8.0" not in idx_html, idx_html[:160])
+        check("首页版本 v0.20.0", "v0.20.0" in idx_html and "v0.8.0" not in idx_html, idx_html[:160])
         check("app.js 含插件配对 / 设备撤销 / 规则管理入口",
               all(k in app_js for k in ('id="pairGen"', 'id="pairOut"', 'id="devList"', 'id="ruleMgr"',
                                         "/plugin/pair-code", "/plugin/devices", "/plugin/devices/",
@@ -196,7 +207,7 @@ def main():
         check("app.css 含 v0.9 插件 / 规则管理样式",
               all(k in app_css for k in (".pair-code", ".plug-dev", ".rule-row", ".rule-meta", ".rule-edit-in")), "")
 
-        ext_files = ["manifest.json", "popup.html", "popup.css", "popup.js", "background.js",
+        ext_files = ["manifest.json", "popup.html", "popup.css", "popup.js", "background.js", "auto_learn.js",
                      "icons/icon16.png", "icons/icon32.png", "icons/icon48.png", "icons/icon128.png"]
         check("插件目录文件齐全（含 4 个图标）",
               all(os.path.isfile(os.path.join(EXT, f)) for f in ext_files),
@@ -204,16 +215,18 @@ def main():
         man = json.load(open(os.path.join(EXT, "manifest.json"), encoding="utf-8"))
         pop_js = open(os.path.join(EXT, "popup.js"), encoding="utf-8").read()
         pop_html = open(os.path.join(EXT, "popup.html"), encoding="utf-8").read()
+        pop_css = open(os.path.join(EXT, "popup.css"), encoding="utf-8").read()
         bg_js = open(os.path.join(EXT, "background.js"), encoding="utf-8").read()
+        auto_js = open(os.path.join(EXT, "auto_learn.js"), encoding="utf-8").read()
         check("manifest 为 MV3 且只申请 activeTab / scripting / storage",
               man.get("manifest_version") == 3 and sorted(man.get("permissions") or []) == ["activeTab", "scripting", "storage"], man.get("permissions"))
         check("manifest host_permissions 仅本机 127.0.0.1 / localhost",
               sorted(man.get("host_permissions") or []) == ["http://127.0.0.1/*", "http://localhost/*"], man.get("host_permissions"))
-        check("manifest 入口：default_popup / service_worker / icons / 版本 1.0.0",
+        check("manifest 入口：default_popup / service_worker / icons / 版本 1.1.0",
               man.get("action", {}).get("default_popup") == "popup.html"
               and man.get("background", {}).get("service_worker") == "background.js"
               and set((man.get("icons") or {}).keys()) == {"16", "32", "48", "128"}
-              and man.get("version") == "1.0.0", man)
+              and man.get("version") == "1.1.0", man)
         check("manifest 未申请 cookies / tabs / webRequest / 远程 host",
               not any(p in (man.get("permissions") or []) for p in ("cookies", "tabs", "webRequest", "history", "bookmarks"))
               and all("127.0.0.1" in h or "localhost" in h for h in (man.get("host_permissions") or [])), man.get("permissions"))
@@ -230,8 +243,31 @@ def main():
         check("popup.html 无内联脚本 / 外链脚本（仅 popup.js）与样式",
               'src="popup.js"' in pop_html and "http://" not in pop_html and "https://" not in pop_html
               and "<script>" not in pop_html and "popup.css" in pop_html, pop_html[:200])
-        check("background 只处理徽标消息与页面加载清徽标",
-              "gx-badge" in bg_js and "setBadgeText" in bg_js and "onUpdated" in bg_js, "")
+        cs = (man.get("content_scripts") or [{}])[0]
+        check("manifest v1.1.0：自动学习内容脚本匹配 http/https 主文档（document_idle）",
+              cs.get("matches") == ["http://*/*", "https://*/*"] and cs.get("js") == ["auto_learn.js"]
+              and cs.get("run_at") == "document_idle" and cs.get("all_frames") is False, cs)
+        check("自动学习内容脚本：读取 DOM → 后台消息，仅本机学习、不调用采集接口",
+              "document.documentElement.outerHTML" in auto_js and "gx-auto-learn" in auto_js
+              and "chrome.runtime.sendMessage" in auto_js and "visibilitychange" in auto_js
+              and "setInterval" in auto_js and "/capture" not in auto_js, "")
+        check("background v1.1.0：保留徽标消息，新增仅本机令牌代理的 auto-learn",
+              "gx-badge" in bg_js and "setBadgeText" in bg_js and "onUpdated" in bg_js
+              and "gx-auto-learn" in bg_js and "/api/v1/plugin/auto-learn" in bg_js
+              and "X-Guixu-Token" in bg_js and "'/api/v1/plugin/capture'" not in bg_js
+              and "['127.0.0.1', 'localhost']" in bg_js, "")
+        check("popup v1.1.0：页脚提供自动学习开关、持久化 gx_auto_learn，规则行标记自动学习来源",
+              "gx_auto_learn" in pop_js and "autoLearnToggle" in pop_js and "S.autoLearn" in pop_js
+              and "自动学习" in pop_js and "手动保存" in pop_js and ".al-toggle" in pop_css, "")
+        check("popup：非归墟服务 404 给出专用恢复视图（可改地址重试），且连接标题只认真实 /status",
+              "not_guixu" in pop_js and "这个端口上的不是归墟服务" in pop_js
+              and "retry-net" in pop_js and "errBase" in pop_js and "重试连接" in pop_js
+              and "res.status === 404 && !serverMsg" in pop_js
+              and "S.status = null; S.view = 'loading'" in pop_js
+              and "S.token && S.status && libs.length" in pop_js and "S.token && S.status" in pop_js
+              and "S.view === 'loading' || S.view === 'boot'" in pop_js
+              and "st.server.name !== '归墟'" in pop_js
+              and "(e && e.status === 404) ? 'not_guixu'" in pop_js, "")
 
         # ---------- 0.6) v0.14.0：模块行内容统计 + 瞄准定位（闪烁蓝框） ----------
         pop_css = open(os.path.join(EXT, "popup.css"), encoding="utf-8").read()
@@ -316,7 +352,7 @@ def main():
               r.status_code == 200 and pr.get("paired") is True and str(token1).startswith("gxp_") and len(token1) > 24
               and dev1.get("name") == "Chrome · Windows" and re.match(r"^dev_[0-9a-f]{8}$", str(dev1.get("device_id", ""))), r.text[:240])
         check("配对响应附带服务状态（版本 0.9.0 / 库列表 / 总开关默认关闭 / 规则数 0）",
-              (pr.get("server") or {}).get("version") == "0.9.0"
+              (pr.get("server") or {}).get("version") == APP_VERSION
               and any(l["library_id"] == std_id for l in (pr.get("libraries") or []))
               and (pr.get("settings") or {}).get("outbound_enabled") is False and pr.get("rules_count") == 0, pr)
         tok_path = os.path.join(data, "设置", "插件令牌.json")
@@ -343,7 +379,7 @@ def main():
         st = r.json() if r.status_code == 200 else {}
         check("GET /plugin/status（令牌）返回服务状态 / 当前库 / 设备",
               r.status_code == 200 and st.get("paired") is True and (st.get("device") or {}).get("device_id") == dev1.get("device_id")
-              and (st.get("server") or {}).get("version") == "0.9.0" and st.get("current_library_id") == std_id
+              and (st.get("server") or {}).get("version") == APP_VERSION and st.get("current_library_id") == std_id
               and (st.get("settings") or {}).get("outbound_enabled") is False
               and any(l["current"] is True for l in (st.get("libraries") or []) if l["library_id"] == std_id), st)
         r = c.get("/api/v1/plugin/status", headers=h())
@@ -397,7 +433,7 @@ def main():
         mods = pre.get("modules") or {}
         items = mods.get("items") or []
         check("预检 200（版本 / 页面标题 / 站点标签 / 结构指纹 v2）",
-              r.status_code == 200 and (pre.get("server") or {}).get("version") == "0.9.0"
+              r.status_code == 200 and (pre.get("server") or {}).get("version") == APP_VERSION
               and (pre.get("page") or {}).get("title", "").startswith("插件采集测试文章：甲版")
               and (pre.get("page") or {}).get("site_label") == "归墟插件测试站"
               and (pre.get("page") or {}).get("site") == "127.0.0.1"
@@ -504,7 +540,7 @@ def main():
         meta = cap.get("capture") or {}
         check("抓取信息记录渲染来源（render_mode=browser_rendered / capture_via=browser_plugin / UA Guixu/0.9）",
               meta.get("render_mode") == "browser_rendered" and meta.get("capture_via") == "browser_plugin"
-              and str(meta.get("user_agent") or "").endswith("Guixu/0.9"), {k: meta.get(k) for k in ("render_mode", "capture_via", "user_agent")})
+              and str(meta.get("user_agent") or "").endswith("Guixu/" + APP_VERSION), {k: meta.get(k) for k in ("render_mode", "capture_via", "user_agent")})
         check("抓取信息记录插件设备与规则信息（rule.saved / plugin_device_id）",
               (meta.get("rule") or {}).get("saved") is True and meta.get("plugin_device_id") == dev1["device_id"]
               and meta.get("plugin_device_name") == "Chrome · Windows", {k: meta.get(k) for k in ("rule", "plugin_device_id", "plugin_device_name")})

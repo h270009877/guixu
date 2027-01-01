@@ -1,0 +1,44 @@
+{
+  "id": "FR-20261226-165700-a001",
+  "at": "2026-12-26T16:57:00+08:00",
+  "last_seen": "2026-12-26T16:57:00+08:00",
+  "source": "seed",
+  "category": "stale_service",
+  "signature": "stale_guxu_instance",
+  "title": "8765 运行的是旧代码归墟进程，新接口全部 404",
+  "symptom": "页面或 /api/v1/health 能通，但新加的功能接口返回 404（例如在设置页点「测试连接」调用 POST /api/v1/ai/test 提示接口不存在）。原因是 8765 上还跑着更早启动的旧进程，加载的是旧代码。",
+  "error_log": "$ curl -s -o /dev/null -w \"%{http_code}\" -X POST http://127.0.0.1:8765/api/v1/ai/test\n404\n$ curl -s http://127.0.0.1:8765/openapi.json | grep -o '\"/api/v1/ai/[a-z]*\"'\n\"/api/v1/ai/analyze\"\n$ curl -s http://127.0.0.1:8765/app.js | grep -c \"aiTest\"\n0",
+  "evidence": {
+    "port": 8765,
+    "stale_pid": 118440,
+    "old_http_code": 404,
+    "missing_route": "/api/v1/ai/test",
+    "note": "旧进程启动于 15:01，早于新代码落盘时间"
+  },
+  "resolution": {
+    "type": "seed",
+    "action": "terminate_stale_guxu_and_restart",
+    "steps": [
+      "确认 8765 监听进程的 PID（netstat -ano | findstr :8765）和命令行（确认是 app\\server\\main.py）",
+      "结束旧进程：taskkill /F /PID <PID>",
+      "用 app\\.venv\\Scripts\\python.exe app\\server\\main.py 重新启动（或双击 启动归墟.bat）",
+      "验证：GET /api/v1/health 返回 ok:true，新路由不再 404（GET 返回 405/404 之外的状态或 POST 正常响应）"
+    ],
+    "result": "ok",
+    "notes": "改完代码后必须重启服务才会生效；静态资源 no-store，刷新页面即可拿到新前端。",
+    "verified_at": "2026-12-26T16:57:00+08:00"
+  },
+  "status": "resolved",
+  "occurrences": 1,
+  "attempts": 1,
+  "hits": 1,
+  "tags": [
+    "启动",
+    "端口",
+    "旧进程",
+    "404",
+    "重启"
+  ],
+  "related": [],
+  "app_version": "0.9.0"
+}

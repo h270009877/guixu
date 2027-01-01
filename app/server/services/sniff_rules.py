@@ -95,6 +95,13 @@ def _key_version(r):
         return 1
 
 
+def _count(value):
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def find_rule(core, site, structure_key, rules=None):
     """按 (site, structure_key) 精确匹配启用的规则；没有或已停用则返回 None。
     rules 可由调用方传入已读取的规则列表，避免同一次请求重复读盘。"""
@@ -130,9 +137,11 @@ def _public_rule(r):
     out["enabled"] = r.get("enabled") is not False
     out["key_version"] = _key_version(r)
     out["adopted_count"] = len(r.get("adopted") or [])
-    out["excluded_count"] = len(r.get("excluded") or [])
-    out["used_count"] = int(r.get("used_count") or 0)
-    out["updated_count"] = int(r.get("updated_count") or 0)
+    excluded = r.get("excluded")
+    out["excluded"] = excluded if isinstance(excluded, list) else []
+    out["excluded_count"] = len(out["excluded"])
+    out["used_count"] = _count(r.get("used_count"))
+    out["updated_count"] = _count(r.get("updated_count"))
     return out
 
 
@@ -226,7 +235,7 @@ def mark_rule_used(core, rule_id):
             rule = next((r for r in d["rules"] if r.get("rule_id") == rid), None)
             if rule is None:
                 return None
-            rule["used_count"] = int(rule.get("used_count") or 0) + 1
+            rule["used_count"] = _count(rule.get("used_count")) + 1
             rule["last_used_at"] = now_iso()
             d["updated_at"] = rule["last_used_at"]
             _save(core, d)
@@ -234,8 +243,13 @@ def mark_rule_used(core, rule_id):
 
 
 def upsert_rule(core, *, name, site, site_name="", host="", structure_key, page_type=None,
-                adopted=None, excluded=None, module_count=0, example_url="", dry=False, key_version=2):
-    """新增 / 覆盖一条规则（同 site + structure_key 覆盖）。返回 (rule, replaced, total)。"""
+                adopted=None, excluded=None, module_count=0, example_url="", dry=False, key_version=2,
+                source=None):
+    """新增 / 覆盖一条规则（同 site + structure_key 覆盖）。返回 (rule, replaced, total)。
+
+    source="auto" 标记浏览器插件后台自动学习的规则；手工保存传 "manual"（或省略）。
+    容量已满时先淘汰最旧的自动学习规则，最后才淘汰旧的人工规则，避免自动学习挤掉人工经验。
+    """
     name = _norm_name(name)
     site = str(site or "").strip().lower()
     structure_key = str(structure_key or "").strip()
@@ -247,6 +261,7 @@ def upsert_rule(core, *, name, site, site_name="", host="", structure_key, page_
     excluded = [str(x) for x in (excluded or []) if str(x)]
     if not adopted and not excluded:
         raise ApiError("bad_request", "规则至少要包含一个采用或排除的模块", 400)
+    source = "auto" if source == "auto" else ("manual" if source is not None else None)
 
     with core.lock:
         with _io_lock:
@@ -259,27 +274,37 @@ def upsert_rule(core, *, name, site, site_name="", host="", structure_key, page_
                 existing.update({
                     "name": name, "site_name": site_name or existing.get("site_name") or "",
                     "host": host or existing.get("host") or "", "page_type": page_type or existing.get("page_type") or {},
-                    "adopted": adopted, "excluded": excluded, "module_count": int(module_count or 0),
+                    "adopted": adopted, "excluded": excluded, "module_count": _count(module_count),
                     "example_url": example_url or existing.get("example_url") or "",
-                    "key_version": int(key_version or 2), "enabled": True, "updated_at": ts,
+                    "key_version": _count(key_version) or 2, "enabled": True, "updated_at": ts,
+                    "source": source if source is not None else (existing.get("source") or "manual"),
                 })
-                existing["updated_count"] = int(existing.get("updated_count") or 0) + 1
+                existing["updated_count"] = _count(existing.get("updated_count")) + 1
                 rule, replaced = existing, True
             else:
                 rule = {
                     "rule_id": "sr_" + secrets.token_hex(4),
                     "name": name, "site": site, "site_name": site_name or "", "host": host or "",
-                    "structure_key": structure_key, "key_version": int(key_version or 2),
+                    "structure_key": structure_key, "key_version": _count(key_version) or 2,
                     "page_type": page_type or {},
-                    "adopted": adopted, "excluded": excluded, "module_count": int(module_count or 0),
+                    "adopted": adopted, "excluded": excluded, "module_count": _count(module_count),
                     "example_url": example_url or "", "created_at": ts, "updated_at": ts,
                     "used_count": 0, "updated_count": 0, "last_used_at": "", "enabled": True,
+                    "source": source or "manual",
                 }
                 d["rules"].insert(0, rule)
                 replaced = False
                 if len(d["rules"]) > MAX_RULES:
-                    # 超出上限：丢掉最久未使用 / 最旧的规则
-                    drop = sorted(d["rules"], key=lambda r: (r.get("updated_at") or "", r.get("created_at") or ""))[:-MAX_RULES]
+                    # 超出上限：先丢最旧的自动学习规则；不够再按原规则丢最久未使用 / 最旧的人工规则。
+                    overflow = len(d["rules"]) - MAX_RULES
+                    def _age(r):
+                        return (r.get("updated_at") or "", r.get("created_at") or "")
+                    drop = sorted([r for r in d["rules"] if r.get("source") == "auto"], key=_age)[:overflow]
+                    if len(drop) < overflow:
+                        chosen = {r.get("rule_id") for r in drop}
+                        drop += sorted([r for r in d["rules"]
+                                        if r.get("source") != "auto" and r.get("rule_id") not in chosen],
+                                       key=_age)[:overflow - len(drop)]
                     drop_ids = {r.get("rule_id") for r in drop}
                     d["rules"] = [r for r in d["rules"] if r.get("rule_id") not in drop_ids]
             d["updated_at"] = ts
@@ -289,7 +314,8 @@ def upsert_rule(core, *, name, site, site_name="", host="", structure_key, page_
             if not dry:
                 core.log("sniff_rule_save",
                          f"嗅探规则入库：「{name}」（{site} · 采用 {len(adopted)} / 排除 {len(excluded)}）",
-                         {"rule_id": rule.get("rule_id"), "name": name, "site": site,
-                          "structure_key": structure_key, "adopted": len(adopted), "excluded": len(excluded),
-                          "replaced": replaced, "rules_count": total})
+                          {"rule_id": rule.get("rule_id"), "name": name, "site": site,
+                           "structure_key": structure_key, "adopted": len(adopted), "excluded": len(excluded),
+                           "replaced": replaced, "rules_count": total,
+                           "source": rule.get("source") or "manual"})
             return rule, replaced, total

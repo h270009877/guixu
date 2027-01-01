@@ -19,6 +19,16 @@ from core import Core
 PASS, FAIL = [], []
 
 
+
+def _gx_web_js(web_dir):
+    """v0.30.0：前端拆为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
+    paths = [os.path.join(web_dir, "app.js")]
+    mdir = os.path.join(web_dir, "modules")
+    if os.path.isdir(mdir):
+        paths += [os.path.join(mdir, _f) for _f in sorted(os.listdir(mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in paths)
+
+
 def check(name, cond, extra=""):
     (PASS if cond else FAIL).append(name)
     if cond:
@@ -56,12 +66,12 @@ def main():
         c = TestClient(app, base_url="http://127.0.0.1")
 
         idx = rd(os.path.join(WEB, "index.html"))
-        js = rd(os.path.join(WEB, "app.js"))
+        js = _gx_web_js(WEB)
         be = rd(os.path.join(WEB, "body-edit.js"))
         acss = rd(os.path.join(WEB, "app.css"))
 
-        check("首页 v0.19.0：静态资源版本参数与副标题同步",
-              "v=0.19.0" in idx and "v=0.15.0" not in idx and "本地知识库 · v0.19.0" in idx)
+        check("首页 v0.20.0：静态资源版本参数与副标题同步",
+              "v=0.20.0" in idx and "v=0.15.0" not in idx and "本地知识库 · v0.20.0" in idx)
         check("首页：查找条 #findBar 与 #findInput/#findCount/#findPrev/#findNext/#findClose 就位，计数 aria-live",
               all(x in idx for x in ['id="findBar"', 'id="findInput"', 'id="findCount"', 'id="findPrev"', 'id="findNext"', 'id="findClose"', 'aria-live="polite"']))
         check("首页：星标 #i-star 与向上箭头 #i-chevron-up 已补图标",
@@ -82,18 +92,23 @@ def main():
         check("快捷键帮助：列出真实键位（Ctrl+S / Ctrl+Z / Ctrl+Y / Ctrl+Shift+H / 代码区键 / 图片键 / 斜杠 / Ctrl+F）",
               all(x in kp for x in ["Ctrl + S", "Ctrl + Z", "Ctrl + Y / Ctrl + Shift + Z", "Ctrl + Shift + H", "Shift + Tab", "Backspace", "Delete / Backspace", "在空段落输入 /", "Ctrl + F"]))
 
-        check("＋插入菜单：工具栏 #beAddBtn + #beAddPop + #beAddDd",
-              'id="beAddBtn"' in be and 'id="beAddPop"' in be and 'id="beAddDd"' in be)
+        check("＋插入中心：工具栏 #beAddBtn 唤起搜索面板 #beInsertPop，表格网格 #beInsGrid 就位",
+              'id="beAddBtn"' in be and "slashEl.id = 'beInsertPop'" in be
+              and "insGridEl.id = 'beInsGrid'" in be and "openSlash(btn, false)" in be)
         build = seg(be, "function buildPops() {", "五、编辑命令")
-        check("＋插入菜单：四项 data-add 走同一批命令函数；表格 / 图片 / 分隔线直接执行，代码块 / 代码区展开代码区菜单；旧重复按钮已移除",
-              all(x in build for x in ['data-add="table"', 'data-add="image"', 'data-add="hr"', 'data-add="code"'])
-              and "if (ia === 'table') insertTable();" in be and "cbTogglePop(barEl.querySelector('#beAddBtn') || insItem)" in be
-              and 'id="beCodePop"' in be and 'data-bcmd="table"' not in be and 'id="beCodeBtn"' not in be)
-        check("斜杠命令：空段落输入 / 唤出 #beSlashPop，8 条命令，↑↓/Enter/Esc，删占位斜杠后走同一命令",
-              "maybeSlash();" in be and "slashEl.id = 'beSlashPop'" in be
-              and all(("['" + k + "',") in be for k in ["table", "image", "hr", "code", "h2", "quote", "bullet", "numbered"])
+        check("插入中心：13 项分组命令共用 execSlashAt；表格 / 图片 / 分隔线 / 代码块 / 文本框 / 三类办公块各有落点",
+              all(x in be for x in ["const INSERT_ITEMS = [", "group: '基础'", "group: '画板类'", "group: '排版'",
+                                    "if (key === 'table')", "else if (key === 'image')", "else if (key === 'hr')",
+                                    "else if (key === 'code')", "else if (key === 'box')", "item && item.officeKind"])
+              and 'id="beCodePop"' in be and 'data-bcmd="table"' not in be and 'id="beCodeBtn"' not in be
+              and 'data-add=' not in be)
+        check("插入中心：空段落输入 / 唤出，可搜索、最近使用、↑↓/Enter/Esc，删占位斜杠后走同一命令",
+              "maybeSlash();" in be and "slashEl.id = 'beInsertPop'" in be
+              and all(("key: '" + k + "'") in be for k in ["table", "image", "hr", "code", "h2", "quote", "bullet", "numbered", "mind", "board"])
+              and "function renderInsertItems()" in be and "function rememberInsert(key)" in be
               and "handleSlashKey(e)" in be and "document.execCommand('delete', false, null)" in be)
-        check("斜杠命令：代码区内不触发", "if (!blk || cbBlockOf(r.startContainer)) { closeSlash(); return; }" in be)
+        check("插入中心：代码区、表格、办公块内不触发",
+              "if (!blk || cbBlockOf(r.startContainer) || blk.querySelector('table, .of-block, .code-block, .gx-box')) { closeSlash(); return; }" in be)
 
         check("高亮：data-bcmd=\"hl\" 包 mark / 拆 mark，Ctrl+Shift+H 同一命令",
               'data-bcmd="hl"' in be and "document.createElement('mark')" in be
@@ -105,7 +120,7 @@ def main():
         check("格式刷：取格式 -> 选中目标后 mouseup 套用；Esc 取消；不做字号/字体族/复杂背景色",
               'data-bcmd="formatbrush"' in be and "function captureFormatAt(r)" in be and "function applyFormatBrush(r)" in be
               and "inst.onArticleUp = () => {" in be and "cancelFormatBrush('已取消格式刷')" in be)
-        cap = seg(be, "function captureFormatAt(r) {", "五之零二、v0.16.0 斜杠命令")
+        cap = seg(be, "function captureFormatAt(r) {", "五之零二、v0.20.0 插入中心")
         check("格式刷：只保留 Markdown 可往返的六种格式（无 fontSize/fontFamily/backgroundColor）",
               "fontSize" not in cap and "fontFamily" not in cap and "backgroundColor" not in cap)
 

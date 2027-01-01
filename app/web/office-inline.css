@@ -1,0 +1,61 @@
+/* 归墟 v0.19.0 · 正文内办公块（数据表 / 思维导图 / 画板）就地显示与编辑。
+   与 office.css 的历史附件卡共存：只有“编辑正文”渲染出的 .of-inline 使用这些规则。 */
+.of-block.of-inline{display:block;position:relative;margin:18px 0;padding:0;border:1px solid #DCE4DF;border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(24,40,34,.045);overflow:hidden}
+.of-block.of-inline:focus{outline:none}
+.of-block.of-inline > .ofi-head{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px 0 11px;border-bottom:1px solid #E8ECE8;background:linear-gradient(180deg,#FBFCFA,#F7F9F6)}
+.ofi-head .ofi-ic{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;background:#EBF2EE;color:#2E6154}
+.ofi-head .ofi-ic .ic{width:15px;height:15px}
+.of-block.of-inline.k-table > .ofi-head .ofi-ic{background:#EEF2FA;color:#4C67A6}
+.of-block.of-inline.k-mind > .ofi-head .ofi-ic{background:#F0EFFA;color:#5B55A5}
+.of-block.of-inline.k-board > .ofi-head .ofi-ic{background:#EDF4F4;color:#397A82}
+.ofi-head .ofi-title{min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:650;color:#26342E}
+.ofi-head .ofi-kind{flex:none;padding:1px 7px;border-radius:20px;background:#EEF3F0;color:#667A71;font-size:10.5px;line-height:18px;white-space:nowrap}
+.ofi-head .ofi-status{min-width:0;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:#8A8E86;font-variant-numeric:tabular-nums}
+.of-block.of-inline.is-dirty > .ofi-head .ofi-status{color:#9A6A1F;font-weight:600}
+.of-block.of-inline.is-saving > .ofi-head .ofi-status{color:#587B6D}
+.of-block.of-inline.is-error > .ofi-head .ofi-status{color:#B44836;font-weight:600}
+.ofi-head .ofi-acts{flex:none;display:inline-flex;align-items:center;gap:2px}
+.ofi-head .ofi-btn{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:#5C6962;font:12px/1 var(--font-sans,"Microsoft YaHei","PingFang SC",sans-serif);white-space:nowrap;cursor:pointer;text-decoration:none}
+.ofi-head .ofi-btn:hover{background:#E9EFEB;color:#233B31}
+.ofi-head .ofi-btn.danger:hover{background:#F8ECE8;color:#A34130}
+.ofi-head .ofi-btn[disabled]{opacity:.4;pointer-events:none}
+.ofi-head .ofi-dot{color:#BFC8C2;font-size:11px;user-select:none}
+.of-block.of-inline > .ofi-body{position:relative;height:340px;min-height:220px;overflow:hidden;background:#fff}
+.of-block.of-inline.k-mind > .ofi-body{height:430px}
+.of-block.of-inline.k-board > .ofi-body{height:470px}
+.ofi-body > .oe-dt,.ofi-body > .oe-mind,.ofi-body > .oe-board{height:100%;max-height:100%}
+.ofi-body > .oe-mind,.ofi-body > .oe-board{border-radius:0}
+.ofi-body > .oe-dt{background:#FBFCFA}
+.ofi-body > .oe-dt .dt-tabs{padding-top:7px}
+.ofi-body > .oe-dt .dt-tools{gap:2px;padding-top:6px;padding-bottom:6px}
+.ofi-body > .oe-dt .dt-wrap{padding-top:11px;padding-bottom:20px}
+.ofi-body > .oe-mind .mm-tb,.ofi-body > .oe-board .bd-tb{padding-top:5px;padding-bottom:5px}
+/* 正文的 Markdown 排版会给 p 加外边距；思维导图节点里的 p 在固定高度
+   foreignObject 中必须归零，否则文字下半截会被裁掉。 */
+.of-block.of-inline .smm-richtext-node-wrap p{margin:0!important;padding:0!important}
+/* 内联栏比独立工作台窄：工具栏换行完整显示，提示已由各按钮的 title 承载。 */
+.of-block.of-inline > .ofi-body .mm-tb,.of-block.of-inline > .ofi-body .bd-tb{flex-wrap:wrap;overflow-x:visible;overflow-y:visible;white-space:normal;row-gap:4px}
+.of-block.of-inline > .ofi-body .mm-tip,.of-block.of-inline > .ofi-body .bd-tip{display:none}
+.of-block.of-inline > .ofi-resize{position:absolute;left:50%;bottom:0;z-index:9;width:64px;height:11px;transform:translateX(-50%);cursor:ns-resize;touch-action:none}
+.of-block.of-inline > .ofi-resize::before{content:"";position:absolute;left:50%;top:4px;width:28px;height:3px;border-radius:3px;background:#CBD7D1;transform:translateX(-50%);opacity:.72;transition:background .12s,opacity .12s}
+.of-block.of-inline > .ofi-resize:hover::before,.of-block.of-inline.is-resizing > .ofi-resize::before{background:#6A9688;opacity:1}
+.of-block.of-inline.is-resizing{box-shadow:0 0 0 2px rgba(65,125,105,.16);user-select:none}
+.ofi-body > .ofi-loading,.ofi-body > .ofi-msg{display:flex;align-items:center;justify-content:center;gap:8px;height:100%;min-height:120px;margin:0;padding:16px;color:#8A8E86;font-size:12.5px;text-align:center;background:linear-gradient(180deg,#FCFDFC,#F7F9F7)}
+.ofi-body > .ofi-msg{color:#9E5140;background:#FCF7F4}
+.ofi-body > .ofi-msg .ofi-retry,.ofi-loading[hidden]{display:none}
+.ofi-retry{display:inline-flex;align-items:center;justify-content:center;height:27px;padding:0 11px;border:1px solid #D9C8B9;border-radius:7px;background:#fff;color:#6C4A37;font:12px var(--font-sans,"Microsoft YaHei","PingFang SC",sans-serif);cursor:pointer}
+.ofi-retry:hover{background:#F8F1E9;border-color:#C9AD96}
+.of-block.of-inline.is-loading{opacity:.93}
+.of-block.of-inline .ofi-head .ofi-title:focus-visible,.ofi-head .ofi-btn:focus-visible,.ofi-retry:focus-visible{outline:2px solid #6C9C8A;outline-offset:1px}
+@media (max-width: 1080px){
+  .ofi-head .ofi-btn{padding:0 6px}
+  .ofi-head .ofi-kind{display:none}
+  .ofi-head .ofi-title{max-width:34%}
+}
+@media (max-width: 640px){
+  .of-block.of-inline{margin:14px 0;border-radius:10px}
+  .ofi-head{gap:5px;padding-left:8px;padding-right:7px}
+  .ofi-head .ofi-acts .ofi-btn:not([data-ofb="del"]){display:none}
+  .ofi-head .ofi-status{font-size:10.5px}
+  .of-block.of-inline > .ofi-body{height:300px!important}
+}

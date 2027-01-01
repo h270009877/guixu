@@ -1,0 +1,14 @@
+{
+  "name": "guixu-desktop",
+  "version": "0.30.0",
+  "private": true,
+  "description": "归墟 · 本地知识库 桌面窗口（独立应用窗口，不占用浏览器）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}

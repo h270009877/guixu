@@ -15,9 +15,14 @@
 """
 import hashlib
 import re
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from core import ApiError
+from services.html_extract_utils import (
+    clean_text as _clean, clip_text as _clip, has_ancestor as _has_ancestor,
+    id_class as _idcls, node_text as _txt, nonws_len as _nonws, strip_dom_noise as _strip_noise,
+    tag_name as _tag, url_filename as _filename, url_host as _host,
+)
 
 try:
     from lxml import html as _lhtml
@@ -111,37 +116,6 @@ _MD_SYNTAX_RE = re.compile(r"(?m)^\s{0,3}(?:#{1,6}\s+\S|[-*+]\s+\S|\d+\.\s+\S|>\
 _BG_RE = re.compile(r"background(?:-image)?\s*:\s*[^;]*url\(\s*['\"]?([^'\")]+)", re.I)
 
 
-# ---------------- 基础小工具 ----------------
-
-def _tag(el):
-    t = getattr(el, "tag", None)
-    return t.lower() if isinstance(t, str) else ""
-
-
-def _clean(s):
-    return re.sub(r"\s+", " ", s or "").strip()
-
-
-def _nonws(s):
-    return len(re.sub(r"\s+", "", s or ""))
-
-
-def _clip(s, n):
-    s = (s or "").strip()
-    return s if len(s) <= n else s[: max(0, n - 1)].rstrip() + "…"
-
-
-def _txt(el):
-    try:
-        return _clean(el.text_content())
-    except Exception:
-        return ""
-
-
-def _idcls(el):
-    return ((el.get("id") or "") + " " + (el.get("class") or "")).strip()
-
-
 def _cls_words(el):
     """id / class 拆词（CamelCase → 小写空格串），供区域识别正则匹配。"""
     raw = _idcls(el)
@@ -150,13 +124,6 @@ def _cls_words(el):
     raw = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", raw)
     raw = re.sub(r"[_\-]+", " ", raw)
     return re.sub(r"\s+", " ", raw).strip().lower()
-
-
-def _host(url):
-    try:
-        return (urlsplit(url).hostname or "").lower()
-    except Exception:
-        return ""
 
 
 def _site_key(host):
@@ -180,7 +147,8 @@ def _abs(base, href):
     if not href:
         return ""
     try:
-        return urljoin(base, unquote(href))
+        # 只做相对地址解析，不解码 href：%20、%2F、%26 等保留字符是 URL 语义的一部分。
+        return urljoin(base, href)
     except Exception:
         return href
 
@@ -191,14 +159,6 @@ def _url_ext(url):
     except Exception:
         return ""
     return seg.rsplit(".", 1)[-1].lower() if "." in seg else ""
-
-
-def _filename(url):
-    try:
-        seg = urlsplit(url).path.rsplit("/", 1)[-1]
-        return unquote(seg)[:80]
-    except Exception:
-        return ""
 
 
 def _img_src(im, base):
@@ -237,20 +197,6 @@ def _css_sel(el):
     return t
 
 
-def _strip_noise(doc):
-    for c in doc.xpath("//comment()"):
-        p = c.getparent()
-        if p is not None:
-            p.remove(c)
-    for el in doc.xpath("//script | //style | //noscript | //template | //svg | //canvas"):
-        try:
-            el.drop_tree()
-        except Exception:
-            p = el.getparent()
-            if p is not None:
-                p.remove(el)
-
-
 def _outermost(els):
     seen, out, s = set(), [], set(els)
     for e in els:
@@ -275,15 +221,6 @@ def _has_block_desc(el):
             continue
         if _tag(d) in _BLOCK_TAGS:
             return True
-    return False
-
-
-def _has_ancestor(el, roots):
-    node = el
-    while node is not None:
-        if node in roots:
-            return True
-        node = node.getparent()
     return False
 
 
@@ -1390,10 +1327,3 @@ def _block_md(el, base, depth=0):
     if tag in _INLINE_TAGS:
         return _inline_md(el, base)
     return _blocks_md(el, base, depth)
-
-
-def extract_markdown(html, final_url, module_ids):
-    """独立函数：解析 HTML 并按模块编号返回 Markdown（返回 (markdown, selected_modules, unknown_ids, collected)）。"""
-    pm = collect(html, final_url)
-    selected, unknown = pm.select(module_ids)
-    return pm.markdown([m["id"] for m in selected]), selected, unknown, pm

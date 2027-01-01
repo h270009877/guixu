@@ -25,8 +25,19 @@ sys.path.insert(0, SERVER)
 
 from fastapi.testclient import TestClient              # noqa: E402
 from app import create_app                             # noqa: E402
-from config import RuntimeConfig                       # noqa: E402
+from config import RuntimeConfig, APP_VERSION          # noqa: E402
 from core import Core                                  # noqa: E402
+
+
+def _web_js():
+    """v0.30.0：app.js 拆成 ES Module（modules/*.js）后，静态契约按「入口 + 全部模块」的源码匹配。"""
+    _base = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
+    _paths = [os.path.join(_base, "app.js")]
+    _mdir = os.path.join(_base, "modules")
+    if os.path.isdir(_mdir):
+        _paths += [os.path.join(_mdir, _f) for _f in sorted(os.listdir(_mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in _paths)
+
 
 PASS, FAIL = [], []
 
@@ -146,9 +157,9 @@ def main():
 
         # ---------- 0) 基础与前端入口 ----------
         h = c.get("/api/v1/health").json()
-        check("health 版本 0.9.0", h.get("version") == "0.9.0", h.get("version"))
+        check("health 版本与 config.APP_VERSION 一致", h.get("version") == APP_VERSION, h.get("version"))
         web = os.path.normpath(os.path.join(SERVER, "..", "web"))
-        js_txt = open(os.path.join(web, "app.js"), encoding="utf-8").read()
+        js_txt = _web_js()
         css_txt = open(os.path.join(web, "app.css"), encoding="utf-8").read()
         check("前端含模块清单与规则库入口",
               all(k in js_txt for k in ("v5st-reg", "v5reg-tog", "结构分析结果", "/sniff/rules", "snRuleName",

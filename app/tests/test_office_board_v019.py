@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""归墟 v0.19.0 · 画板（架构图 / 流程图 / 自由布局，.drawio 原件）集成测试。
+"""归墟 v0.20.0 · 画板（架构图 / 流程图 / 自由布局，.drawio 原件）集成测试。
 
 覆盖：
   1) 前端静态断言：office-board.js 画布编辑器（模板 / 11 种形状 / 连线 / 属性面板 / 导出 SVG·PNG）/
@@ -43,6 +43,16 @@ from services import office_board as OB                # noqa: E402
 from services import office_common as OC               # noqa: E402
 
 PASS, FAIL = [], []
+
+
+
+def _gx_web_js(web_dir):
+    """v0.30.0：前端拆为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
+    paths = [os.path.join(web_dir, "app.js")]
+    mdir = os.path.join(web_dir, "modules")
+    if os.path.isdir(mdir):
+        paths += [os.path.join(mdir, _f) for _f in sorted(os.listdir(mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in paths)
 
 
 def check(name, cond, extra=""):
@@ -130,15 +140,15 @@ def main():
         obj = rd_text(os.path.join(WEB, "office-board.js"))
         ocss = rd_text(os.path.join(WEB, "office.css"))
         ocore = rd_text(os.path.join(WEB, "office-core.js"))
-        appjs = rd_text(os.path.join(WEB, "app.js"))
+        appjs = _gx_web_js(WEB)
         bejs = rd_text(os.path.join(WEB, "body-edit.js"))
         ocsrc = rd_text(os.path.join(WEB, "office-canvas.js"))
 
-        check("首页：版本 0.19.0（资源 v=0.19.0），不再残留 v=0.18.0；i-board 图标 + 新建标题含画板",
-              idx.count("0.19.0") >= 10 and "0.18.0" not in idx and 'id="i-board"' in idx and "思维导图 / 画板 / PPT" in idx,
-              (idx.count("0.19.0"), "0.18.0" in idx))
-        check("首页：office-board.js?v=0.19.0 在 office-mind.js 之后、body-edit.js 之前",
-              'src="/office-board.js?v=0.19.0"' in idx
+        check("首页：版本 0.20.0（资源 v=0.20.0），不再残留 v=0.18.0；i-board 图标 + 新建标题含画板",
+              idx.count("0.20.0") >= 10 and "0.18.0" not in idx and 'id="i-board"' in idx and "思维导图 / 画板 / PPT" in idx,
+              (idx.count("0.20.0"), "0.18.0" in idx))
+        check("首页：office-board.js?v=0.20.0 在 office-mind.js 之后、body-edit.js 之前",
+              'src="/office-board.js?v=0.20.0"' in idx
               and idx.index("/office-mind.js") < idx.index("/office-board.js") < idx.index("/body-edit.js"), "")
         check("office-board.js：OE.board + 三套模板 + 11 种形状 + 画布编辑器（#bdCanvas / .bd-tb / #bdSide）",
               all(k in obj for k in ("window.OfficeEditors", "OE.board", "mount: function (root, ctx)",
@@ -176,9 +186,9 @@ def main():
                                        "fmt: 'draw.io 画板（.drawio）'", "标准 draw.io 画板原件（.drawio），draw.io / diagrams.net 可打开",
                                        "if (e === 'drawio') return 'i-board';", "共八类",
                                        "系统架构图 / 报销审批流程", "思维导图 / 画板 / PPT")), "")
-        check("body-edit.js：插入菜单 data-add=\"board\" + 斜杠命令 board + onInsert('board')",
-              all(k in bejs for k in ('data-add="board"', "◇ 画板（架构图 / 流程图 / 自由布局 .drawio）",
-                                      "['board', '◇ 画板'", "cur.ctx.onInsert('board')", "key === 'board'")), "")
+        check("body-edit.js：插入中心含画板（officeKind=board），优先原位创建并保留 onInsert 回退",
+              all(k in bejs for k in ("key: 'board'", "officeKind: 'board'", "自由绘制图形、连线与便签",
+                                      "inst.ctx.onInsert(kind)", "insertInlineOfficeBlock")), "")
         kb = OC.KINDS.get("board") or {}
         check("office_common：KINDS['board'] = 画板 / .drawio / board / drawio / mime / footer",
               kb.get("label") == "画板" and kb.get("ext") == ".drawio" and kb.get("type") == "board"
@@ -292,9 +302,9 @@ def main():
         m = rich_model()
         raw = OB.build_board_drawio_bytes(m, "导出标题")
         xml_root = ET.fromstring(raw)
-        check("build：合法 XML，mxfile（host=Guixu / agent=Guixu 0.19.0 / compressed=false / version=24.0.0）",
+        check("build：合法 XML，mxfile（host=Guixu / agent=Guixu 0.20.0 / compressed=false / version=24.0.0）",
               raw.startswith(b"<?xml") and xml_root.tag == "mxfile"
-              and xml_root.get("host") == "Guixu" and xml_root.get("agent") == "Guixu 0.19.0"
+              and xml_root.get("host") == "Guixu" and xml_root.get("agent") == "Guixu 0.20.0"
               and xml_root.get("compressed") == "false" and xml_root.get("version") == "24.0.0", raw[:200])
         dia = xml_root.find("diagram")
         mgm = dia.find("mxGraphModel") if dia is not None else None
@@ -507,7 +517,7 @@ def main():
         raw_disk = open(fpath, "rb").read() if os.path.isfile(fpath) else b""
         txt_disk = raw_disk.decode("utf-8", "replace")
         check("HTTP：磁盘原件是未压缩标准 .drawio（<mxfile ... compressed=\"false\"> + guxu-board-flow + 特殊字符转义 + 折点）",
-              raw_disk.startswith(b"<?xml") and '<mxfile host="Guixu"' in txt_disk and 'agent="Guixu 0.19.0"' in txt_disk
+              raw_disk.startswith(b"<?xml") and '<mxfile host="Guixu"' in txt_disk and 'agent="Guixu 0.20.0"' in txt_disk
               and 'compressed="false"' in txt_disk and 'id="guxu-board-flow"' in txt_disk
               and 'value="A &amp;amp; B &amp;lt;tag&amp;gt; &quot;q&quot;"' in txt_disk
               and 'value="第一行&lt;br&gt;第二行"' in txt_disk and 'edgeStyle=orthogonalEdgeStyle' in txt_disk

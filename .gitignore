@@ -1,9 +1,31 @@
+# ---- 数据与运行时（绝不入库） ----
 data/
-__pycache__/
-*.pyc
 *.tmp
-.idea/
-.vscode/
+*.log
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
 .venv/
 venv/
 __pypackages__/
+.pytest_cache/
+.ruff_cache/
+
+# ---- Node / Electron ----
+node_modules/
+
+# ---- 构建产物（由 tools 生成；CI / 打包前重建） ----
+app/web/dist/
+reports/
+.tmp_split/
+
+# ---- 本机工具与备份（体积大、含第三方安装包或个人备份，不进仓库） ----
+发布/
+第三方工具/
+【备份BK】/
+
+# ---- 个人工作区配置 ----
+.workbuddy/
+.idea/
+.vscode/

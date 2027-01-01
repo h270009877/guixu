@@ -11,22 +11,43 @@
   · 文档直采：当前标签页是 PDF / Office / TXT 时直接走既有 capture_web（由本机下载文档）。
 """
 import hashlib
+import threading
 import time
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 from config import APP_NAME, APP_VERSION
 from core import ApiError, now_iso
-from services import page_modules, sniff_rules, sniffer
+from services import page_modules, prefetch_cache, sniff_rules, sniffer
 from services import web_capture as wc
+from services.html_extract_utils import url_host as _host
 
 MAX_PLUGIN_HTML_BYTES = 6 * 1024 * 1024     # 浏览器渲染 HTML 上限（超过请改用网页端导入）
 
+# 同一 URL 的采集串行执行：防止前端超时自动重试 / 连续点击并发抓取同一页面导致重复入库
+_CAPTURE_LOCK_GUARD = threading.Lock()
+_CAPTURE_LOCKS: dict = {}
 
-def _host(url):
+
+@contextmanager
+def _capture_url_lock(key):
+    """返回共享的 URL 锁；按正在使用/等待的调用数回收，不因表满退化成不共享。"""
+    with _CAPTURE_LOCK_GUARD:
+        entry = _CAPTURE_LOCKS.get(key)
+        if entry is None:
+            entry = {"lock": threading.Lock(), "users": 0}
+            _CAPTURE_LOCKS[key] = entry
+        entry["users"] += 1
+    lk = entry["lock"]
+    lk.acquire()
     try:
-        return (urlsplit(url).hostname or "").lower()
-    except Exception:
-        return ""
+        yield
+    finally:
+        lk.release()
+        with _CAPTURE_LOCK_GUARD:
+            entry["users"] -= 1
+            if entry["users"] <= 0 and _CAPTURE_LOCKS.get(key) is entry:
+                _CAPTURE_LOCKS.pop(key, None)
 
 
 def _norm_html(html):
@@ -95,8 +116,9 @@ def plugin_status(core):
 
 # ---------------- 预检（只读） ----------------
 
-def plugin_precheck(core, url, html, library_id=None):
-    """解析浏览器当前页 HTML → 模块清单 + 规则命中 + 闸门 / 重复提示（不写库、不落嗅探文件）。"""
+def plugin_precheck(core, url, html, library_id=None, cfg=None):
+    """解析浏览器当前页 HTML → 模块清单 + 规则命中 + 闸门 / 重复提示（不写库、不落嗅探文件）。
+    若通过闸门，后台按默认 / 规则勾选模块预取正文图片到 临时/预取缓存（不阻塞预检返回）。"""
     norm = wc.normalize_url(url)
     raw = _norm_html(html)
     host = _host(norm)
@@ -112,7 +134,7 @@ def plugin_precheck(core, url, html, library_id=None):
         rules_count = len(sniff_rules.list_rules(core))
     outbound = bool(lib.get("outbound_enabled"))
     rule_info["rules_count"] = rules_count
-    return {
+    out = {
         "ok": True,
         "server": {"name": APP_NAME, "version": APP_VERSION},
         "url": norm,
@@ -138,6 +160,20 @@ def plugin_precheck(core, url, html, library_id=None):
         "rules_count": rules_count,
         "html_bytes": len(raw),
     }
+    # 预取：只在闸门允许且当前默认 / 规则勾选里确实有图片模块时，后台线程执行（不阻塞、不改变返回）
+    try:
+        if out["gates"]["can_capture"]:
+            items = mod_pub.get("items") or []
+            sel_ids = [it.get("id") for it in items if it.get("keep")]
+            has_img = any(int(it.get("images") or 0) > 0 for it in items if it.get("id") in sel_ids)
+            if sel_ids and has_img:
+                prefetch_cache.schedule_prefetch(
+                    core, url=norm, html=html, module_ids=sel_ids, source="precheck",
+                    allow_private=bool(getattr(cfg, "allow_private_fetch", False)))
+                out["prefetch"] = {"scheduled": True}
+    except Exception:
+        pass
+    return out
 
 
 # ---------------- 采集（按渲染后 HTML 入库） ----------------
@@ -149,9 +185,39 @@ def _err_log(core, host, norm, e, elapsed):
                   "elapsed_ms": elapsed, "via": "browser_plugin", "render_mode": "browser_rendered"})
 
 
+def _duplicate_skip_result(core, norm, host, raw, hits):
+    """抽取/本地化期间另一采集先入库时，返回与入口去重一致的 skipped 回执。"""
+    ex = hits[0]
+    with core.lock:
+        core.log("web_fetch_done",
+                 f"跳过重复链接：{host}（已入库「{ex.get('title') or ex.get('id')}」）",
+                 {"url_host": host, "url": norm, "ok": True, "skipped": True, "reason": "duplicate",
+                  "existing_id": ex.get("id"), "bytes": len(raw), "elapsed_ms": 0,
+                  "via": "browser_plugin", "render_mode": "browser_rendered"})
+    return {"ok": True, "status": "skipped", "skipped": True, "existing": ex,
+            "duplicates": hits, "via": "browser_plugin"}
+
+
 def plugin_capture(core, cfg, *, url, html, module_ids=None, library_id=None, category=None,
                    topic=None, tags=None, on_duplicate="skip", localize_images=True,
-                   split_sections=False, save_rule=False, rule_name=None, device=None):
+                   split_sections=False, save_rule=False, rule_name=None, device=None, fault_store=None):
+    """对外入口：同一 URL 的采集串行执行（超时重试 / 连点不会并发重复入库）。"""
+    try:
+        key = wc.normalize_url(url)
+    except Exception:
+        key = str(url or "")
+    with _capture_url_lock(key):
+        return _plugin_capture_locked(
+            core, cfg, url=url, html=html, module_ids=module_ids, library_id=library_id,
+            category=category, topic=topic, tags=tags, on_duplicate=on_duplicate,
+            localize_images=localize_images, split_sections=split_sections, save_rule=save_rule,
+            rule_name=rule_name, device=device, fault_store=fault_store)
+
+
+def _plugin_capture_locked(core, cfg, *, url, html, module_ids=None, library_id=None, category=None,
+                           topic=None, tags=None, on_duplicate="skip", localize_images=True,
+                           split_sections=False, save_rule=False, rule_name=None, device=None,
+                           fault_store=None):
     """按浏览器已渲染 HTML 采集入库。可选 module_ids（省略则按命中规则 / 默认勾选）。
 
     返回与 capture_web 结构一致，并附带 rule：{matched, rule_id, name, used, used_count,
@@ -240,6 +306,13 @@ def plugin_capture(core, cfg, *, url, html, module_ids=None, library_id=None, ca
         _err_log(core, host, norm, e, int((time.monotonic() - t0) * 1000))
         raise
 
+    # 同 URL 锁只覆盖插件入口；其他采集路径可能在抽取/本地化期间先提交，保存规则前再查一次。
+    if on_duplicate == "skip":
+        with core.lock:
+            hits = core.find_by_url(norm)
+        if hits:
+            return _duplicate_skip_result(core, norm, host, raw, hits)
+
     # ④ 可选：把本次勾选保存 / 更新为站点规则（与网页端共用规则库）
     saved = None
     if save_rule:
@@ -255,7 +328,8 @@ def plugin_capture(core, cfg, *, url, html, module_ids=None, library_id=None, ca
             host=host or pm.site_key, structure_key=pm.structure_key,
             page_type={"key": "other", "label": "网页"},
             adopted=selected_ids, excluded=excluded_, module_count=len(ids),
-            example_url=pm.final_url or norm, key_version=page_modules.STRUCTURE_KEY_VERSION)
+            example_url=pm.final_url or norm, key_version=page_modules.STRUCTURE_KEY_VERSION,
+            source="manual")
         saved = {"saved": True, "replaced": replaced, "rules_count": total,
                  "rule": {"rule_id": r.get("rule_id"), "name": r.get("name"), "site": r.get("site"),
                           "structure_key": r.get("structure_key"), "adopted_count": len(selected_ids),
@@ -279,11 +353,17 @@ def plugin_capture(core, cfg, *, url, html, module_ids=None, library_id=None, ca
         "plugin_device_id": (device or {}).get("device_id") or "",
         "plugin_device_name": (device or {}).get("name") or "",
     }
+    # 复检后到真正提交之间仍可能有并发写入；提交前再查一次，避免再建同 URL 条目。
+    if on_duplicate == "skip":
+        with core.lock:
+            hits = core.find_by_url(norm)
+        if hits:
+            return _duplicate_skip_result(core, norm, host, raw, hits)
     res = wc._commit_web_capture(
         core, page, article, module_report, lib_id=lib_id, category=category, topic=topic, tags=tags,
         on_duplicate=on_duplicate, localize_images=localize_images, split_sections=split_sections,
         sniff_ref=None, allow_private=allow_private, render_mode="browser_rendered",
-        source_via="browser_plugin", extra_capture=extra_capture, device=device)
+        source_via="browser_plugin", extra_capture=extra_capture, device=device, fault_store=fault_store)
     if used_rule and rule:
         updated = sniff_rules.mark_rule_used(core, rule.get("rule_id"))
         if updated:
@@ -349,11 +429,13 @@ def plugin_save_rule(core, *, url, html, module_ids, rule_name=None, device=None
         host=host or pm.site_key, structure_key=pm.structure_key,
         page_type={"key": "other", "label": "网页"},
         adopted=cleaned, excluded=excluded_, module_count=len(ids),
-        example_url=pm.final_url or norm, key_version=page_modules.STRUCTURE_KEY_VERSION)
+        example_url=pm.final_url or norm, key_version=page_modules.STRUCTURE_KEY_VERSION,
+        source="manual")
     rule = {"rule_id": r.get("rule_id"), "name": r.get("name"), "site": r.get("site"),
             "structure_key": r.get("structure_key"), "adopted_count": len(cleaned),
             "excluded_count": len(excluded_), "module_count": len(ids),
-            "key_version": r.get("key_version"), "enabled": True}
+            "key_version": r.get("key_version"), "enabled": True,
+            "source": r.get("source") or "manual"}
     with core.lock:
         core.log("plugin_save_rule",
                  f"浏览器插件只保存站点规则：{host}（采用 {len(cleaned)} 个 / 排除 {len(excluded_)} 个"
@@ -366,6 +448,159 @@ def plugin_save_rule(core, *, url, html, module_ids, rule_name=None, device=None
             "saved_rule": rule, "rules_count": total if total else len(sniff_rules.list_rules(core)),
             "selected_count": len(cleaned), "excluded_count": len(excluded_), "module_count": len(ids),
             "via": "browser_plugin"}
+
+
+# ---------------- 浏览器后台自动学习页面结构（只分析并保存规则，不抓取素材） ----------------
+
+def _auto_rule_brief(rule, adopted_count=None, excluded_count=None, module_count=None):
+    """自动学习回执里的规则摘要（不把整份规则/HTML 返回给扩展）。"""
+    if not rule:
+        return None
+    adopted = rule.get("adopted") if isinstance(rule.get("adopted"), list) else []
+    excluded = rule.get("excluded") if isinstance(rule.get("excluded"), list) else []
+    return {
+        "rule_id": rule.get("rule_id"), "name": rule.get("name"), "site": rule.get("site"),
+        "structure_key": rule.get("structure_key"),
+        "adopted_count": len(adopted) if adopted_count is None else adopted_count,
+        "excluded_count": len(excluded) if excluded_count is None else excluded_count,
+        "module_count": int(rule.get("module_count") or 0) if module_count is None else module_count,
+        "key_version": rule.get("key_version"), "enabled": rule.get("enabled") is not False,
+        "source": rule.get("source") or "manual",
+        "used_count": int(rule.get("used_count") or 0),
+        "updated_count": int(rule.get("updated_count") or 0),
+    }
+
+
+def plugin_auto_learn(core, *, url, html, device=None, cfg=None):
+    """后台自动学习当前网页的结构：不抓取、不建条目、不下载素材（仅结构规则库）。
+
+    规则优先级：已有启用规则（含旧版/手工）→ 沿用，不重复写；同结构规则被用户停用 → 尊重停用；
+    否则按 page_modules 的默认采用 / 排除偏好生成规则（source=auto）并保存。
+    与手动采集不同，本接口不读取知识库与出站开关，也不检查重复链接；它只写结构规则库。
+    命中 / 学到规则且所选模块含图片时，若出站闸门允许，会异步把正文图片预取到 临时/预取缓存
+    （防止带有效期的图片签名在用户点采集前过期；见 prefetch_cache）。
+    """
+    norm = wc.normalize_url(url)
+    _norm_html(html)  # 仅校验空内容 / 体积上限，自动学习不保存原始 HTML
+    host = _host(norm)
+    res = sniffer.analyze_html(html, norm)
+    mod_pub = res.get("modules") or {}
+    items = mod_pub.get("items") or []
+    ids = [str(it.get("id") or "") for it in items]
+    site = str(mod_pub.get("site") or "").strip().lower()
+    sk = str(mod_pub.get("structure_key") or "").strip()
+    device_meta = {"device_id": (device or {}).get("device_id") or "",
+                   "device_name": (device or {}).get("name") or ""}
+
+    def _result(status, *, saved=False, rule=None, total=0, reason="", replaced=False,
+                adopted_count=0, excluded_count=0, module_count=None, pruned=None):
+        out = {
+            "ok": True, "status": status, "saved": bool(saved), "replaced": bool(replaced),
+            "reason": reason, "rule": rule, "saved_rule": rule if saved else None,
+            "rules_count": total, "selected_count": adopted_count, "excluded_count": excluded_count,
+            "module_count": len(ids) if module_count is None else module_count,
+            "via": "browser_plugin", "content_captured": False,
+        }
+        if pruned:
+            out["auto_evicted"] = pruned
+        return out
+
+    def _trigger_prefetch(selected):
+        try:
+            sel = {str(x) for x in (selected or []) if str(x or "").strip()}
+            if not sel:
+                return False
+            if not any(int(it.get("images") or 0) > 0 for it in items if str(it.get("id") or "") in sel):
+                return False
+            return prefetch_cache.schedule_prefetch(
+                core, url=norm, html=html, module_ids=sorted(sel), source="auto-learn",
+                allow_private=bool(getattr(cfg, "allow_private_fetch", False)), device=device)
+        except Exception:
+            return False
+
+    rule_info = sniffer._apply_rule(core, mod_pub, norm, norm)
+    if rule_info.get("matched"):
+        with core.lock:
+            current = sniff_rules.get_rule(core, rule_info.get("rule_id"))
+            total = len(sniff_rules.list_rules(core))
+        rule = _auto_rule_brief(current or {}, module_count=len(ids))
+        keep = set(rule_info.get("adopted") or []) & set(ids)
+        if current is not None:
+            rule["adopted_count"] = len(keep)
+            rule["excluded_count"] = len(ids) - len(keep)
+        _trigger_prefetch(keep)
+        return _result("matched", rule=rule, total=total,
+                       adopted_count=(rule or {}).get("adopted_count") or 0,
+                       excluded_count=(rule or {}).get("excluded_count") or 0)
+
+    with core.lock:
+        rules = sniff_rules.list_rules(core)
+        # 在锁内再查一次，避免并发手动保存 / 自动学习产生重复写入。
+        active = sniff_rules.find_rule(core, site, sk, rules=rules) if site and sk else None
+        if active:
+            keep = {str(x) for x in (active.get("adopted") or [])} & set(ids)
+            brief = _auto_rule_brief(active, adopted_count=len(keep),
+                                     excluded_count=len(ids) - len(keep), module_count=len(ids))
+            _trigger_prefetch(keep)
+            return _result("matched", rule=brief, total=len(rules),
+                           adopted_count=len(keep), excluded_count=len(ids) - len(keep))
+        same_key = [r for r in rules
+                    if str(r.get("site") or "").lower() == site
+                    and str(r.get("structure_key") or "") == sk]
+        disabled = next((r for r in same_key
+                         if r.get("enabled") is False
+                         and sniff_rules._key_version(r) == sniff_rules.CURRENT_KEY_VERSION), None)
+        if disabled is not None:
+            return _result("skipped", reason="rule_disabled", rule=_auto_rule_brief(disabled),
+                           total=len(rules), adopted_count=0,
+                           excluded_count=len(ids), module_count=len(ids))
+        adopted = [it.get("id") for it in items if it.get("keep", it.get("default_keep"))]
+        if not adopted:
+            return _result("skipped", reason="no_adopted_modules", total=len(rules),
+                           excluded_count=len(ids), module_count=len(ids))
+        adopted_set = set(adopted)
+        excluded = [i for i in ids if i not in adopted_set]
+
+        # 自动学习绝不挤掉人工规则；容量已满时只回收最旧的自动规则。
+        pruned = None
+        if len(rules) >= sniff_rules.MAX_RULES and not same_key:
+            auto_rows = [r for r in rules if r.get("source") == "auto"]
+            if not auto_rows:
+                return _result("skipped", reason="rule_limit", total=len(rules),
+                               adopted_count=len(adopted), excluded_count=len(excluded))
+            victim = min(auto_rows, key=lambda r: (r.get("updated_at") or "", r.get("created_at") or ""))
+            sniff_rules.delete_rule(core, victim.get("rule_id"))
+            pruned = {"rule_id": victim.get("rule_id"), "name": victim.get("name")}
+            rules = sniff_rules.list_rules(core)
+
+        preview_items = [dict(it, keep=(it.get("id") in adopted_set)) for it in items]
+        auto_name = page_modules.suggest_rule_name(
+            preview_items, mod_pub.get("site_label") or site or host)
+        final_name = " ".join(str(auto_name or "").split())[:sniff_rules.MAX_NAME_LEN]
+        if not final_name:
+            final_name = (host or site or "自动学习规则")[:sniff_rules.MAX_NAME_LEN]
+        pt = res.get("page_type") or {}
+        r, replaced, total = sniff_rules.upsert_rule(
+            core, name=final_name, site=site, site_name=mod_pub.get("site_name") or "",
+            host=host or site, structure_key=sk,
+            page_type={"key": pt.get("key") or "other", "label": pt.get("label") or "网页"},
+            adopted=adopted, excluded=excluded, module_count=len(ids),
+            example_url=norm, key_version=page_modules.STRUCTURE_KEY_VERSION, source="auto")
+        brief = _auto_rule_brief(r, adopted_count=len(adopted), excluded_count=len(excluded),
+                                 module_count=len(ids))
+        core.log("plugin_auto_learn",
+                 f"浏览器插件后台自动学习：{host or site}（采用 {len(adopted)} / 排除 {len(excluded)} 个"
+                 f" · 已保存规则「{final_name}」，未抓取内容）",
+                 dict(device_meta, via="browser_plugin", mode="auto", url=norm,
+                      url_host=host or site, structure_key=sk, rule_id=brief["rule_id"],
+                      rule_name=final_name, rule_replaced=bool(replaced), source="auto",
+                      modules_selected=len(adopted), modules_total=len(ids),
+                      rules_count=total, content_captured=False,
+                      auto_evicted=(pruned or {}).get("rule_id") or ""))
+        _trigger_prefetch(adopted)
+        return _result("learned", saved=True, replaced=replaced, rule=brief, total=total,
+                       adopted_count=len(adopted), excluded_count=len(excluded),
+                       module_count=len(ids), pruned=pruned)
 
 
 # ---------------- 当前页是文档（PDF / Office / TXT）时直接按文档采集 ----------------

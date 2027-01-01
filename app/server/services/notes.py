@@ -34,6 +34,9 @@ def _derive_title(text):
 def capture_note(core, payload=None):
     """剪贴板 / AI 问答文本入库：正文必填；来源 kind 只允许 clipboard / ai。"""
     b = payload or {}
+    confirm_sensitive = b.get("confirm_sensitive", False)
+    if not isinstance(confirm_sensitive, bool):
+        raise ApiError("bad_request", "confirm_sensitive 必须为布尔值 true/false", 400)
     text = b.get("text") if b.get("text") is not None else b.get("body")
     if not isinstance(text, str) or not text.strip():
         raise ApiError("bad_request", "text（笔记正文）必填且不能为空", 400)
@@ -71,7 +74,7 @@ def capture_note(core, payload=None):
         it = core.create_item(lib_id, title, body, category, topic, tags, type="note", source=src,
                               extras=extras, event_action="capture",
                               event_detail={"channel": kind, "chars": len(body), "elements": len(elements or [])},
-                              security_level=b.get("security_level"), confirm_sensitive=bool(b.get("confirm_sensitive")),
+                              security_level=b.get("security_level"), confirm_sensitive=confirm_sensitive,
                               elements=elements)
     except ApiError as e:
         core.log("note_capture_done", f"笔记入库失败：{title}（{e.code}）", {"channel": kind, "ok": False, "code": e.code})
@@ -129,6 +132,8 @@ h1 { font-size:26px; line-height:1.4; margin:0 0 10px; font-weight:600; letter-s
 """
 
 _IMG_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+# v0.23.0：图片图注（紧跟在图片下一行）：<!--gx-cap 图注文字--> → <figcaption>图注</figcaption>（无图注时沿用 alt）
+_CAP_RE = re.compile(r"<!--\s*gx-cap[ \t]+(.*?)\s*-->")
 _MD_MEDIA_RE = re.compile(r"\[((?:视频|音频)[^\]\n]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 
@@ -311,17 +316,31 @@ def md_to_html(body, folder):
             flush_para()
             m = _IMG_RE.fullmatch(stripped)
             alt, url = m.group(1), m.group(2)
+            # v0.23.0：图片下一行（允许隔空行）的 <!--gx-cap …--> 作为图注，消费掉该注释行
+            j, cap = i + 1, ""
+            while j < n and not lines[j].strip():
+                j += 1
+            cm = _CAP_RE.fullmatch(lines[j].strip()) if j < n else None
+            if cm and cm.group(1).strip():
+                cap = cm.group(1).replace("\n", " ").strip()
+                i = j
+            i += 1
+            cap_txt = cap or alt
             uri = _local_image_data_uri(folder, url, ctx["cache"], ctx["budget"])
             if uri:
                 ctx["embedded"] += 1
-                out.append(f'<figure><img src="{uri}" alt="{_esc(alt)}"><figcaption>{_esc(alt)}</figcaption></figure>')
+                out.append(f'<figure><img src="{uri}" alt="{_esc(alt)}"><figcaption>{_esc(cap_txt)}</figcaption></figure>')
             else:
                 if re.match(r"^https?://", url, re.I):
                     ctx["external"] += 1
-                    out.append(f'<figure><img src="{_esc(url)}" alt="{_esc(alt)}" loading="lazy"><figcaption>{_esc(alt)}</figcaption></figure>')
+                    out.append(f'<figure><img src="{_esc(url)}" alt="{_esc(alt)}" loading="lazy"><figcaption>{_esc(cap_txt)}</figcaption></figure>')
                 else:
                     ctx["broken"] += 1
                     out.append(f'<p><span class="chip">{_esc("图片未随条目保存：" + (alt or url))}</span></p>')
+            continue
+        if _CAP_RE.fullmatch(stripped):
+            # 不紧跟图片的图注注释行：忽略（不当作正文文字显示）
+            flush_para()
             i += 1
             continue
         m = _MD_MEDIA_RE.fullmatch(stripped)

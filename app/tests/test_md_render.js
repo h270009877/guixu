@@ -1,11 +1,15 @@
-const fs = require('fs'), vm = require('vm');
-const src = fs.readFileSync(require('path').join(__dirname, '..', 'web', 'app.js'), 'utf8');
-const a = src.indexOf('/* ---------- 详情：Markdown 渲染（本地附件离线展示）');
-const b = src.indexOf('const SUM_ST = { draft:');
+const fs = require('fs'), vm = require('vm'), path = require('path');
+// v0.30.0：正文渲染拆到 modules/detail.js（ES Module），esc 仍在 app.js
+const appSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8');
+const detSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'modules', 'detail.js'), 'utf8');
+const a = detSrc.indexOf('/* ---------- 详情：Markdown 渲染（本地附件离线展示）');
+const b = detSrc.indexOf('\nfunction renderDetail() {');
+if (a < 0 || b < a) { console.log('FAIL=1'); console.log('无法定位 detail.js 渲染段'); process.exit(1); }
+const src = detSrc;
 const ctx = { console };
 vm.createContext(ctx);
-vm.runInContext(src.match(/function esc\(s\) \{[\s\S]*?\n\}/)[0], ctx);
-vm.runInContext(src.slice(a, b), ctx);
+vm.runInContext(appSrc.match(/function esc\(s\) \{[\s\S]*?\n\}/)[0], ctx);
+vm.runInContext(detSrc.slice(a, b), ctx);
 let pass = 0, fail = 0;
 function check(name, cond, extra) {
   if (cond) pass++; else { fail++; console.log('FAIL', name, extra === undefined ? '' : String(extra).slice(0, 400)); }

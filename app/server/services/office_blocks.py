@@ -9,14 +9,16 @@
   · 接口（routers/items.py）：
       POST   /items/{item_id}/office-blocks {kind, title}                 在正文末尾插入一块
       GET    /items/{item_id}/office-blocks/{block_id}                    打开（解析原件）
-      PUT    /items/{item_id}/office-blocks/{block_id} {model, expected_version, file_sig}  保存（重建原件）
+      PUT    /items/{item_id}/office-blocks/{block_id} {model, expected_version, file_sig, expected_item_version?}  保存（重建原件）
+      expected_item_version 可选：仅当正文条目仍处于调用方保存前拿到的版本时才写入，
+      避免“块保存把条目版本推进后，再用旧正文覆盖另一个窗口刚保存的新版本”。
       DELETE /items/{item_id}/office-blocks/{block_id}                    删除（移出正文 + 删原件）
 """
 import json
 import os
 import re
 
-from core import clean_title, now_iso, read_json, write_json_atomic
+from core import clean_title, now_iso, read_json, strict_int, write_json_atomic
 from errors import ApiError
 
 from services import office_mind as OM
@@ -105,12 +107,18 @@ def _summary(folder, b):
     return s
 
 
-def attach_blocks(core, item):
-    """给 get_item / list / create 返回项补 office_blocks（正文里挂着的办公块摘要数组）。"""
+def attach_blocks(core, item, preloaded=None):
+    """给 get_item / list / create 返回项补 office_blocks（正文里挂着的办公块摘要数组）。
+    preloaded=(folder, manifest) 可由调用方传入（同一请求已读过条目文件时复用）。"""
     if isinstance(item, dict) and item.get("id"):
         try:
-            folder = core._path_of(item["id"])
-            mf = read_json(os.path.join(folder, "清单.json"), {}) or {}
+            if preloaded is not None:
+                folder, mf = preloaded
+            else:
+                folder = core._path_of(item["id"])
+                mf = read_json(os.path.join(folder, "清单.json"), {}) or {}
+            if not isinstance(mf, dict):
+                mf = {}
             item["office_blocks"] = [_summary(folder, b) for b in _blocks(mf)]
         except (ApiError, OSError):
             item["office_blocks"] = []
@@ -235,15 +243,23 @@ def save_block(core, item_id, block_id, payload):
     meta = _find(manifest, block_id)
     if not meta:
         raise ApiError("office_block_missing", "办公块不存在：可能已从正文删除", 404)
+    # 内联保存会在正文 PATCH 之前先保存办公块。调用方传入开始保存时看到的
+    # 条目版本；若别人已经改过正文，必须在任何文件写入之前拒绝，不能先 bump 版本再覆盖。
+    if b.get("expected_item_version") is not None:
+        want_item_ver = strict_int(b.get("expected_item_version"))
+        if want_item_ver is None:
+            raise ApiError("bad_request", "expected_item_version 必须为整数", 400)
+        if want_item_ver != to_int(fm.get("version"), 1, 1):
+            raise ApiError("version_conflict", "条目已被修改（版本不一致），请刷新后重试", 409)
     kind = meta["kind"]
     K = KINDS[kind]
     # 并发 / 外部修改检查：块版本号 + 块原件指纹
     if b.get("expected_version") is not None:
-        try:
-            if int(b.get("expected_version")) != to_int(meta.get("version"), 1, 1):
-                raise ApiError("version_conflict", "办公块已被修改（版本不一致），请重新打开后再编辑", 409)
-        except (TypeError, ValueError):
+        exp_ver = strict_int(b.get("expected_version"))
+        if exp_ver is None:
             raise ApiError("bad_request", "expected_version 必须为整数", 400)
+        if exp_ver != to_int(meta.get("version"), 1, 1):
+            raise ApiError("version_conflict", "办公块已被修改（版本不一致），请重新打开后再编辑", 409)
     old_path = OSVC._file_abs(folder, meta)
     if not old_path:
         raise ApiError("office_file_missing", "办公原件不存在：附件里的块文件可能已被移动或改名", 404)

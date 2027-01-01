@@ -1,0 +1,51 @@
+归墟（Guixu）软件许可协议 —— 离线个人使用条款
+版本：1.0（2027-01-01）
+
+一、适用范围
+本协议适用于本仓库内的「归墟」软件及其相关组件，包括但不限于：
+  · app/            服务端（FastAPI）与网页前端
+  · 归墟桌面端/     Electron 独立桌面窗口
+  · 卷灵桌面管家/、卷灵管家/   桌面宠物与联动组件
+  · plugins/        官方插件（浏览器采集插件、提取问答插件等）
+  · 启动归墟.bat、启动归墟（无黑窗）.vbs 等启动脚本
+（以下统称「本软件」。）第三方开源依赖（FastAPI、Uvicorn、Electron、python-docx、
+openpyxl、python-pptx、pypdf、RapidOCR 等）仍按其各自的开源许可证使用，不受本协议限制。
+
+二、授权范围（你可以）
+1. 在本人自有或自行管理的电脑上，离线安装、运行、复制、修改本软件；
+2. 在自己创作、学习、工作中使用本软件处理个人资料；
+3. 出于学习、研究、交流目的阅读本软件的源代码；
+4. 在注明来源（本仓库地址）的前提下，分享本软件的原始未修改副本。
+
+三、限制（未经著作权人书面许可，你不得）
+1. 将本软件或其主要部分用于商业销售、付费分发、SaaS 托管服务或打包进商业产品；
+2. 删除、遮蔽或以其他方式修改本软件中的署名信息与版权声明；
+3. 将本软件的公开发布版本作为自有产品对外发布、转售或变相收费；
+4. 修改本软件后对外分发时，不注明已修改并保留原始来源说明；
+5. 在本协议授权范围之外使用本软件（法律另有强制规定的除外）。
+
+四、离线与数据说明
+1. 本软件默认只在本机运行（服务仅监听 127.0.0.1），不提供任何联网账户体系；
+2. 本软件不会主动上传你的知识库内容；仅当你启用出站开关并自行配置第三方 AI 服务
+   （如 DeepSeek）时，相关请求才会按你的设置在本地直连该服务；
+3. 你使用本软件产生的数据（知识库、附件、日志、设置等）归你所有，由你自行保管与备份；
+4. 本软件按「现状」提供，不对适销性、特定用途适用性作任何担保；因使用本软件造成的
+   数据丢失或损失，由使用者自行承担，作者不承担赔偿责任（适用法律另有规定除外）。
+
+五、其他
+1. 本协议不构成任何形式的商标许可；
+2. 若本协议任何条款被认定无效，不影响其余条款的效力；
+3. 作者保留对本软件的著作权及本协议的最终解释权。
+
+如需商业授权、二次分发或定制开发，请通过仓库地址 https://github.com/h270009877/guixu
+联系作者。
+
+----------------------------------------------------------------------
+（简要英文说明，仅供参考，以中文正文为准）
+Guixu is provided under a source-available, personal, offline-use license.
+You may use, copy, and modify it on your own machines for personal or
+internal purposes. Commercial distribution, paid redistribution, SaaS
+hosting, or republishing it as your own product requires written
+permission from the author. Third-party open-source dependencies remain
+under their own licenses. The software is provided "AS IS", without
+warranty of any kind.

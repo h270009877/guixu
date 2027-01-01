@@ -1,0 +1,179 @@
+/* ═══════════════════════════════════════════════════════════════
+   阅读批注 · 划选正文，在右侧页边留下一条黄纸旁注
+   正文文字用 CSS Custom Highlight 着色，不向可编辑 DOM 插标签。
+   ═══════════════════════════════════════════════════════════════ */
+::highlight(gx-reading-annotation) {
+  background-color: #FFE66D;
+  color: #14110A;
+}
+::highlight(gx-reading-annotation-active) {
+  background-color: #FFD645;
+  color: #0D0B06;
+}
+::highlight(gx-reading-annotation-preview) {
+  background-color: #FFDE59;
+  color: #14110A;
+}
+
+/* 批注默认不显示：由正文工具栏 / 总结页签的「显示/隐藏批注」开关控制（html.annot-off = 隐藏） */
+html.annot-off .md-annot,
+html.annot-off .sum-annot { display: none !important; }
+
+/* 右侧留白栏：与原有大纲 / 附件栏并排，不遮住原文。 */
+.md-wrap.has-annot { align-items: flex-start; }
+.md-annot {
+  position: sticky;
+  top: calc(var(--bar-top, 97px) + 48px + var(--doc-x, 32px));
+  flex: 0 0 272px;
+  width: 272px;
+  max-height: calc(100vh - var(--bar-top, 97px) - 48px - var(--doc-x, 32px) - 16px);
+  overflow-x: visible;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 4px 14px 24px 22px;
+  border-left: 1px solid #E7DCC5;
+  color: #201A10;
+  font-family: var(--font-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif);
+  scrollbar-width: thin;
+  scrollbar-color: #D9CBA9 transparent;
+}
+.md-annot::-webkit-scrollbar { width: 6px; }
+.md-annot::-webkit-scrollbar-thumb { background: #D9CBA9; border-radius: 8px; }
+.ann-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 2px 2px 10px; }
+.ann-title-wrap { min-width: 0; }
+.ann-kicker { display: block; font-size: 9px; font-weight: 700; letter-spacing: .15em; color: #A17A3E; white-space: nowrap; }
+.ann-title { margin: 3px 0 0; font-family: "Songti SC", "STSong", "SimSun", var(--font-doc, serif); font-size: 25px; line-height: 1.25; font-weight: 700; color: #263A33; letter-spacing: .04em; }
+.ann-count { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border: 1px solid #E5D8BA; border-radius: 999px; background: #FBF6E9; font-size: 11px; font-weight: 700; color: #6D5B3D; white-space: nowrap; }
+.ann-rule { display: flex; align-items: center; gap: 8px; margin: 0 0 19px; color: #8E8068; font-size: 10.5px; letter-spacing: .03em; white-space: nowrap; }
+.ann-rule i { flex: 1; height: 1px; background: linear-gradient(90deg, #E1D4B6, transparent); }
+
+.ann-empty { position: relative; margin: 8px 2px 0; padding: 28px 16px 25px; border: 1px dashed #DECFAF; border-radius: 14px; background: linear-gradient(180deg, rgba(255,249,232,.8), rgba(252,246,233,.42)); text-align: center; color: #62533D; }
+.ann-empty-mark { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; margin-bottom: 10px; border-radius: 50%; background: #F1E3B9; color: #8B6927; box-shadow: inset 0 0 0 1px #E8D59F; font-size: 18px; font-weight: 700; }
+.ann-empty-pencil svg { width: 20px; height: 20px; }
+.ann-empty b { display: block; margin-bottom: 7px; color: #3A493F; font-family: "Songti SC", "STSong", "SimSun", serif; font-size: 17px; letter-spacing: .03em; }
+.ann-empty p { margin: 0; font-size: 12px; line-height: 1.9; color: #77684F; }
+.ann-error .ann-empty-mark { background: #F9E1D8; color: #9A4C35; box-shadow: inset 0 0 0 1px #EEC3B5; }
+.ann-error .ann-btn { margin-top: 12px; }
+
+/* 黄纸卡片 */
+.ann-list { display: flex; flex-direction: column; gap: 19px; padding: 0 0 4px; }
+.ann-card { position: relative; margin-left: 15px; outline: none; cursor: default; scroll-margin: 16px 0; }
+.ann-card::before { content: ""; position: absolute; z-index: 0; left: -21px; top: 28px; width: 18px; height: 1px; background: linear-gradient(90deg, #CDB784, #DDC793); }
+.ann-pin { position: absolute; z-index: 3; left: -28px; top: 17px; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; box-sizing: border-box; border: 2px solid #FBF6EA; border-radius: 50%; background: #345C4A; color: #FFF8DF; font-family: Georgia, "Times New Roman", serif; font-size: 10.5px; font-weight: 700; line-height: 1; letter-spacing: .01em; box-shadow: 0 2px 6px rgba(56,45,20,.18); transition: background .15s, transform .15s; }
+.ann-card:hover .ann-pin, .ann-card.is-active .ann-pin { background: #9B6A21; transform: scale(1.05); }
+.ann-paper { position: relative; z-index: 1; overflow: hidden; padding: 13px 14px 11px; border: 1px solid #E7CB62; border-radius: 4px 13px 13px 13px; background: #FFF1A6; color: #14110A; box-shadow: 0 4px 14px rgba(92,68,22,.10), 0 1px 0 rgba(255,255,255,.55) inset; transition: border-color .15s, box-shadow .15s, background .15s, transform .15s; }
+.ann-paper::after { content: ""; position: absolute; right: 0; top: 0; width: 23px; height: 23px; background: linear-gradient(225deg, rgba(203,160,49,.34) 0 48%, transparent 50%); pointer-events: none; }
+.ann-card:hover .ann-paper { border-color: #DFC04E; box-shadow: 0 8px 19px rgba(92,68,22,.15), 0 1px 0 rgba(255,255,255,.58) inset; }
+.ann-card.is-active .ann-paper { border-color: #CA9D35; background: #FFE77D; box-shadow: 0 10px 24px rgba(92,68,22,.19), 0 0 0 2px rgba(210,166,55,.18); transform: translateX(-1px); }
+.ann-card:focus-visible .ann-paper { outline: 2px solid #2E5E4C; outline-offset: 3px; }
+.ann-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 23px; margin-bottom: 6px; }
+.ann-card-label { display: inline-flex; align-items: center; gap: 5px; color: #2B2516; font-family: var(--font-ui, "Microsoft YaHei UI", sans-serif); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+.ann-card-label svg { width: 14px; height: 14px; color: #302817; }
+.ann-card-tools { display: inline-flex; align-items: center; gap: 1px; }
+.ann-tool, .ann-locate { display: inline-flex; align-items: center; justify-content: center; min-height: 23px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: #50411F; font-family: inherit; font-size: 11px; font-weight: 600; line-height: 22px; cursor: pointer; white-space: nowrap; }
+.ann-tool:hover, .ann-locate:hover { background: rgba(105,74,12,.11); color: #1A1408; }
+.ann-tool:focus-visible, .ann-locate:focus-visible { outline: 2px solid #315B49; outline-offset: 1px; }
+.ann-tool-del:hover { background: rgba(156,56,31,.13); color: #6D2717; }
+.ann-tool-del.is-armed { background: #8A3928; color: #FFF5DE; padding: 0 8px; }
+.ann-quote { max-height: 92px; overflow-y: auto; margin: 0 0 9px; padding: 1px 8px 1px 9px; border-left: 3px solid #C79F33; color: #2A2414; font-family: "Songti SC", "STSong", "SimSun", serif; font-size: 12.5px; font-weight: 600; line-height: 1.8; white-space: pre-wrap; word-break: break-word; scrollbar-width: thin; }
+.ann-note { margin: 0; color: #100E09; font-family: var(--font-doc, "Microsoft YaHei UI", sans-serif); font-size: 14px; font-weight: 500; line-height: 1.88; letter-spacing: .012em; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.ann-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 7px; border-top: 1px solid rgba(129,96,26,.22); }
+.ann-card-foot time { color: #655328; font-size: 10.5px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.ann-locate { color: #3D3117; padding: 0 4px; font-size: 10.5px; }
+.ann-locate span { font-size: 12px; line-height: 1; margin-left: 2px; }
+.ann-orphan-tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px; background: rgba(126,78,33,.12); color: #634216; font-size: 10px; font-weight: 600; }
+.ann-card.is-orphan .ann-paper { background: #FFF4C4; border-style: dashed; }
+.ann-footnote { margin: 18px 2px 0; color: #958771; font-size: 10.5px; line-height: 1.7; text-align: center; }
+
+/* 划选后的小浮钮 */
+.ann-trigger { position: fixed; z-index: 10020; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px 0 9px; border: 1px solid rgba(37,63,53,.22); border-radius: 999px; background: #253F36; color: #FFF7DB; box-shadow: 0 8px 22px rgba(25,38,31,.25), 0 0 0 1px rgba(255,255,255,.14) inset; font-family: var(--font-ui, "Microsoft YaHei UI", sans-serif); font-size: 12px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; cursor: pointer; }
+.ann-trigger[hidden] { display: none !important; }
+.ann-trigger:hover { background: #1C342B; box-shadow: 0 10px 24px rgba(25,38,31,.3); }
+.ann-trigger:focus-visible { outline: 2px solid #D2A742; outline-offset: 2px; }
+.ann-trigger svg { width: 15px; height: 15px; }
+
+/* 新建 / 编辑批注的小纸笺 */
+.ann-editor { position: fixed; z-index: 10030; width: min(368px, calc(100vw - 20px)); box-sizing: border-box; padding: 16px 16px 13px; border: 1px solid #D9C48E; border-radius: 15px 15px 15px 5px; background: #FFFDF4; color: #21190F; box-shadow: 0 22px 60px rgba(38,31,16,.24), 0 2px 0 rgba(255,255,255,.8) inset; font-family: var(--font-ui, "Microsoft YaHei UI", "PingFang SC", sans-serif); }
+.ann-editor[hidden] { display: none !important; }
+.ann-editor::before { content: ""; position: absolute; left: 0; top: 17px; bottom: 17px; width: 3px; border-radius: 0 3px 3px 0; background: #E1B342; }
+.ann-editor-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 1px 8px; }
+.ann-editor-kicker { color: #9D773C; font-size: 10px; font-weight: 700; letter-spacing: .11em; }
+.ann-editor-mode { color: #2B4137; font-family: "Songti SC", "STSong", "SimSun", serif; font-size: 16px; letter-spacing: .04em; }
+.ann-editor-quote { max-height: 72px; overflow-y: auto; margin-bottom: 9px; padding: 7px 10px; border-left: 3px solid #D1A533; border-radius: 0 7px 7px 0; background: #FFF0A9; color: #171208; font-family: "Songti SC", "STSong", "SimSun", serif; font-size: 12.5px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ann-editor-input { display: block; width: 100%; min-height: 104px; max-height: 240px; box-sizing: border-box; resize: vertical; padding: 9px 10px; border: 1px solid #E0D4B7; border-radius: 9px; outline: none; background: #FFFDF8; color: #17130D; font-family: inherit; font-size: 13.5px; line-height: 1.8; transition: border-color .12s, box-shadow .12s; }
+.ann-editor-input::placeholder { color: #A39A86; }
+.ann-editor-input:focus { border-color: #C59A38; box-shadow: 0 0 0 3px rgba(214,174,76,.18); }
+.ann-editor-err { margin: 6px 2px 0; color: #9A3D25; font-size: 11.5px; line-height: 1.5; }
+.ann-editor-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.ann-editor-hint { color: #96886D; font-size: 10.5px; white-space: nowrap; }
+.ann-editor-btns { display: inline-flex; gap: 6px; flex: none; }
+.ann-btn { display: inline-flex; align-items: center; justify-content: center; height: 31px; padding: 0 13px; border: 1px solid #DED2B7; border-radius: 8px; background: #fffdf7; color: #4C4332; font-family: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .12s, border-color .12s, color .12s; }
+.ann-btn:hover { border-color: #C7B181; background: #FAF4E3; color: #271F10; }
+.ann-btn.primary { border-color: #2B4B3F; background: #2B4B3F; color: #FFF8E2; }
+.ann-btn.primary:hover { border-color: #1D392F; background: #1D392F; color: #fff; }
+.ann-btn:disabled { opacity: .55; cursor: wait; }
+.ann-btn:focus-visible { outline: 2px solid #B98A23; outline-offset: 2px; }
+
+@media (max-width: 1460px) {
+  /* 原本大纲栏在此宽度隐藏；批注是主动唤出的阅读旁注，仍留在正文右侧。 */
+  .md-wrap.has-annot { display: flex; }
+  .md-annot { flex-basis: 258px; width: 258px; padding-left: 19px; padding-right: 12px; }
+  .ann-kicker { font-size: 8.5px; letter-spacing: .11em; }
+  .ann-quote { max-height: 76px; }
+}
+@media (max-width: 1120px) {
+  .md-wrap.has-annot { display: block; }
+  .md-annot { position: static; width: auto; max-height: none; margin: 0 var(--doc-x, 24px) 30px; padding: 18px 0 0; border-left: 0; border-top: 1px solid #E7DCC5; overflow: visible; }
+  .ann-head { padding-top: 2px; }
+  .ann-empty { max-width: 420px; margin-left: auto; margin-right: auto; }
+  .ann-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(238px, 1fr)); gap: 17px 16px; align-items: start; }
+  .ann-card { margin-left: 16px; }
+  .ann-footnote { text-align: left; margin-left: 0; }
+}
+@media (max-width: 600px) {
+  .ann-editor { padding: 14px 13px 12px; }
+  .ann-editor-hint { display: none; }
+  .ann-editor-foot { justify-content: flex-end; }
+  .ann-list { display: flex; }
+  .ann-trigger { height: 34px; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   总结模块批注：批注栏进入「总结」页签右侧空白区
+   · 提炼要点（E0）：.sum-grid 三栏 = 总结主文 / 批注 / 原右侧信息栏（窄屏让位给批注）
+   · 图文总结（精读）：文字版（.xa-doc）与批注栏并排（.xa-body 两栏）
+   ═══════════════════════════════════════════════════════════════ */
+.sum-grid.has-annot { grid-template-columns: minmax(0, 1fr) 258px 190px; gap: 22px; }
+.sum-grid.has-annot > .sum-annot { grid-column: 2; grid-row: 1; align-self: start; flex: none; width: auto; min-width: 0; padding: 4px 10px 24px 18px; }
+.sum-grid.has-annot > .sum-side { grid-column: 3; grid-row: 1; }
+
+.xa-body { display: flex; align-items: flex-start; gap: 22px; }
+.xa-body > .xa-main { flex: 1; min-width: 0; }
+.xa-body.has-annot > .sum-annot { flex: 0 0 258px; width: 258px; padding: 4px 10px 24px 18px; }
+
+@media (max-width: 1460px) {
+  .sum-grid.has-annot { grid-template-columns: minmax(0, 1fr) 242px; }
+  .sum-grid.has-annot > .sum-annot { grid-column: 2; padding-left: 16px; padding-right: 6px; }
+  .sum-grid.has-annot > .sum-side { display: none; }
+  .xa-body.has-annot > .sum-annot { flex-basis: 242px; width: 242px; padding-left: 16px; padding-right: 6px; }
+}
+@media (max-width: 1120px) {
+  .sum-grid.has-annot { display: block; }
+  .sum-grid.has-annot > .sum-annot,
+  .xa-body.has-annot > .sum-annot { position: static; width: auto; max-height: none; margin: 20px 0 0; padding: 16px 0 0; border-left: 0; border-top: 1px solid #E7DCC5; overflow: visible; flex: none; }
+  .xa-body.has-annot { display: block; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   「隐藏侧边」与「显示/隐藏批注」互不干涉：
+   侧边栏（大纲 / 附件 / 总结右栏 .sum-side）由 #detail.side-hidden 收起；
+   批注栏（#mdAnnot / .sum-annot）只由批注开关控制。
+   两者叠加时（侧边已隐藏 + 批注显示），总结网格仍给批注留一栏。
+   ═══════════════════════════════════════════════════════════════ */
+#detail.side-hidden .sum-grid.has-annot { grid-template-columns: minmax(0, 1fr) 258px; }
+@media (max-width: 1460px) {
+  #detail.side-hidden .sum-grid.has-annot { grid-template-columns: minmax(0, 1fr) 242px; }
+}
+@media (max-width: 1120px) {
+  #detail.side-hidden .sum-grid.has-annot { grid-template-columns: minmax(0, 1fr); }
+}

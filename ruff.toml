@@ -1,0 +1,46 @@
+# 归墟 · Python 代码检查配置（ruff）
+# 用法（仓库根目录）：
+#   app/.venv/Scripts/python -m ruff check app/server app/tests plugins
+#   app/.venv/Scripts/python -m ruff check .          # 按本文件范围
+# 本地没装 ruff 时：app/.venv/Scripts/python -m pip install ruff==0.9.10
+#
+# 取舍说明：本项目是单人长期演进的本地应用，历史风格较紧凑（一行多语句、带分号、
+# 下划线前缀变量等），因此只启用「正确性」相关规则集（语法 / 未定义名 / 重复参数 /
+# 无效比较等），把纯风格类规则集中忽略，避免噪声淹没真问题。
+
+target-version = "py311"
+line-length = 200
+
+extend-exclude = [
+    "app/.venv",
+    "app/web",
+    "app/web/dist",
+    "data",
+    "发布",
+    "第三方工具",
+    "【备份BK】",
+    "设计资料",
+    "整理归档",
+    "归墟桌面端/node_modules",
+    "卷灵桌面管家/node_modules",
+]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "W"]
+ignore = [
+    "E402",  # import 不在文件顶部：测试脚本先 sys.path.insert 再 import，属有意写法
+    "E501",  # 行太长：中文注释与长字符串多，不强制
+    "E701",  # 一行多条语句（冒号写法）
+    "E702",  # 分号连写多条语句
+    "E741",  # 易混变量名（l / I / O）
+    "E401",  # 一行导入多个模块（import os, sys 写法）
+    "E731",  # lambda 赋值（测试里用作小工具函数）
+    "F401",  # 未使用的 import：部分为兼容导出 / 给别处 re-export 保留
+    "F541",  # 无占位符的 f-string
+    "F841",  # 未使用的局部变量：常见于解包占位与调试残留
+]
+
+[lint.per-file-ignores]
+# 测试脚本大量使用「忽略返回值」「批量导入」等写法
+"app/tests/*.py" = ["E402", "F401", "F841"]
+"plugins/*/tests/*.py" = ["E402", "F401", "F841"]

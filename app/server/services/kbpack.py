@@ -18,17 +18,25 @@ import hashlib
 import io
 import json
 import os
+import shutil
+import uuid
 import zipfile
 from datetime import datetime
 
+import core as core_mod
 from core import ApiError, canon, now_iso, parse_md, sha256_hex
 from config import APP_VERSION
+from services import item_ops
 
 PACK_SCHEMA = "guixu.kbpack/1.0"
 SENSITIVE_LEVELS = ("private", "confidential")
 _SEC_LEVELS = ("public", "internal", "private", "confidential")
 _CONFLICTS = ("skip", "rename", "overwrite")
 _MAX_PACK_B64 = 300 * 1024 * 1024
+_MAX_ZIP_ENTRIES = 10000
+_MAX_ZIP_MANIFEST = 8 * 1024 * 1024
+_MAX_ZIP_ENTRY = 128 * 1024 * 1024
+_MAX_ZIP_TOTAL = 512 * 1024 * 1024
 
 _PACK_README = """归墟知识包（.kbpack）格式说明
 ================================
@@ -44,12 +52,115 @@ schema: guixu.kbpack/1.0
 """
 
 
+def _replace_overwrite_assets(core, item_id, extras, raw_elements):
+    """overwrite 时用包内 extras/elements 真正替换磁盘上的旧附属内容。
+
+    update_item 只更新正文和元数据；这里先暂存旧目录，再重建附件、扩展与元素。
+    任何一步失败都恢复旧目录，避免出现“正文已新、附件一半新一半旧”的状态。
+    """
+    folder = core._path_of(item_id)
+    _fm, _body, manifest = core._read_item(folder)
+    old_manifest = json.loads(json.dumps(manifest, ensure_ascii=False))
+    normalized = core._norm_extras(extras)
+    elements = [e for e in (raw_elements or []) if isinstance(e, dict)][:100]
+    stage = os.path.join(core.root, "临时", "kbpack_overwrite_" + uuid.uuid4().hex)
+    os.makedirs(stage, exist_ok=True)
+    moved = []
+    try:
+        for sub in ("附件", "扩展", "元素"):
+            old = os.path.join(folder, sub)
+            if os.path.exists(old):
+                shutil.move(old, os.path.join(stage, sub))
+                moved.append(sub)
+            os.makedirs(os.path.join(folder, sub), exist_ok=True)
+        for rel, data in normalized:
+            p = os.path.join(folder, *rel.split("/"))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as f:
+                f.write(data)
+        ts = now_iso()
+        el_meta = []
+        for i, e in enumerate(elements, 1):
+            type_e = str(e.get("type") or "text").strip()
+            if type_e not in core_mod.EL_TYPE_CN:
+                type_e = "text"
+            title_e = str(e.get("title") or "").strip() or f"元素 {i}"
+            el_id = core_mod.new_el_id()
+            el = {"el_id": el_id, "parent_id": item_id, "order": i, "type": type_e,
+                  "title": title_e[:80], "body": str(e.get("body") or ""),
+                  "language": e.get("language") or None, "tags": [], "created_at": ts, "updated_at": ts}
+            content = core_mod.dump_element_md(el)
+            fn = f"{i:02d}_{core_mod.EL_TYPE_CN[type_e]}_{core_mod.clean_title(title_e, 16)}__{el_id}"
+            ep = os.path.join(folder, "元素", fn)
+            os.makedirs(os.path.join(ep, "版本"), exist_ok=True)
+            core_mod.write_text_atomic(os.path.join(ep, "内容.md"), content)
+            core_mod.write_text_atomic(os.path.join(ep, "版本", "v0001.md"), content)
+            core._append_chained(os.path.join(ep, "操作日志.jsonl"),
+                                 {"action": "el_create", "detail": {"el_id": el_id, "parent_id": item_id,
+                                                                    "type": type_e, "title": title_e[:80]}})
+            el_meta.append({"order": i, "el_id": el_id, "type": type_e, "title": title_e[:80],
+                            "path": f"元素/{fn}/内容.md",
+                            "checksum": "sha256:" + hashlib.sha256(content.encode("utf-8")).hexdigest()})
+        for k in ("elements", "composition", "kind"):
+            manifest.pop(k, None)
+        if el_meta:
+            classes = sorted({e["type"] for e in el_meta})
+            manifest["kind"] = "composite"
+            manifest["elements"] = el_meta
+            manifest["composition"] = {"mixed": len(el_meta) > 1, "classes": classes,
+                                        "counts": {c: sum(1 for e in el_meta if e["type"] == c) for c in classes},
+                                        "split_by": "h2"}
+        core_mod.write_json_atomic(os.path.join(folder, "清单.json"), manifest)
+        core._drop_elements(item_id)
+        lib_id, _ = core._lib_of_path(folder)
+        if el_meta:
+            core._index_elements(lib_id, item_id, folder, el_meta)
+        shutil.rmtree(stage, ignore_errors=True)
+    except Exception:
+        for sub in ("附件", "扩展", "元素"):
+            newp = os.path.join(folder, sub)
+            if os.path.isdir(newp):
+                shutil.rmtree(newp, ignore_errors=True)
+            old = os.path.join(stage, sub)
+            if os.path.exists(old):
+                shutil.move(old, newp)
+        core_mod.write_json_atomic(os.path.join(folder, "清单.json"), old_manifest)
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+
+
 def _b64e(raw):
     return base64.b64encode(raw).decode("ascii")
 
 
 def _corrupt(msg):
     return ApiError("kbpack_corrupt", msg, 400)
+
+
+def _zip_read(zf, name, limit, state, manifest=False):
+    """按实际解压字节与压缩比限额读取 ZIP 成员，避免只信头部的解压炸弹。"""
+    try:
+        info = zf.getinfo(name)
+        size, packed = int(info.file_size), int(info.compress_size)
+        if size < 0 or packed < 0 or size > limit or state["total"] + size > _MAX_ZIP_TOTAL:
+            raise ValueError("uncompressed_limit")
+        if size > 2 * 1024 * 1024 and (packed == 0 or size > packed * 200):
+            raise ValueError("compression_ratio")
+        with zf.open(info) as f:
+            raw = f.read(limit + 1)
+        if len(raw) > limit or state["total"] + len(raw) > _MAX_ZIP_TOTAL:
+            raise ValueError("uncompressed_limit")
+        state["total"] += len(raw)
+        return raw
+    except ValueError as e:
+        why = "压缩比异常" if str(e) == "compression_ratio" else "解压大小超过上限"
+        if manifest:
+            raise ApiError("kbpack_too_large", "知识包清单解压后过大或压缩比异常，已拒绝", 413)
+        raise _corrupt(f"知识包成员解压异常（{why}）：{name}")
+    except ApiError:
+        raise
+    except Exception:
+        raise _corrupt(f"知识包成员读取失败：{name}")
 
 
 def _entry_sensitive(entry, lib_meta):
@@ -92,7 +203,8 @@ def export_pack(core, payload=None):
             sensitive = lib_sensitive or protected or level in SENSITIVE_LEVELS
             if sensitive and not (inc_s and conf_s):
                 reason = "protected_whitelist" if protected else ("library_sensitive" if lib_sensitive else "security_level")
-                excluded.append({"id": iid, "title": it["title"], "library": le["name"], "reason": reason})
+                # 可分享知识包的排除清单只记录原因，不能夹带敏感条目的编号、标题或所属库。
+                excluded.append({"reason": reason})
                 continue
             folder = core._path_of(iid)
             extras = {}
@@ -198,11 +310,20 @@ def import_pack(core, payload=None):
     except (zipfile.BadZipFile, OSError):
         raise _corrupt("不是合法的 .kbpack 文件（zip 解析失败）")
     with zf:
-        names = set(zf.namelist())
+        try:
+            infos = zf.infolist()
+        except Exception:
+            raise _corrupt("不是合法的 .kbpack 文件（zip 目录解析失败）")
+        if len(infos) > _MAX_ZIP_ENTRIES:
+            raise ApiError("kbpack_too_large", "知识包文件条目过多，已拒绝导入", 413)
+        names = {x.filename for x in infos}
         if "manifest.json" not in names:
             raise _corrupt("知识包缺少 manifest.json")
+        state = {"total": 0}
         try:
-            manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+            manifest = json.loads(_zip_read(zf, "manifest.json", _MAX_ZIP_MANIFEST, state, manifest=True).decode("utf-8"))
+        except ApiError:
+            raise
         except Exception:
             raise _corrupt("manifest.json 不是合法 JSON")
         if not isinstance(manifest, dict) or manifest.get("schema") != PACK_SCHEMA:
@@ -210,6 +331,8 @@ def import_pack(core, payload=None):
         idx = manifest.get("items_index")
         if not isinstance(idx, list):
             raise _corrupt("manifest.items_index 缺失或不是数组")
+        if len(idx) > _MAX_ZIP_ENTRIES:
+            raise ApiError("kbpack_too_large", "知识包条目索引过多，已拒绝导入", 413)
         entries = []
         for x in idx:
             if not isinstance(x, dict) or not x.get("entry_file") or not x.get("entry_sha256"):
@@ -217,7 +340,7 @@ def import_pack(core, payload=None):
             ef = str(x["entry_file"])
             if ef not in names:
                 raise _corrupt(f"知识包缺少条目文件：{ef}")
-            eb = zf.read(ef)
+            eb = _zip_read(zf, ef, _MAX_ZIP_ENTRY, state)
             calc = "sha256:" + hashlib.sha256(eb).hexdigest()
             if calc != x.get("entry_sha256"):
                 raise _corrupt(f"条目文件哈希不符（疑似被篡改）：{ef}")
@@ -238,6 +361,19 @@ def import_pack(core, payload=None):
     if any(_entry_sensitive(e, lib_meta) for e in entries) and not conf_s:
         raise ApiError("confirm_required",
                        "知识包含有敏感条目（受保护/敏感库/私密·机密）：请确认后重新提交（confirm_sensitive=true）", 409)
+    # 在创建任何库或条目之前完成所有致命格式校验，确保损坏包与 dry_run 都不会半写入。
+    prepared_extras = []
+    for entry in entries:
+        raw_extras = entry.get("extras") or {}
+        if not isinstance(raw_extras, dict):
+            raise _corrupt(f"条目「{str(entry.get('title') or '')[:120]}」的附属文件清单不是对象")
+        extras = {}
+        for rel, b64s in raw_extras.items():
+            try:
+                extras[str(rel)] = base64.b64decode(str(b64s).encode("ascii"))
+            except Exception:
+                raise _corrupt(f"条目「{str(entry.get('title') or '')[:120]}」的附属文件不是合法 base64：{str(rel)[:120]}")
+        prepared_extras.append(extras)
 
     reg = core._registry()
     libs_by_name = {e["name"]: e for e in reg.get("libraries", [])}
@@ -257,7 +393,7 @@ def import_pack(core, payload=None):
             existing_cache[lid] = m
         return existing_cache[lid]
 
-    for entry in entries:
+    for entry, extras in zip(entries, prepared_extras, strict=True):
         title = str(entry.get("title") or "").strip()[:120]
         lib_name = str(entry.get("library_name") or "收件箱").strip() or "收件箱"
         lm = lib_meta.get(lib_name) or {}
@@ -331,32 +467,35 @@ def import_pack(core, payload=None):
                                    "message": "已存在条目受保护，不能覆盖"})
                     continue
                 try:
+                    item_ops.ensure_unlocked(core, same["id"], "覆盖导入")
+                    level_in = str(entry.get("security_level") or "public")
+                    if level_in not in _SEC_LEVELS:
+                        level_in = "public"
+                    rank = {v: i for i, v in enumerate(_SEC_LEVELS)}
+                    cur_level = str(same.get("security_level") or "public")
+                    # 覆盖不能成为降密通道：只提升密级，并先移入敏感库再写入新正文。
+                    if rank[level_in] > rank.get(cur_level, 0):
+                        core.set_security_level(same["id"], level_in, confirm=True)
                     upd = core.update_item(same["id"], {
                         "title": final_title, "body": entry.get("body") or "",
                         "category": entry.get("category") or "",
                         "topic": str(entry.get("topic") or "").strip() or "通用",
                         "tags": entry.get("tags") or []})
+                    _replace_overwrite_assets(core, upd["id"], extras, entry.get("elements") or [])
+                    if (entry.get("protected") or level_in == "confidential") and not upd.get("protected"):
+                        upd = core.mark_whitelist(upd["id"], reason="知识包导入：原条目受保护（白名单）", auto=True)
                 except ApiError as e:
                     failed.append({"title": title, "why": e.code, "message": e.message})
                     continue
                 ex[same["id"]] = upd
-                overwritten.append({"item_id": same["id"], "title": final_title, "library_name": lib_name,
+                overwritten.append({"item_id": same["id"], "title": final_title,
+                                    "library_name": upd.get("library_name") or lib_name,
                                     "version": upd.get("version")})
                 continue
         if dry:
             imported.append({"title": final_title, "library_name": lib_name, "planned": True,
                              "renamed_from": renamed_from})
             continue
-        extras = {}
-        bad_extra = None
-        for rel, b64s in (entry.get("extras") or {}).items():
-            try:
-                extras[str(rel)] = base64.b64decode(str(b64s).encode("ascii"))
-            except Exception:
-                bad_extra = str(rel)
-                break
-        if bad_extra:
-            raise _corrupt(f"条目「{title}」的附属文件不是合法 base64：{bad_extra}")
         elements = None
         el_raw = entry.get("elements") or []
         if isinstance(el_raw, list) and el_raw:

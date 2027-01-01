@@ -61,6 +61,7 @@ MAX_LINK = 2048
 MAX_NOTE = 4000
 MAX_MARKERS = 12
 MAX_SUMMARIES = 20
+MAX_XMIND_ENTRY_BYTES = 8 * 1024 * 1024  # 单个 XMind 文本成员解压后的读取上限
 _TAG_RE = re.compile(r"<[^>]{0,400}>")
 _WS_RE = re.compile(r"\s+")
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -94,8 +95,15 @@ ZEN_SHAPE_BACK = {"rect": "rectangle", "roundedRect": "roundedRectangle", "ellip
 def clean_node_title(v, default="分支主题"):
     """节点文字：去 HTML 标签、反转义实体、空白折叠为单空格、去控制字符，限 200 字。"""
     s = "" if v is None else str(v)
-    s = _TAG_RE.sub("", s)
-    s = html.unescape(s)
+    # XMind 富文本可能是“真标签”或实体转义后的标签；先剥一次，再循环
+    # 反转义+剥标签，防止 &lt;img ...&gt; 在反转义后残留为可执行标签。
+    for _ in range(3):
+        cleaned = _TAG_RE.sub("", html.unescape(s))
+        if cleaned == s:
+            break
+        s = cleaned
+    # 节点标题最终是纯文本，不保留可能被下游 Markdown/HTML 解释的尖括号。
+    s = s.replace("<", "＜").replace(">", "＞")
     s = _CTRL_RE.sub("", s)
     s = _WS_RE.sub(" ", s).strip()
     if not s:
@@ -666,9 +674,21 @@ def parse_mind_xmind_bytes(data, fallback_title="未命名思维导图"):
         errs = []
         theme = "default"
         ext = None
+
+        def read_text(name):
+            info = zf.getinfo(name)
+            if info.file_size > MAX_XMIND_ENTRY_BYTES:
+                raise ValueError(f"{name} 解压后超过 8MiB 上限")
+            # 声明的 file_size 可能被伪造；限量读取，不能 zf.read(name) 全量展开。
+            with zf.open(info) as member:
+                raw = member.read(MAX_XMIND_ENTRY_BYTES + 1)
+            if len(raw) > MAX_XMIND_ENTRY_BYTES:
+                raise ValueError(f"{name} 解压后超过 8MiB 上限")
+            return raw.decode("utf-8-sig", "replace")
+
         if "metadata.json" in names:
             try:
-                md = json.loads(zf.read("metadata.json").decode("utf-8-sig", "replace"))
+                md = json.loads(read_text("metadata.json"))
                 if isinstance(md, dict) and md.get("guxuTheme") in THEMES:
                     theme = md["guxuTheme"]
                 gm = md.get("guxuMind") if isinstance(md, dict) else None
@@ -678,7 +698,7 @@ def parse_mind_xmind_bytes(data, fallback_title="未命名思维导图"):
                 pass
         if "content.json" in names:
             try:
-                raw = zf.read("content.json").decode("utf-8-sig", "replace")
+                raw = read_text("content.json")
                 model = _parse_zen(raw)
                 model["theme"] = theme
                 _apply_ext(model["root"], ext)
@@ -687,7 +707,7 @@ def parse_mind_xmind_bytes(data, fallback_title="未命名思维导图"):
                 errs.append("content.json：" + str(e)[:80])
         if "content.xml" in names:
             try:
-                raw = zf.read("content.xml").decode("utf-8-sig", "replace")
+                raw = read_text("content.xml")
                 model = _parse_old_xml(raw)
                 model["theme"] = theme
                 _apply_ext(model["root"], ext)

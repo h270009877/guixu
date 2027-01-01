@@ -28,9 +28,21 @@ from fastapi.testclient import TestClient              # noqa: E402
 from lxml import etree                                 # noqa: E402
 
 from app import create_app                             # noqa: E402
-from config import RuntimeConfig                       # noqa: E402
+from config import RuntimeConfig, APP_VERSION          # noqa: E402
 from core import Core                                  # noqa: E402
+from services import web_capture as wc                 # noqa: E402
 from services import sniffer as sn                     # noqa: E402
+
+
+def _web_js():
+    """v0.30.0：app.js 拆成 ES Module（modules/*.js）后，静态契约按「入口 + 全部模块」的源码匹配。"""
+    _base = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
+    _paths = [os.path.join(_base, "app.js")]
+    _mdir = os.path.join(_base, "modules")
+    if os.path.isdir(_mdir):
+        _paths += [os.path.join(_mdir, _f) for _f in sorted(os.listdir(_mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in _paths)
+
 
 PASS, FAIL = [], []
 REQUESTS = []
@@ -215,17 +227,17 @@ def main():
 
         # ---------- 0) 版本与前端入口 ----------
         h = c.get("/api/v1/health").json()
-        check("health 版本 0.9.0", h["version"] == "0.9.0", h.get("version"))
+        check("health 版本与 config.APP_VERSION 一致", h["version"] == APP_VERSION, h.get("version"))
         idx_html = open(os.path.join(SERVER, "..", "web", "index.html"), encoding="utf-8").read()
-        js_txt = open(os.path.join(SERVER, "..", "web", "app.js"), encoding="utf-8").read()
+        js_txt = _web_js()
         css_txt = open(os.path.join(SERVER, "..", "web", "app.css"), encoding="utf-8").read()
-        check("首页版本 v0.19.0", "v0.19.0" in idx_html, idx_html[:120])
+        check("首页版本 v0.20.0", "v0.20.0" in idx_html, idx_html[:120])
         check("前端含嗅探入口与预览渲染",
               all(k in js_txt for k in ('id="impSniff"', "sniffBox", "/sniff", "snLocalize", "snSplit", "renderSniff", "结构预览图")), "")
         check("前端含嗅探日志动作中文名", all(k in js_txt for k in ("sniff_start: '嗅探开始'", "sniff_done: '嗅探完成'", "sniff_failed: '嗅探失败'")), "")
         check("样式含嗅探预览段", ".sniff-preview" in css_txt and ".sniff-scope" in css_txt and ".modal.imp-modal" in css_txt, "")
         check("首页静态资源带版本参数（避免旧脚本缓存）",
-              'href="/app.css?v=0.19.0"' in idx_html and 'src="/app.js?v=0.19.0"' in idx_html, "")
+              'href="/app.css?v=0.30.0"' in idx_html and 'src="/app.js?v=0.30.0"' in idx_html, "")
         check("嗅探模块支持在采用 / 排除间切换（按钮 + 整卡点击、字符串 id 比较、aria-pressed）",
               all(k in js_txt for k in (".v5reg-tog", "it.keep = !it.keep", "String(x.id) === String(mid)",
                                         'aria-pressed="${it.keep', "t.closest('.v5st-reg')",
@@ -254,7 +266,7 @@ def main():
         check("嗅探编号格式 sn_YYYYMMDD_HHMMSS_xxxxxx", bool(re.match(r"^sn_\d{8}_\d{6}_[0-9a-f]{6}$", sid)), sid)
         check("记录 url / final_url / host / app_version / http_status",
               d.get("url") == base + "/article" and d.get("final_url") == base + "/article"
-              and d.get("url_host") == "127.0.0.1" and d.get("app_version") == "0.9.0" and d.get("http_status") == 200, d.get("url"))
+              and d.get("url_host") == "127.0.0.1" and d.get("app_version") == APP_VERSION and d.get("http_status") == 200, d.get("url"))
         check("标题取 <title>", d.get("title") == "结构嗅探测试文章：镜面小家电白底图验收", d.get("title"))
         meta = d.get("meta") or {}
         check("meta：description/og_type/site_name/author",
@@ -542,7 +554,12 @@ def main():
         expect("/empty", "extract_failed", 422, "空响应 → 422 extract_failed", [])
         expect("/err404", "fetch_http_error", 502, "目标 404 → 502 fetch_http_error", ["404"])
         expect("/redirect-loop", "too_many_redirects", 502, "跳转死循环 → 502 too_many_redirects", [])
-        expect("/big", "page_too_large", 413, "超过 5MB → 413 page_too_large", [])
+        _old_html_limit = wc.MAX_HTML_BYTES          # v0.20.10 起正式上限 500MB；夹具 /big 仅 6MB，临时压低验证超限分支
+        wc.MAX_HTML_BYTES = 5 * 1024 * 1024
+        try:
+            expect("/big", "page_too_large", 413, "超过 HTML 上限（临时压低为 5MB，夹具 6MB）→ 413 page_too_large", [])
+        finally:
+            wc.MAX_HTML_BYTES = _old_html_limit
         n_secret = len(hits("/secret/"))
         expect("/secret/page", "robots_disallowed", 403, "robots.txt 禁止 → 403 robots_disallowed", ["robots.txt"])
         check("robots 禁止的页面未被实际请求", len(hits("/secret/")) == n_secret and len(hits("/secret/page")) == 0, hits("/secret/"))

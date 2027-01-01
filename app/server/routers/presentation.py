@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-from fastapi import APIRouter, Body, Depends, Query
+import os
 
-from core import Core
+from fastapi import APIRouter, Body, Depends, Query
+from fastapi.responses import HTMLResponse
+
+from core import ApiError, Core
 from deps import get_core
-from services import presentation as pres
+from services import presentation as pres, xiao_a
 
 router = APIRouter(prefix="/api/v1", tags=["presentation"])
 
@@ -20,6 +23,27 @@ def post_summary(item_id: str, payload: dict | None = Body(default=None), core: 
     b = payload or {}
     with core.lock:
         return pres.summary_action(core, item_id, b.get("action", "generate"), b)
+
+
+@router.get("/items/{item_id}/summary/preview", response_class=HTMLResponse)
+def get_summary_preview(item_id: str, core: Core = Depends(get_core)):
+    """XIAO-A 图文笔记 HTML 内嵌预览（总结页签「图文版」用）。
+
+    只读条目附件里的 XIAO-A-图文笔记.html；响应头带 CSP sandbox，页面脚本运行在独立源里
+    （拿不到同源接口与 Cookie），仅允许脚本、弹窗与外链；图片全部是内嵌 data URI。
+    """
+    with core.lock:
+        folder = core._path_of(item_id)
+    p = xiao_a.html_file(folder)
+    if not os.path.isfile(p):
+        raise ApiError("not_found", "该条目还没有可预览的图文笔记 HTML，请先点「图文总结（精读）」生成", 404)
+    with open(p, encoding="utf-8") as f:
+        html = f.read()
+    return HTMLResponse(content=html, headers={
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
+    })
 
 
 @router.delete("/items/{item_id}/summary")

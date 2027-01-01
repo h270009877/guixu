@@ -34,6 +34,11 @@ from core import ApiError, now_iso, write_json_atomic
 from services import page_modules
 from services import sniff_rules
 from services import web_capture as wc
+from services.html_extract_utils import (
+    clean_text as _clean, clip_text as _clip, has_ancestor as _has_ancestor_in,
+    id_class as _idcls, node_text as _txt, nonws_len as _nonws, strip_dom_noise as _strip_noise,
+    tag_name as _tag, url_filename as _filename, url_host as _host,
+)
 
 try:
     from lxml import etree, html as lhtml
@@ -120,33 +125,6 @@ _KIND_ACCENT = {
 }
 
 
-# ---------------- 基础小工具 ----------------
-
-def _tag(el):
-    t = getattr(el, "tag", None)
-    return t.lower() if isinstance(t, str) else ""
-
-
-def _clean(s):
-    return re.sub(r"\s+", " ", s or "").strip()
-
-
-def _nonws(s):
-    return len(re.sub(r"\s+", "", s or ""))
-
-
-def _clip(s, n):
-    s = (s or "").strip()
-    return s if len(s) <= n else s[: max(0, n - 1)].rstrip() + "…"
-
-
-def _txt(el):
-    try:
-        return _clean(el.text_content())
-    except Exception:
-        return ""
-
-
 def _first_xpath(doc, expr):
     try:
         res = doc.xpath(expr)
@@ -155,25 +133,12 @@ def _first_xpath(doc, expr):
     return res[0] if res else None
 
 
-def _idcls(el):
-    return ((el.get("id") or "") + " " + (el.get("class") or "")).strip()
-
-
 def _is_comment(el):
     return bool(_COMMENT_RE.search(_idcls(el)))
 
 
 def _is_ad(el):
     return bool(_AD_RE.search(_idcls(el)))
-
-
-def _has_ancestor_in(el, roots):
-    node = el
-    while node is not None:
-        if node in roots:
-            return True
-        node = node.getparent()
-    return False
 
 
 def _in_scope(el, root, blocker_set):
@@ -186,13 +151,6 @@ def _in_scope(el, root, blocker_set):
             return True
         node = node.getparent()
     return False
-
-
-def _host(url):
-    try:
-        return (urlsplit(url).hostname or "").lower()
-    except Exception:
-        return ""
 
 
 def _site_key(host):
@@ -218,29 +176,6 @@ def _url_ext(url):
         return ""
     seg = path.rsplit("/", 1)[-1]
     return seg.rsplit(".", 1)[-1].lower() if "." in seg else ""
-
-
-def _filename(url):
-    try:
-        seg = urlsplit(url).path.rsplit("/", 1)[-1]
-        return unquote(seg)[:80]
-    except Exception:
-        return ""
-
-
-def _strip_noise(doc):
-    """移除注释与脚本/样式等不可见节点（保留 tail 文本）。"""
-    for c in doc.xpath("//comment()"):
-        p = c.getparent()
-        if p is not None:
-            p.remove(c)
-    for el in doc.xpath("//script | //style | //noscript | //template | //svg | //canvas"):
-        try:
-            el.drop_tree()
-        except Exception:
-            p = el.getparent()
-            if p is not None:
-                p.remove(el)
 
 
 def _nested_outermost(els):
@@ -841,14 +776,6 @@ def analyze_html(html, final_url):
     chrome_roots = _nested_outermost([e for e in ([header_el] if header_el is not None else [])
                                       + ([footer_el] if footer_el is not None else [])
                                       + nav_els + aside_els])
-
-    def _inside_any(el, roots, root_set):
-        node = el
-        while node is not None:
-            if node in root_set:
-                return True
-            node = node.getparent()
-        return False
 
     chrome_set = set(chrome_roots)
     comment_set = set(comment_els)
@@ -1608,7 +1535,7 @@ def save_sniff_rule(core, sniff_id, name=None, adopted=None, excluded=None):
         structure_key=mods.get("structure_key") or "", page_type={"key": pt.get("key"), "label": pt.get("label")},
         adopted=adopted_, excluded=excluded_, module_count=len(ids),
         example_url=rec.get("final_url") or rec.get("url") or "",
-        key_version=page_modules.STRUCTURE_KEY_VERSION,
+        key_version=page_modules.STRUCTURE_KEY_VERSION, source="manual",
     )
     return {"ok": True, "rule": rule, "replaced": replaced, "rules_count": total,
             "adopted": adopted_, "excluded": excluded_, "name": rule.get("name")}

@@ -1,0 +1,48 @@
+{
+  "id": "FR-20261226-194800-a003",
+  "at": "2026-12-26T19:48:00+08:00",
+  "last_seen": "2026-12-26T19:48:00+08:00",
+  "source": "seed",
+  "category": "port_occupied",
+  "signature": "port_occupied_foreign",
+  "title": "8765 被残留 python -m http.server 占用，浏览器打开是目录列表",
+  "symptom": "双击 启动归墟.bat 后浏览器显示 “Directory listing for /”（列着 .workbuddy/、assets/ 等目录），归墟界面打不开。原因是 8765 被一个残留的 python -m http.server 静态服务器占用，而启动脚本只判断端口有监听就当作归墟已在运行，直接打开了错误的页面。",
+  "error_log": "$ curl -s http://127.0.0.1:8765/ | head -6\n<!DOCTYPE HTML PUBLIC ...>\n<title>Directory listing for /</title>\n<h1>Directory listing for /</h1>\n$ curl -s http://127.0.0.1:8765/api/v1/health\nError code: 404 - File not found.\n$ netstat -ano | findstr :8765\n  TCP    127.0.0.1:8765    0.0.0.0:0    LISTENING    145824\n$ 进程命令行：python.exe -m http.server 8765 --bind 127.0.0.1",
+  "evidence": {
+    "port": 8765,
+    "pid": 145824,
+    "cmdline": "python.exe -m http.server 8765 --bind 127.0.0.1",
+    "page_title": "Directory listing for /",
+    "health_http": 404,
+    "started_from": "F:\\WORK\\2026-12-23-15-06-31（工作区根目录）"
+  },
+  "resolution": {
+    "type": "seed",
+    "action": "terminate_foreign_listener",
+    "steps": [
+      "确认 8765 的健康检查不是归墟：GET /api/v1/health 返回 404 或非 JSON（目录列表多为 HTML）",
+      "netstat -ano | findstr :8765 找到监听 PID，并核对其命令行是 python -m http.server",
+      "结束该残留进程：taskkill /F /PID <PID>",
+      "重新启动归墟（启动归墟.bat / app\\.venv\\Scripts\\python.exe app\\server\\main.py）",
+      "验证：GET /api/v1/health 返回 {\"ok\":true,\"name\":\"归墟\",...}，首页标题为「归墟 · 本地知识库」",
+      "启动脚本端口检测改为先校验 /api/v1/health 返回 ok 才认为归墟已运行；被其他程序占用时报错中止并提示换端口"
+    ],
+    "result": "ok",
+    "notes": "只有命令行确认为 -m http.server 或 app\\server\\main.py 的进程才允许自动结束；其他程序占用端口时不自动结束，改为记录并提示人工处理。",
+    "verified_at": "2026-12-26T19:50:00+08:00"
+  },
+  "status": "resolved",
+  "occurrences": 1,
+  "attempts": 1,
+  "hits": 3,
+  "tags": [
+    "启动",
+    "端口",
+    "http.server",
+    "目录列表",
+    "8765",
+    "占用"
+  ],
+  "related": [],
+  "app_version": "0.9.0"
+}

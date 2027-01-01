@@ -21,6 +21,7 @@ from datetime import datetime
 
 from core import ApiError, canon, now_iso, read_json, sha256_hex, write_json_atomic, write_text_atomic
 from config import APP_VERSION
+from mind.store import snapshot_database as snapshot_mind_database
 
 BACKUP_DIR_NAME = "备份"
 BACKUP_SCHEMA = "guixu.backup/1.0"
@@ -39,6 +40,8 @@ EXCLUDED_NOTE = [
 ]
 _VERSION_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_v\d{4}$")
 _CHUNK = 1024 * 256
+MIND_DB_REL = "活知识/mind.sqlite"
+_MIND_SIDECARS = (MIND_DB_REL, MIND_DB_REL + "-wal", MIND_DB_REL + "-shm", MIND_DB_REL + "-journal")
 
 
 def _backup_root(core):
@@ -79,7 +82,7 @@ def _next_version(root):
     return f"{date}_v{seq:04d}"
 
 
-def _collect_files(core):
+def _collect_files(core, exclude_mind=False):
     """收集数据目录下应备份的文件（排除 备份/ 临时/ 索引/ 与 .partial- 中间目录）。"""
     files = []
     for dp, dns, fns in os.walk(core.root):
@@ -95,6 +98,10 @@ def _collect_files(core):
             if not os.path.isfile(full):
                 continue
             rel = os.path.relpath(full, core.root).replace("\\", "/")
+            # WAL 模式下的三个文件不能分别拷贝；由 run_backup 用 SQLite
+            # 在线备份 API 生成一致快照后，以单个 活知识/mind.sqlite 纳入清单。
+            if exclude_mind and rel.replace("\\", "/") in _MIND_SIDECARS:
+                continue
             st = os.stat(full)
             mtime = datetime.fromtimestamp(st.st_mtime).astimezone().replace(microsecond=0).isoformat()
             files.append({"path": rel, "bytes": st.st_size, "mtime": mtime, "sha256": "sha256:" + _sha256_file(full),
@@ -181,6 +188,7 @@ def _check_version(vdir, require_ok=False):
     checks["L2_manifest_sha256"] = bool(manifest.get("manifest_sha256")) and msha == manifest.get("manifest_sha256")
     checks["L2_fingerprint"] = bool(manifest.get("fingerprint")) and _fingerprint(files) == manifest.get("fingerprint")
     files_dir = os.path.join(vdir, FILES_DIR)
+    files_root = os.path.realpath(files_dir)
     expected = set()
     checked = 0
     for f in files:
@@ -189,7 +197,16 @@ def _check_version(vdir, require_ok=False):
             continue
         rel = str(f["path"]).replace("\\", "/")
         expected.add(rel)
-        full = os.path.join(files_dir, *rel.split("/"))
+        parts = rel.split("/")
+        full = os.path.realpath(os.path.join(files_dir, *parts))
+        try:
+            contained = (os.path.commonpath([files_root, full]) == files_root and full != files_root)
+        except ValueError:
+            contained = False
+        if (not contained or rel.startswith("/") or ":" in rel or "\x00" in rel
+                or any(p in ("", ".", "..") for p in parts)):
+            bad.append({"path": rel, "why": "非法路径（越出备份目录）"})
+            continue
         if not os.path.isfile(full):
             missing.append(rel)
             continue
@@ -282,8 +299,21 @@ def run_backup(core, payload=None):
     ts = now_iso()
     size_total = 0
     count = 0
+    snapshot_dir = None
+    mind_snapshot = None
     try:
-        files = _collect_files(core)
+        snapshot_dir = os.path.join(core.root, "临时", ".mind-backup-" + secrets.token_hex(4))
+        snapshot_path = snapshot_mind_database(core, os.path.join(snapshot_dir, "mind.sqlite"))
+        files = _collect_files(core, exclude_mind=True)
+        if snapshot_path:
+            st = os.stat(snapshot_path)
+            files.append({
+                "path": MIND_DB_REL, "bytes": st.st_size,
+                "mtime": datetime.fromtimestamp(st.st_mtime).astimezone().replace(microsecond=0).isoformat(),
+                "sha256": "sha256:" + _sha256_file(snapshot_path), "_full": snapshot_path,
+            })
+            files.sort(key=lambda x: x["path"])
+            mind_snapshot = "sqlite_online_backup"
         os.makedirs(os.path.join(part, FILES_DIR), exist_ok=True)
         recs = []
         for f in files:
@@ -323,7 +353,10 @@ def run_backup(core, payload=None):
             "ok_file": VERIFY_FILE_OK,
             "verified": True,
             "verified_at": ts,
-            "excluded": EXCLUDED_NOTE,
+            "excluded": EXCLUDED_NOTE + ([
+                {"path": "活知识/mind.sqlite-wal", "why": "WAL/共享内存不是独立数据文件；已由 SQLite 在线备份生成一致的单文件快照"},
+            ] if mind_snapshot else []),
+            "mind_snapshot": mind_snapshot,
             "files": recs,
         }
         manifest["manifest_sha256"] = _manifest_sha(manifest)
@@ -355,6 +388,9 @@ def run_backup(core, payload=None):
         if isinstance(e, ApiError):
             raise
         raise ApiError("backup_failed", f"备份写入失败：{e}", 500)
+    finally:
+        if snapshot_dir and os.path.isdir(snapshot_dir):
+            shutil.rmtree(snapshot_dir, ignore_errors=True)
     write_json_atomic(os.path.join(root, "最新.json"), {
         "backup_version": version, "created_at": ts, "fingerprint": manifest["fingerprint"],
         "file_count": count, "total_bytes": size_total, "updated_at": now_iso(),

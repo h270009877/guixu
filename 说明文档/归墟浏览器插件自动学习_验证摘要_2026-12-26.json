@@ -1,0 +1,16 @@
+﻿{
+  "date": "2026-12-26",
+  "extension_version": "1.1.0",
+  "e2e_real_chrome": {"passed": 20, "failed": 0, "browser_errors": 0},
+  "new_autolearn_unit_tests": {"passed": 23, "failed": 0},
+  "existing_plugin_tests": {"passed": 160, "failed": 0},
+  "full_python_regression": {
+    "suites": 27,
+    "normalized_passed": 1726,
+    "normalized_failed": 0,
+    "first_batch": {"passed": 1722, "failed": 1, "failed_case": "test_regressions_2026_12_25.py::test_kbpack", "cause": "transient Windows WinError 5 PermissionError on os.replace"},
+    "isolated_rerun": {"passed": 28, "failed": 0, "exit_code": 0}
+  },
+  "web_js_regression": {"passed": 112, "failed": 0},
+  "backup": "F:\\WORK\\2026-12-23-15-06-31\\_backup_归墟_autolearn_20261226_181719"
+}

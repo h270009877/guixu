@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>归墟 · 阅读室 · 电子书分析引擎插件 界面修改草图 v1</title>
+<style>
+:root{
+  --app:#F2F2F0; --panel:#FFFFFF; --detail:#F9F9F7;
+  --ink:#1B1B19; --ink-2:#54544E; --ink-3:#82827B;
+  --line:#E4E4DF; --line-2:#CFCFC9; --line-soft:#EAEAE5;
+  --accent:#2E4642; --accent-deep:#223431; --accent-soft:#ECEFEE; --accent-line:#D3DAD8;
+  --amber:#8C6A30; --amber-soft:#F4EFE6; --amber-line:#E7D9BF;
+  --ok:#42705A; --ok-soft:#E9EFEB;
+  --danger:#9C4A3D; --danger-soft:#F7ECE9;
+  --shadow-1:0 1px 2px rgba(20,20,18,.06), 0 4px 14px rgba(20,20,18,.05);
+  --font:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--app);color:var(--ink);font:14px/1.55 var(--font);padding:0 0 60px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+
+/* 页头 */
+header.page{background:#F4F4F1;border-bottom:1px solid var(--line);padding:24px 0 20px;margin-bottom:22px}
+.badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:99px;background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber-line);font-size:11.5px;font-weight:700;letter-spacing:.02em}
+h1{font-size:23px;font-weight:750;letter-spacing:-.01em;margin-top:10px;line-height:1.35}
+.sub{font-size:12.5px;color:var(--ink-3);margin-top:6px;line-height:1.65}
+.sub code{font:600 11.5px var(--mono);background:#fff;border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+
+/* 小节 */
+section{margin:0 0 26px}
+.sec-h{display:flex;align-items:center;gap:9px;margin:0 0 10px}
+.no{flex:none;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#F5F5F0;font:700 12px/22px var(--font);text-align:center}
+.sec-h h2{font-size:15.5px;font-weight:700}
+.sec-h em{font-style:normal;font-size:11.5px;font-weight:500;color:var(--ink-3);margin-left:2px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow-1)}
+.card+.card{margin-top:10px}
+.note{font-size:11.5px;color:var(--ink-3);line-height:1.65}
+
+/* 两栏对比 */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.col-h{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;margin-bottom:11px;letter-spacing:.03em}
+.col-h.before{color:var(--ink-3)}
+.col-h.after{color:var(--ok)}
+.col-h i{font-style:normal;display:inline-block;height:18px;padding:0 7px;border-radius:5px;line-height:18px;font-size:10px;font-weight:700}
+.col-h.before i{background:#EEEEEB;color:var(--ink-2)}
+.col-h.after i{background:var(--ok-soft);color:var(--ok)}
+
+/* 还原阅读室顶部条 */
+.rd-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap;background:#FBFBF9;border:1px solid var(--line-soft);border-radius:12px;padding:10px 12px}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:99px;font-size:11px;font-weight:600}
+.chip.ok{background:var(--ok-soft);color:#35594A}
+.chip.off{background:var(--amber-soft);color:var(--amber)}
+.chip.is-cur{box-shadow:inset 0 0 0 1px #9DBDAF;gap:5px;padding-right:4px}
+.chip .cur{padding:1px 5px;border-radius:99px;background:#25473D;color:#F5EFE2;font-size:9px;font-weight:700;line-height:1.35}
+.chip-model{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid #C9D9D2;background:#fff;border-radius:99px;font-size:11.5px;font-weight:650;color:#1B1B20;cursor:pointer;box-shadow:0 1px 2px rgba(28,30,45,.04)}
+.chip-model .k{color:#35594A;font-size:10.5px;font-weight:700}
+.chip-model .v{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip-model .arrow{font-size:9px;color:#8C90A3}
+.chip-model.new{border-color:var(--accent);box-shadow:0 0 0 3px rgba(46,70,66,.10)}
+.chip.new{background:#EDE7F6;color:#5B3E86;border:1px dashed #B9A5D9}
+.mini-lbl{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-3);font-weight:600;margin:0 0 4px}
+.mini-box{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;font-size:12px;color:var(--ink)}
+.mini-box off{color:var(--amber)}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--ink-3);font-weight:600}
+.fld .in{border:1px solid var(--line);border-radius:9px;background:#fff;padding:7px 9px;font-size:12.5px;font-weight:400;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fld .in.new{border-color:var(--accent);background:var(--accent-soft)}
+
+/* 下拉展开 */
+.dd-wrap{display:grid;grid-template-columns:390px 1fr;gap:18px;align-items:start}
+.dd{border:1px solid var(--line-2);border-radius:12px;background:#fff;box-shadow:0 18px 48px rgba(15,15,13,.16),0 2px 6px rgba(15,15,13,.08);overflow:hidden;font-size:12.5px}
+.dd-it{padding:8px 12px;display:flex;align-items:center;gap:7px;line-height:1.4}
+.dd-it .tick{margin-left:auto;color:var(--ok);font-size:11px;font-weight:700}
+.dd-it.dis{color:#9A9A93}
+.dd-sep{padding:5px 12px 4px;font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink-3);background:#FAFAF7;border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);margin-top:2px}
+.dd-it.new{background:var(--accent-soft);padding:10px 12px;align-items:flex-start;gap:9px;cursor:pointer}
+.dd-it.new:hover{background:#E4EBE9}
+.dd-it.new .no2{flex:none;width:18px;height:18px;border-radius:50%;background:var(--amber-soft);border:1px solid var(--amber-line);color:var(--amber);font:700 10.5px/16px var(--font);text-align:center;margin-top:1px}
+.dd-it.new b{display:block;font-size:13px;font-weight:700;color:var(--ink)}
+.dd-it.new small{display:block;font-size:11px;color:var(--ink-2);line-height:1.55;margin-top:2px}
+.pill-new{flex:none;margin-left:auto;align-self:flex-start;height:17px;padding:0 6px;border-radius:5px;background:#25473D;color:#F5EFE2;font-size:9.5px;font-weight:700;line-height:17px;letter-spacing:.04em}
+.dd-side .t{font-size:12px;font-weight:700;margin-bottom:6px}
+.kv{font-size:11.5px;color:var(--ink-2);line-height:1.75}
+.kv b{color:var(--ink)}
+.kv code{font:600 11px var(--mono);background:#F6F6F3;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+
+/* 选中后：四步流水线 */
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:4px}
+.step{border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:#FCFCFA;position:relative}
+.step .n{font-size:10px;font-weight:700;letter-spacing:.05em;color:var(--amber)}
+.step h4{font-size:12.5px;font-weight:700;margin:3px 0 3px}
+.step p{font-size:11px;color:var(--ink-3);line-height:1.6}
+.step .src{display:inline-block;margin-top:7px;font-size:10px;font-weight:600;color:var(--ink-2);background:#F1F1EC;border:1px solid var(--line);border-radius:5px;padding:1px 6px;line-height:1.6}
+.hintbox{margin-top:12px;font-size:11.5px;line-height:1.65;padding:8px 11px;border-radius:9px;background:#F1EFE8;color:var(--ink-2);border:1px solid #E7E2D6}
+.hintbox b{color:var(--ink);font-weight:650}
+.hintbox.old{background:#FAFAF7;color:#8E8E87;border-style:dashed}
+.hintbox .tag{display:inline-block;font-size:10px;font-weight:700;padding:0 5px;border-radius:4px;margin-right:4px;vertical-align:1px}
+.hintbox.old .tag{background:#EAEAE5;color:#6E6E68}
+.hintbox.new .tag{background:var(--ok-soft);color:var(--ok)}
+
+/* 结果卡片 */
+.out{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+.filecard{border:1px solid var(--line);border-radius:12px;padding:12px 13px;background:#FCFCFA}
+.filecard .fn{font:700 12px var(--mono);color:var(--ink)}
+.filecard .fd{font-size:11px;color:var(--ink-3);line-height:1.6;margin-top:3px}
+.filecard+.filecard{margin-top:8px}
+.concl{border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:#fff;margin-bottom:8px}
+.concl p{font-size:12.5px;line-height:1.65}
+.concl .meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px;font-size:10.5px}
+.b-ok{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:99px;background:var(--ok-soft);color:var(--ok);font-weight:700}
+.b-warn{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:99px;background:var(--amber-soft);color:var(--amber);font-weight:700}
+.b-ref{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:99px;background:#EDF1F0;color:#2E4642;font-weight:600;font-family:var(--mono)}
+.b-lock{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:99px;background:#EFEAFA;color:#5B3E86;font-weight:700}
+.concl.downgraded{background:#FDFCF9;border-style:dashed}
+.concl.downgraded q{quotes:none;color:var(--ink-2)}
+
+/* 技能中心卡 */
+.sc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sc-card{border:1px solid var(--line);border-radius:12px;padding:11px 12px;display:flex;gap:10px;background:#fff}
+.sc-ic{flex:none;width:28px;height:28px;border-radius:8px;background:var(--accent-soft);border:1px solid var(--accent-line);display:flex;align-items:center;justify-content:center;font-size:13px}
+.sc-card b{display:block;font-size:12.5px;font-weight:700}
+.sc-card small{display:block;font-size:10.5px;color:var(--ink-3);margin-top:1px}
+.sc-card p{font-size:11px;color:var(--ink-2);line-height:1.6;margin-top:4px}
+.sc-card .lic{display:inline-block;margin-top:6px;font-size:9.5px;font-weight:700;color:var(--ok);background:var(--ok-soft);border-radius:4px;padding:1px 5px}
+
+/* 目录树 */
+pre.tree{font:12px/1.75 var(--mono);background:#FBFBF9;border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;color:var(--ink-2)}
+pre.tree b{color:var(--ink);font-weight:700}
+pre.tree .new{color:var(--ok);font-weight:700}
+pre.tree .c{color:#8E8E87}
+
+/* 待确认 */
+.qs{display:grid;grid-template-columns:1fr;gap:10px}
+.q{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff}
+.q .qh{font-size:12.5px;font-weight:700}
+.q .qh i{font-style:normal;color:var(--amber);margin-right:6px}
+.q .qa{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.opt{flex:1;min-width:200px;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:11.5px;color:var(--ink-2);line-height:1.55;background:#FCFCFA}
+.opt.rec{border-color:var(--accent);background:var(--accent-soft)}
+.opt b{display:block;color:var(--ink);font-size:12px;margin-bottom:2px}
+.opt .r{display:inline-block;font-size:9.5px;font-weight:700;color:#fff;background:var(--accent);border-radius:4px;padding:0 5px;margin-left:4px;vertical-align:1px}
+
+.footer{margin-top:26px;font-size:11px;color:var(--ink-3);line-height:1.7;border-top:1px dashed var(--line-2);padding-top:14px}
+@media (max-width:940px){
+  .cols,.dd-wrap,.out,.flow,.sc{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="page">
+  <div class="wrap">
+    <span class="badge">界面修改草图 v1 · 待你确认后执行 · 目前未改任何代码</span>
+    <h1>阅读室 · 电子书分析引擎下拉列表 加入「Book-Skill 知识化插件」</h1>
+    <p class="sub">2026-12-30 · 依据《开源电子书阅读分析智能体调研》· 4 个 MIT 技能打包成 1 个归墟插件
+      <code>plugins/books-kb/</code>，在阅读室的引擎下拉中新增 1 项「插件引擎」。
+      配色、控件尺寸均取自主界面现有 <code>v027.css</code>（阅读室样式）与 <code>app.css</code> 变量，保证与现有界面一致。</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ① 改动前后 -->
+<section>
+  <div class="sec-h"><span class="no">1</span><h2>改动前 / 改动后 <em>（阅读室顶部条 + 上传原书弹窗）</em></h2></div>
+  <div class="cols">
+    <div class="card">
+      <div class="col-h before"><i>改动前</i> 现在的样子（3 个引擎选项）</div>
+      <div class="mini-lbl">阅读室顶部条</div>
+      <div class="rd-top">
+        <span class="chip-model"><span class="k">阅读模型</span><span class="v">自动选择（云端优先，失败回退本机）</span><span class="arrow">▾</span></span>
+        <span class="chip ok is-cur">云端就绪：deepseek 文字模型 deepseek-chat<span class="cur">当前使用</span></span>
+        <span class="chip off">本机未就绪</span>
+      </div>
+      <div class="mini-lbl" style="margin-top:14px">上传原书 → 阅读引擎</div>
+      <div class="grid3">
+        <div class="fld">阅读深度<div class="in">标准（骨架+章节卡+成稿）</div></div>
+        <div class="fld">阅读引擎<div class="in">自动（优先云端）</div></div>
+        <div class="fld">只读哪几章<div class="in" style="color:#9A9A93">如 1-3,5</div></div>
+      </div>
+      <div class="hintbox old" style="margin-top:11px"><span class="tag">现文案</span>将用<b>云端（deepseek 文字模型 deepseek-chat）</b>阅读：书的内容会分段发送给云端模型…</div>
+    </div>
+
+    <div class="card">
+      <div class="col-h after"><i>改动后</i> 新增 1 项 + 1 个就绪胶囊</div>
+      <div class="mini-lbl">阅读室顶部条</div>
+      <div class="rd-top">
+        <span class="chip-model new"><span class="k">阅读模型</span><span class="v">插件 · 书→可检索知识（Book-Skill）</span><span class="arrow">▾</span></span>
+        <span class="chip ok is-cur">云端就绪：deepseek 文字模型 deepseek-chat</span>
+        <span class="chip new"><span class="cur" style="background:#5B3E86">新</span>插件就绪：books-kb v0.1.0<span class="cur">当前使用</span></span>
+      </div>
+      <div class="mini-lbl" style="margin-top:14px">上传原书 → 阅读引擎</div>
+      <div class="grid3">
+        <div class="fld">阅读深度<div class="in">标准（骨架+章节卡+成稿）</div></div>
+        <div class="fld">阅读引擎<div class="in new">插件 · Book-Skill 知识化 ▾</div></div>
+        <div class="fld">只读哪几章<div class="in" style="color:#9A9A93">如 1-3,5</div></div>
+      </div>
+      <div class="hintbox new" style="margin-top:11px"><span class="tag">新文案</span>将用<b>插件引擎 · Book-Skill 知识化</b>阅读：逐章提取 → 每条结论回查原文（挂不上原文依据的自动降级措辞）→ 产出可检索知识包；语言生成仍走顶部「阅读模型」。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ② 下拉展开 -->
+<section>
+  <div class="sec-h"><span class="no">2</span><h2>下拉列表展开后的样子 <em>（核心改动：多 1 个分组 + 1 个选项）</em></h2></div>
+  <div class="card">
+    <div class="dd-wrap">
+      <!-- 模拟展开的 select -->
+      <div>
+        <div class="mini-lbl">阅读引擎 ▾（原生 select 展开示意）</div>
+        <div class="dd">
+          <div class="dd-it">自动（优先云端）<span class="tick">✓ 当前</span></div>
+          <div class="dd-it">只用云端</div>
+          <div class="dd-it">只用本机</div>
+          <div class="dd-sep">插件引擎 · 电子书分析智能体</div>
+          <div class="dd-it new">
+            <span class="no2">新</span>
+            <span style="flex:1">
+              <b>书 → 可检索知识（Book-Skill 知识化）</b>
+              <small>逐章拆分 · 断点续跑 · 每条结论回查原文 · 引用锚定不剧透</small>
+            </span>
+            <span class="pill-new">插件</span>
+          </div>
+        </div>
+        <div class="note" style="margin-top:9px">若你更想分开选，也可拆成 4 个平级选项（见下方第 7 节「待确认 ①」）——草图先按 <b>1 个合并选项</b> 画。</div>
+      </div>
+      <!-- 说明 -->
+      <div class="dd-side">
+        <div class="t">每一项是什么（下拉里怎么标）</div>
+        <div class="kv">
+          <b>已有 3 项不变</b>：<code>auto</code> 自动 / <code>cloud</code> 只用云端 / <code>local</code> 只用本机。<br>
+          <b>新增 1 项</b>：<code>plugin:books_kb</code>「书 → 可检索知识（Book-Skill 知识化）」，
+          用一条细分隔线隔开，右侧带「插件」小标——让人一眼看出它不是模型，是<b>分析流程</b>。<br><br>
+          <b>为什么放在最后、不占默认</b>：默认仍是「自动（优先云端）」，老用户的上传习惯不变；插件是<b>可选增强</b>，选了才走插件流水线。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ③ 选中插件引擎后：四步流水线 -->
+<section>
+  <div class="sec-h"><span class="no">3</span><h2>选中「插件引擎」后，上传弹窗多出的说明区 <em>（把 4 个技能讲人话）</em></h2></div>
+  <div class="card">
+    <div class="flow">
+      <div class="step">
+        <div class="n">第 1 步 · 知识化</div>
+        <h4>按章拆成知识包</h4>
+        <p>不只是写一段摘要：每章一个文件，另出术语表、模式清单、速查表，问哪章读哪章，省 token。</p>
+        <span class="src">来自 book-to-skill（MIT · 41k★）</span>
+      </div>
+      <div class="step">
+        <div class="n">第 2 步 · 逐页续跑</div>
+        <h4>逐页提取 + 断点续跑</h4>
+        <p>长书中途失败 / 关掉页面，下次从断掉的页码接着读，不从头重跑。</p>
+        <span class="src">来自 AI-reads-books-page-by-page（MIT · 3.5k★）</span>
+      </div>
+      <div class="step">
+        <div class="n">第 3 步 · 回验</div>
+        <h4>每条结论回查原文</h4>
+        <p>生成的话必须挂得上原文依据；挂不上的自动降级成「此处主要讨论…需另行验证」，不瞎编。</p>
+        <span class="src">来自 bookleme（MIT · 1k★ · 中文）</span>
+      </div>
+      <div class="step">
+        <div class="n">第 4 步 · 锚定</div>
+        <h4>引用锚定 + 防剧透</h4>
+        <p>答案每句回指到具体段落（可点回原文）；按你的阅读进度屏蔽后面还没读的章节。</p>
+        <span class="src">来自 LORE（MIT · 338★）</span>
+      </div>
+    </div>
+    <div class="hintbox new" style="margin-top:13px">
+      <span class="tag">分工说清</span>
+      <b>「阅读引擎」管怎么读，「阅读模型」管谁在说。</b> 选插件引擎后，正文里实际写字的仍是顶部选的那个云端 / 本机模型（DeepSeek 或 Ollama），只是读的流程换成插件的（拆章、续跑、回验、锚定）。所以插件引擎<b>不会多收一份模型钱</b>，也不要求你再填一次 API Key。
+    </div>
+  </div>
+</section>
+
+<!-- ④ 读完之后 -->
+<section>
+  <div class="sec-h"><span class="no">4</span><h2>读完之后，审阅台会多看到什么 <em>（结果侧，仅示意）</em></h2></div>
+  <div class="card">
+    <div class="out">
+      <div>
+        <div class="mini-lbl">审阅台（章节卡 + 成稿）</div>
+        <div class="concl">
+          <p>详情页第一屏只讲一件事：这个产品替用户省掉了什么麻烦，而不是罗列三段卖点。</p>
+          <div class="meta">
+            <span class="b-ok">✓ 原文依据</span>
+            <span class="b-ref">p.23 第 2 段</span>
+          </div>
+        </div>
+        <div class="concl">
+          <p>第一章的转化率数据，作者用了 A/B 两组对照，样本量 400。</p>
+          <div class="meta">
+            <span class="b-ok">✓ 原文依据</span>
+            <span class="b-ref">p.18 表 1-2</span>
+            <span class="b-lock">🔒 防剧透 · 读到第 3 章才解释</span>
+          </div>
+        </div>
+        <div class="concl downgraded">
+          <p>「白底图必须全部用纯白」——原文只讲了家电类目，其他类目需要另行验证。</p>
+          <div class="meta">
+            <span class="b-warn">△ 原文未直接支撑 · 已降级措辞</span>
+            <span class="b-ref">p.41 第 1 段（只说「家电」）</span>
+          </div>
+        </div>
+        <div class="note" style="margin-top:4px">↑ 前两条：结论带「原文依据」绿标 + 可点页码；第三条：挂不上原文 → 自动降级为虚线框 + 柔化措辞。这一层是「别让 AI 乱编」的落地表现。</div>
+      </div>
+      <div>
+        <div class="mini-lbl">随书产出的知识包（存在书附件里）</div>
+        <div class="filecard"><div class="fn">SKILL.md</div><div class="fd">全书心智模型 + 章节索引（总入口）</div></div>
+        <div class="filecard"><div class="fn">chapters/ch01-….md …</div><div class="fd">每章一个文件，按需加载、可单独重生成</div></div>
+        <div class="filecard"><div class="fn">glossary.md · patterns.md · cheatsheet.md</div><div class="fd">术语表 / 模式清单 / 速查表（取 1 个即可）</div></div>
+        <div class="filecard"><div class="fn">reading-checkpoint.json</div><div class="fd">读到第几页 / 第几章（断点续跑 + 防剧透的依据）</div></div>
+        <div class="note" style="margin-top:8px">原有附件（原书 / 全文 / 阅读记录 / 图文读书卡）保持不变，这些是<b>新增</b>的，不加也不影响老流程。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ⑤ 技能中心 -->
+<section>
+  <div class="sec-h"><span class="no">5</span><h2>技能中心同时出现什么 <em>（可选，见待确认 ③）</em></h2></div>
+  <div class="card">
+    <div class="sc">
+      <div class="sc-card">
+        <div class="sc-ic">📘</div>
+        <div><b>书→可检索知识（Book-Skill）</b><small>分析 · 插件引擎 · v0.1</small>
+          <p>按章拆包 + 术语表 + 模式清单 + 速查表；阅读室「阅读引擎」里可直接选。</p>
+          <span class="lic">MIT · 上游 book-to-skill</span></div>
+      </div>
+      <div class="sc-card">
+        <div class="sc-ic">📄</div>
+        <div><b>逐页提取 · 断点续跑</b><small>分析 · 插件引擎 · v0.1</small>
+          <p>逐页抽知识点 + 渐进摘要，失败从断点接着读。</p>
+          <span class="lic">MIT · 上游 AI-reads-books</span></div>
+      </div>
+      <div class="sc-card">
+        <div class="sc-ic">🔍</div>
+        <div><b>结论回验（防瞎编）</b><small>分析 · 插件引擎 · v0.1</small>
+          <p>每条结论挂原文依据，挂不上自动降级措辞。</p>
+          <span class="lic">MIT · 上游 bookleme（中文）</span></div>
+      </div>
+      <div class="sc-card">
+        <div class="sc-ic">🔗</div>
+        <div><b>引用锚定 · 防剧透问答</b><small>分析 · 插件引擎 · v0.1</small>
+          <p>每句回指段落，按阅读进度屏蔽后面章节。</p>
+          <span class="lic">MIT · 上游 LORE</span></div>
+      </div>
+    </div>
+    <div class="note" style="margin-top:9px">这 4 张卡在技能中心「分析」分组里，每张卡都写清「来自哪个开源项目 + MIT 许可」，方便日后核对协议与升级。</div>
+  </div>
+</section>
+
+<!-- ⑥ 插件目录 -->
+<section>
+  <div class="sec-h"><span class="no">6</span><h2>插件落到 plugins 目录的结构 <em>（一个插件、四个技能、各自带 MIT 许可）</em></h2></div>
+  <div class="card">
+<pre class="tree">归墟/plugins/<b>books-kb/</b>                       <span class="c"># 新建：电子书分析引擎插件（与大写 qa-extract 同级）</span>
+├─ <b>plugin.json</b>                        <span class="c"># schema guixu.plugin@1.0 · id books_kb · kind "engine" · group "阅读"</span>
+├─ <b>README.md</b>                          <span class="c"># 怎么用 + 上游出处 + 协议说明</span>
+├─ engine/
+│  ├─ <b>pipeline.py</b>                     <span class="c"># 总调度：解析→逐章→提取→回验→锚定→打包</span>
+│  ├─ parsers/                        <span class="c"># 借 book-to-skill：pdf / epub / docx / html / rtf / txt</span>
+│  ├─ chunker.py                     <span class="c"># 按页/章切分 + checkpoint（断点续跑）</span>
+│  ├─ extractor.py                   <span class="c"># 逐页提取知识点 + 渐进摘要</span>
+│  ├─ verifier.py                    <span class="c"># 逐字忠实度回验：原文依据 → 绿标 / 降级</span>
+│  ├─ anchor.py                      <span class="c"># 引用锚定 + 按阅读进度防剧透</span>
+│  └─ packager.py                    <span class="c"># 输出 SKILL.md / chapters / glossary / patterns / cheatsheet</span>
+├─ <b>skills/</b>                            <span class="c"># 推荐的 4 个 SKILL 原样归档（各带 SKILL.md + 许可证）</span>
+│  ├─ book-to-skill/                 <span class="c"># 上游 virgiliojr94/book-to-skill · MIT</span>
+│  ├─ page-reader/                   <span class="c"># 上游 echohive42/AI-reads-books-page-by-page · MIT</span>
+│  ├─ faithful-verify/               <span class="c"># 上游 bookleme/bookleme · MIT（中文）</span>
+│  └─ cited-qa/                      <span class="c"># 上游 Jatin-Roopchandani/LORE · MIT</span>
+├─ <b>LICENSES/</b>                          <span class="c"># 4 份 MIT 原文 + UPSTREAM.md（仓库地址 / commit / 取用日期）</span>
+└─ tests/                            <span class="c"># 静态回归：引擎选项出现、解析、断点、回验、锚定</span></pre>
+    <div class="note" style="margin-top:9px">说明：<code>skills/</code> 里放的是「拿来就能读、能复用的技能原文」；<code>engine/</code> 里是真正接到阅读室流水线里跑的改编代码。两边都保留上游 MIT 版权声明与仓库地址，对照表写在 <code>LICENSES/UPSTREAM.md</code>。</div>
+  </div>
+</section>
+
+<!-- ⑦ 待确认 -->
+<section>
+  <div class="sec-h"><span class="no">7</span><h2>要你拍板的 3 件小事 <em>（确认后我再动手改代码）</em></h2></div>
+  <div class="qs">
+    <div class="q">
+      <div class="qh"><i>待确认 ①</i>下拉里是「1 个合并选项」还是「4 个独立选项」？</div>
+      <div class="qa">
+        <div class="opt rec"><b>方案 A：1 个「书→可检索知识（Book-Skill）」<span class="r">推荐</span></b>下拉只多 1 行，内部自动走完 4 步（拆章→续跑→回验→锚定），用户不用懂每个技能。</div>
+        <div class="opt"><b>方案 B：4 个独立选项</b>逐页提取 / 结论回验 / 引用问答 / 知识化 各自一个选项，可单独用，但下拉会变长、普通用户难选。</div>
+      </div>
+    </div>
+    <div class="q">
+      <div class="qh"><i>待确认 ②</i>顶部「阅读模型」下拉要不要也加这一项？</div>
+      <div class="qa">
+        <div class="opt rec"><b>两处都加 <span class="r">推荐</span></b>上传弹窗的「阅读引擎」加，顶部「阅读模型」也加一个 <code>plugin:books_kb</code>（继续读 / 重生成 / 跨书对照都能用插件）。</div>
+        <div class="opt"><b>只加上传弹窗</b>顶部不动，最小改动；但「继续读」时选不了插件，体验会有点分裂。</div>
+      </div>
+    </div>
+    <div class="q">
+      <div class="qh"><i>待确认 ③</i>技能中心要不要同时挂 4 张能力卡？</div>
+      <div class="qa">
+        <div class="opt rec"><b>要 <span class="r">推荐</span></b>技能中心「分析」分组出现 4 张卡（如第 5 节图），写清上游项目与 MIT。</div>
+        <div class="opt"><b>不要</b>只在阅读室下拉出现，插件放好但不挂技能中心，界面改动最小。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="footer">
+  草图为界面方案稿，非最终截图；所有控件尺寸、圆角、配色变量均取自现有 <code>app/web/app.css</code> 与 <code>v027.css</code>，以便直接落到 <code>reader.js</code> 与 <code>services/reader.py</code>。
+  等你确认第 7 节的三个选择（或直接说「按推荐来」），我再开始改代码、加插件和回归测试。
+</div>
+
+</div>
+</body>
+</html>

@@ -306,7 +306,12 @@ def main():
         check("robots 禁止的页面未被实际请求", len(hits("/secret/")) == n_secret_before, hits("/secret/"))
         expect(base + "/pdf", "extract_failed", 422, "损坏的 PDF → 422 extract_failed（M3：支持 PDF，但无法解析）")
         expect(base + "/image.png", "unsupported_content", 415, "不支持的图片直链 → 415 unsupported_content")
-        expect(base + "/big", "page_too_large", 413, "超过 5MB → 413 page_too_large")
+        _old_html_limit = wc.MAX_HTML_BYTES          # v0.20.10 起正式上限 500MB；夹具 /big 仅 5MB+，临时压低验证超限分支
+        wc.MAX_HTML_BYTES = 5 * 1024 * 1024
+        try:
+            expect(base + "/big", "page_too_large", 413, "超过 HTML 上限（临时压低为 5MB，夹具 5MB+）→ 413 page_too_large")
+        finally:
+            wc.MAX_HTML_BYTES = _old_html_limit
         expect(base + "/empty", "extract_failed", 422, "正文过短/抽取失败 → 422 extract_failed")
         expect(base + "/err404", "fetch_http_error", 502, "目标 404 → 502 fetch_http_error")
         expect(base + "/redirect-loop", "too_many_redirects", 502, "跳转死循环 → 502 too_many_redirects")

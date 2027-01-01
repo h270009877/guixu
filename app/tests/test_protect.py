@@ -208,7 +208,7 @@ def main():
                       "<script>alert('x')</script><p onclick=\"evil()\">点击这里</p>\r\n"
                       "凭据：api_key = sk-demo1234567890abcd\r\n"
                       "联系方式：13800138000，身份证 110105199003071234\r\n\r\n"
-                      + long_para + "   ") 
+                      + long_para + "   ")
         dirty = {"library_id": std["library_id"], "title": "未命名笔记 - 登录 - 官网", "category": "", "topic": "测试",
                  "tags": "#a, a, b, b, ,c, d, e, f, g, h, i, j, k, l", "body": dirty_body, "security_level": "public"}
         r = c.post("/api/v1/compliance/check", json=dirty)

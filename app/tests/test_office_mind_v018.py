@@ -40,6 +40,16 @@ from services import office_mind as OM                 # noqa: E402
 PASS, FAIL = [], []
 
 
+
+def _gx_web_js(web_dir):
+    """v0.30.0：前端拆为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
+    paths = [os.path.join(web_dir, "app.js")]
+    mdir = os.path.join(web_dir, "modules")
+    if os.path.isdir(mdir):
+        paths += [os.path.join(mdir, _f) for _f in sorted(os.listdir(mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in paths)
+
+
 def check(name, cond, extra=""):
     (PASS if cond else FAIL).append(name)
     print(("PASS " if cond else "FAIL ") + name + (("  -> " + str(extra)[:320]) if (extra and not cond) else ""))
@@ -112,12 +122,12 @@ def main():
         idx = rd_text(os.path.join(WEB, "index.html"))
         ocm = rd_text(os.path.join(WEB, "office-mind.js"))
         ocss = rd_text(os.path.join(WEB, "office.css"))
-        appjs = rd_text(os.path.join(WEB, "app.js"))
+        appjs = _gx_web_js(WEB)
         appcss = rd_text(os.path.join(WEB, "app.css"))
         bejs = rd_text(os.path.join(WEB, "body-edit.js"))
 
-        check("首页：版本 0.19.0（资源 v=0.19.0），不再残留 v=0.18.0",
-              idx.count("0.19.0") >= 10 and "0.18.0" not in idx, idx.count("0.19.0"))
+        check("首页：版本 0.20.0（资源 v=0.20.0），不再残留 v=0.18.0",
+              idx.count("0.20.0") >= 10 and "0.18.0" not in idx, idx.count("0.20.0"))
         check("office-mind.js：节点操作条 #mmNodeBar 两行按钮（子/同级/父/编辑/删除 + 备注/链接/标记/概要/样式）+ 计数",
               all(k in ocm for k in ('id="mmNodeBar"'.replace('id="mmNodeBar"', "nbar.id = 'mmNodeBar'"), 'data-ncmd="child"', 'data-ncmd="sibling"',
                                      'data-ncmd="parent"', 'data-ncmd="edit"', 'data-ncmd="del"', 'data-ncmd="note"',
@@ -156,12 +166,12 @@ def main():
               all(k in appjs for k in ("const GX_BOX_OPEN_RE", "const GX_BOX_CLOSE_RE", 'class="gx-box"', "data-box-color=",
                                        "style=\"background-color:' + bg + '\"")), "")
         check("body-edit.js：彩色文本框编辑（插入容器 / 浮条换色 / 删除 / 存回注释行）",
-              all(k in bejs for k in ('data-add="box"', "彩色文本框", "const BOX_COLORS", "function insertBox", "function applyBoxColor",
+              all(k in bejs for k in ("key: 'box'", "彩色文本框", "const BOX_COLORS", "function insertBox", "function applyBoxColor",
                                       "function deleteBox", "beBoxBar", "box-bar", "data-bbox-c=", 'data-bbox="add"',
                                       'data-bbox="del"', "<!--gx-box ", "<!--/gx-box-->")), "")
-        check("body-edit.js：正文「＋ 插入」与斜杠命令新增 思维导图（调用 ctx.onInsert('mind') 新建正文办公块）",
-              'data-add="mind"' in bejs and "cur.ctx.onInsert('mind')" in bejs
-              and "['box', '▣ 彩色文本框'" in bejs and "else if (key === 'box') insertBox();" in bejs, "")
+        check("body-edit.js：插入中心新增思维导图，优先原位创建并保留 ctx.onInsert('mind') 回退；彩色文本框仍走同一命令",
+              "key: 'mind'" in bejs and "officeKind: 'mind'" in bejs and "inst.ctx.onInsert(kind)" in bejs
+              and "else if (key === 'box') { insertBox(); rememberInsert('box'); }" in bejs, "")
         check("app.css：.gx-box 文本框与 .box-bar 浮条样式",
               all(k in appcss for k in (".gx-box{", ".gx-box:hover", ".gx-box > :first-child", ".box-bar{", ".box-sw{",
                                         ".box-sw.on", ".box-clr")), "")

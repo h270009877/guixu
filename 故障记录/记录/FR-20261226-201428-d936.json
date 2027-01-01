@@ -1,0 +1,64 @@
+{
+  "id": "FR-20261226-201428-d936",
+  "at": "2026-12-26T20:14:28+08:00",
+  "last_seen": "2026-12-26T20:14:28+08:00",
+  "source": "startup",
+  "category": "port_occupied",
+  "signature": "port_occupied_foreign",
+  "title": "8765 端口被残留静态服务器占用（浏览器显示目录列表 / 无法启动）",
+  "symptom": "端口 8765 有监听但 /api/v1/health 未返回健康归墟信息：HTTP 404；占用进程：http_server(pid=160812, cmdline): C:\\Users\\Administrator\\.workbuddy\\binaries\\python\\versions\\3.13.12\\python.exe -m http.server 8765 --bind 127.0.0.1",
+  "error_log": "probe_port(8765) -> unresponsive\nhealth -> {\"http\": 404, \"ok\": false, \"name\": \"\", \"version\": \"\", \"error\": \"HTTP 404\"}\nprocesses -> [{\"pid\": 160812, \"cmdline\": \"C:\\\\Users\\\\Administrator\\\\.workbuddy\\\\binaries\\\\python\\\\versions\\\\3.13.12\\\\python.exe -m http.server 8765 --bind 127.0.0.1\", \"kind\": \"http_server\"}]\nhistory -> [{\"id\": \"FR-20261226-194800-a003\", \"title\": \"8765 被残留 python -m http.server 占用，浏览器打开是目录列表\", \"score\": 1.0, \"status\": \"resolved\", \"action\": \"terminate_foreign_listener\", \"steps\": [\"确认 8765 的健康检查不是归墟：GET /api/v1/health 返回 404 或非 JSON（目录列表多为 HTML）\", \"netstat -ano | findstr :8765 找到监听 PID，并核对其命令行是 python -m http.server\", \"结束该残留进程：taskkill /F /PID <PID>\", \"重新启动归墟（启动归墟.bat / app\\\\.venv\\\\Scripts\\\\python.exe app\\\\server\\\\main.py）\"]}, {\"id\": \"FR-20261226-165700-a001\", \"title\": \"8765 运行的是旧代码归墟进程，新接口全部 404\", \"score\": 0.2648, \"status\": \"resolved\", \"action\": \"terminate_stale_guxu_and_restart\", \"steps\": [\"确认 8765 监听进程的 PID（netstat -ano | findstr :8765）和命令行（确认是 app\\\\server\\\\main.py）\", \"结束旧进程：taskkill /F /PID <PID>\", \"用 app\\\\.venv\\\\Scripts\\\\python.exe app\\\\server\\\\main.py 重新启动（或双击 启动归墟.bat）\", \"验证：GET /api/v1/health 返回 ok:true，新路由不再 404（GET 返回 405/404 之外的状态或 POST 正常响应）\"]}, {\"id\": \"FR-20261226-170400-a002\", \"title\": \"启动归墟.bat 中文乱码，cmd 把提示文字当命令执行\", \"score\": 0.1985, \"status\": \"resolved\", \"action\": \"convert_bat_to_gbk_crlf\", \"steps\": [\"把 启动归墟.bat 另存为 GBK（cp936）编码、CRLF 行尾，去掉 UTF-8 BOM\", \"脚本首行用 chcp 936 >nul（不要用 chcp 65001 配 UTF-8 正文）\", \"cmd /c 启动归墟.bat 实测输出中文正常、无解析错误\"]}]\n",
+  "evidence": {
+    "port": 8765,
+    "listening": true,
+    "health": {
+      "http": 404,
+      "ok": false,
+      "name": "",
+      "version": "",
+      "error": "HTTP 404"
+    },
+    "processes": [
+      {
+        "pid": 160812,
+        "cmdline": "C:\\Users\\Administrator\\.workbuddy\\binaries\\python\\versions\\3.13.12\\python.exe -m http.server 8765 --bind 127.0.0.1",
+        "kind": "http_server"
+      }
+    ],
+    "pid": 160812,
+    "cmdline": "C:\\Users\\Administrator\\.workbuddy\\binaries\\python\\versions\\3.13.12\\python.exe -m http.server 8765 --bind 127.0.0.1",
+    "history_matches": [
+      "FR-20261226-194800-a003",
+      "FR-20261226-165700-a001",
+      "FR-20261226-170400-a002"
+    ],
+    "page_title": ""
+  },
+  "resolution": {
+    "type": "auto",
+    "action": "terminate_foreign_listener",
+    "steps": [
+      "确认占用 8765 端口的是残留的静态文件服务器 python -m http.server（PID 160812，命令行：C:\\Users\\Administrator\\.workbuddy\\binaries\\python\\versions\\3.13.12\\python.exe -m http.server 8765 --bind 127.0.0.1）",
+      "结束占用进程：taskkill /F /PID 160812",
+      "等待端口释放（已释放）",
+      "继续启动归墟服务，启动后以 GET /api/v1/health 返回 name=归墟 验证"
+    ],
+    "result": "ok",
+    "notes": "按历史故障经验自动结束白名单进程并释放端口",
+    "verified_at": "2026-12-26T20:14:28+08:00"
+  },
+  "status": "resolved",
+  "occurrences": 1,
+  "attempts": 1,
+  "hits": 2,
+  "tags": [
+    "启动",
+    "自愈",
+    "端口",
+    "http.server"
+  ],
+  "related": [
+    "FR-20261226-194800-a003"
+  ],
+  "app_version": "0.9.0"
+}

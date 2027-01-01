@@ -38,6 +38,16 @@ from services import office_common as OCOMN            # noqa: E402
 PASS, FAIL = [], []
 
 
+
+def _gx_web_js(web_dir):
+    """v0.30.0：前端拆为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
+    paths = [os.path.join(web_dir, "app.js")]
+    mdir = os.path.join(web_dir, "modules")
+    if os.path.isdir(mdir):
+        paths += [os.path.join(mdir, _f) for _f in sorted(os.listdir(mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in paths)
+
+
 def check(name, cond, extra=""):
     (PASS if cond else FAIL).append(name)
     print(("PASS " if cond else "FAIL ") + name + (("  -> " + str(extra)[:320]) if (extra and not cond) else ""))
@@ -131,7 +141,7 @@ def main():
 
         # ================= 0) 静态断言 =================
         idx = rd_text(os.path.join(WEB, "index.html"))
-        js = rd_text(os.path.join(WEB, "app.js"))
+        js = _gx_web_js(WEB)
         ocs = rd_text(os.path.join(WEB, "office-core.js"))
         ocm = rd_text(os.path.join(WEB, "office-mind.js"))
         occ = rd_text(os.path.join(WEB, "office-chart.js"))
@@ -156,10 +166,10 @@ def main():
               all(k in notice for k in ("0.14.0-fix.3", "https://github.com/wanglin2/mind-map", "MIT License",
                                         "允许免费商用", "BSD-3-Clause", "sha256".replace("sha256", "SHA-256")))
               and sha in notice and hashlib.sha256(vendor_css.encode("utf-8")).hexdigest() in notice, sha)
-        check("首页 v0.19.0：引入思维导图 vendor 样式 + office-chart.js / office-mind.js / office-board.js；新增 i-chart / i-mind / i-board 图标",
-              all(k in idx for k in ('v=0.19.0', 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.19.0"',
-                                     'src="/office-chart.js?v=0.19.0"', 'src="/office-mind.js?v=0.19.0"',
-                                     'src="/office-board.js?v=0.19.0"',
+        check("首页 v0.20.0：引入思维导图 vendor 样式 + office-chart.js / office-mind.js / office-board.js；新增 i-chart / i-mind / i-board 图标",
+              all(k in idx for k in ('v=0.20.0', 'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.20.0"',
+                                     'src="/office-chart.js?v=0.20.0"', 'src="/office-mind.js?v=0.20.0"',
+                                     'src="/office-board.js?v=0.20.0"',
                                      'id="i-chart"', 'id="i-mind"', 'id="i-board"'))
               and idx.index("/office-canvas.js") < idx.index("/office-chart.js") < idx.index("/office-mind.js") < idx.index("/office-board.js"), "")
         check("app.js：正文插入八类（doc / sheet / chart / draw / table / mind / board / ppt），卡片兼容文案区分 .xmind 与 .drawio",

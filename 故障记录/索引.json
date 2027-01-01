@@ -1,0 +1,274 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-28T18:34:17+08:00",
+  "total": 12,
+  "records": [
+    {
+      "id": "FR-20261228-160841-9e38",
+      "at": "2026-12-28T16:08:41+08:00",
+      "last_seen": "2026-12-28T18:34:17+08:00",
+      "source": "runtime",
+      "category": "runtime_exception",
+      "signature": "runtime_operationalerror_0cd5b6d7",
+      "title": "服务内部错误：OperationalError（POST /api/v1/mind/consent）",
+      "status": "resolved",
+      "occurrences": 9,
+      "resolution": {
+        "type": "manual",
+        "action": "fix_code",
+        "result": "ok"
+      },
+      "tags": [
+        "运行时",
+        "500",
+        "异常"
+      ]
+    },
+    {
+      "id": "FR-20261228-160904-e0c0",
+      "at": "2026-12-28T16:09:04+08:00",
+      "last_seen": "2026-12-28T16:09:04+08:00",
+      "source": "runtime",
+      "category": "runtime_exception",
+      "signature": "runtime_operationalerror_50f25e97",
+      "title": "服务内部错误：OperationalError（POST /api/v1/mind/guide）",
+      "status": "resolved",
+      "occurrences": 1,
+      "resolution": {
+        "type": "manual",
+        "action": "fix_code",
+        "result": "ok"
+      },
+      "tags": [
+        "运行时",
+        "500",
+        "异常"
+      ]
+    },
+    {
+      "id": "FR-20261228-160848-2558",
+      "at": "2026-12-28T16:08:48+08:00",
+      "last_seen": "2026-12-28T16:08:48+08:00",
+      "source": "runtime",
+      "category": "runtime_exception",
+      "signature": "runtime_operationalerror_6b2b30f6",
+      "title": "服务内部错误：OperationalError（PATCH /api/v1/mind/settings）",
+      "status": "resolved",
+      "occurrences": 1,
+      "resolution": {
+        "type": "manual",
+        "action": "fix_code",
+        "result": "ok"
+      },
+      "tags": [
+        "运行时",
+        "500",
+        "异常"
+      ]
+    },
+    {
+      "id": "FR-20261228-093256-529c",
+      "at": "2026-12-28T09:32:56+08:00",
+      "last_seen": "2026-12-28T09:32:56+08:00",
+      "source": "runtime",
+      "category": "runtime_exception",
+      "signature": "runtime_unboundlocalerror_7797c1d4",
+      "title": "服务内部错误：UnboundLocalError（GET /api/v1/pet/state）",
+      "status": "resolved",
+      "occurrences": 1,
+      "resolution": {
+        "type": "manual",
+        "action": "inspect_traceback_and_fix",
+        "result": "ok"
+      },
+      "tags": [
+        "运行时",
+        "500",
+        "异常"
+      ]
+    },
+    {
+      "id": "FR-20261228-022559-6df0",
+      "at": "2026-12-28T02:25:59+08:00",
+      "last_seen": "2026-12-28T02:25:59+08:00",
+      "source": "runtime",
+      "category": "runtime_exception",
+      "signature": "runtime_typeerror_69ec5f77",
+      "title": "服务内部错误：TypeError（POST /api/v1/tasks）",
+      "status": "resolved",
+      "occurrences": 1,
+      "resolution": {
+        "type": "manual",
+        "action": "fix_code",
+        "result": "ok"
+      },
+      "tags": [
+        "运行时",
+        "500",
+        "异常"
+      ]
+    },
+    {
+      "id": "FR-20261227-225842-21da",
+      "at": "2026-12-27T22:58:42+08:00",
+      "last_seen": "2026-12-27T23:20:11+08:00",
+      "source": "runtime",
+      "category": "runtime_exception",
+      "signature": "runtime_valueerror_fc662b51",
+      "title": "服务内部错误：ValueError（POST /api/v1/items/:id/summary）",
+      "status": "resolved",
+      "occurrences": 2,
+      "resolution": {
+        "type": "manual",
+        "action": "strict_expected_revision_validation",
+        "result": "ok"
+      },
+      "tags": [
+        "运行时",
+        "500",
+        "异常"
+      ]
+    },
+    {
+      "id": "FR-20261227-041116-0b2d",
+      "at": "2026-12-27T04:11:16+08:00",
+      "last_seen": "2026-12-27T04:15:43+08:00",
+      "source": "plugin",
+      "category": "plugin_asset",
+      "signature": "asset_too_large_img_zcool_cn",
+      "title": "网页采集插件：图片超过体积上限",
+      "status": "resolved",
+      "occurrences": 2,
+      "resolution": {
+        "type": "manual",
+        "action": "retry_once",
+        "result": "ok"
+      },
+      "tags": [
+        "插件",
+        "自动上报",
+        "plugin_asset",
+        "asset",
+        "asset_too_large"
+      ]
+    },
+    {
+      "id": "FR-20261226-211500-a004",
+      "at": "2026-12-26T21:15:00+08:00",
+      "last_seen": "2026-12-26T21:15:00+08:00",
+      "source": "seed",
+      "category": "plugin_asset",
+      "signature": "asset_expired_signature_img_zcool_cn",
+      "title": "网页采集插件：图片链接签名已过期（站酷 CDN HTTP 403 expired timestamp）",
+      "status": "resolved",
+      "occurrences": 1,
+      "resolution": {
+        "type": "seed",
+        "action": "prefetch_on_sniff",
+        "result": "ok"
+      },
+      "tags": [
+        "插件",
+        "素材本地化",
+        "plugin_asset",
+        "asset_expired_signature",
+        "站酷",
+        "zcool",
+        "签名过期",
+        "预取缓存"
+      ]
+    },
+    {
+      "id": "FR-20261226-201428-d936",
+      "at": "2026-12-26T20:14:28+08:00",
+      "last_seen": "2026-12-26T20:14:28+08:00",
+      "source": "startup",
+      "category": "port_occupied",
+      "signature": "port_occupied_foreign",
+      "title": "8765 端口被残留静态服务器占用（浏览器显示目录列表 / 无法启动）",
+      "status": "resolved",
+      "occurrences": 1,
+      "resolution": {
+        "type": "auto",
+        "action": "terminate_foreign_listener",
+        "result": "ok"
+      },
+      "tags": [
+        "启动",
+        "自愈",
+        "端口",
+        "http.server"
+      ]
+    },
+    {
+      "id": "FR-20261226-194800-a003",
+      "at": "2026-12-26T19:48:00+08:00",
+      "last_seen": "2026-12-26T19:48:00+08:00",
+      "source": "seed",
+      "category": "port_occupied",
+      "signature": "port_occupied_foreign",
+      "title": "8765 被残留 python -m http.server 占用，浏览器打开是目录列表",
+      "status": "resolved",
+      "occurrences": 1,
+      "resolution": {
+        "type": "seed",
+        "action": "terminate_foreign_listener",
+        "result": "ok"
+      },
+      "tags": [
+        "启动",
+        "端口",
+        "http.server",
+        "目录列表",
+        "8765",
+        "占用"
+      ]
+    },
+    {
+      "id": "FR-20261226-170400-a002",
+      "at": "2026-12-26T17:04:00+08:00",
+      "last_seen": "2026-12-26T17:04:00+08:00",
+      "source": "seed",
+      "category": "bat_encoding",
+      "signature": "bat_encoding_broken",
+      "title": "启动归墟.bat 中文乱码，cmd 把提示文字当命令执行",
+      "status": "resolved",
+      "occurrences": 1,
+      "resolution": {
+        "type": "seed",
+        "action": "convert_bat_to_gbk_crlf",
+        "result": "ok"
+      },
+      "tags": [
+        "启动",
+        "BAT",
+        "乱码",
+        "编码",
+        "GBK"
+      ]
+    },
+    {
+      "id": "FR-20261226-165700-a001",
+      "at": "2026-12-26T16:57:00+08:00",
+      "last_seen": "2026-12-26T16:57:00+08:00",
+      "source": "seed",
+      "category": "stale_service",
+      "signature": "stale_guxu_instance",
+      "title": "8765 运行的是旧代码归墟进程，新接口全部 404",
+      "status": "resolved",
+      "occurrences": 1,
+      "resolution": {
+        "type": "seed",
+        "action": "terminate_stale_guxu_and_restart",
+        "result": "ok"
+      },
+      "tags": [
+        "启动",
+        "端口",
+        "旧进程",
+        "404",
+        "重启"
+      ]
+    }
+  ]
+}

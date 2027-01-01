@@ -10,7 +10,7 @@
 import hashlib
 import json
 import os
-from core import clean_title, now_iso, read_json, write_json_atomic
+from core import clean_title, now_iso, read_json, strict_int, write_json_atomic
 from errors import ApiError
 
 from services import office_chart as OC
@@ -24,10 +24,14 @@ from services.office_common import KINDS, TYPE_TO_KIND
 
 
 # ---------------- 清单 / 主文件定位 ----------------
-def _meta_of(core, item_id):
-    """返回 (folder, fm, manifest, meta)。meta 缺失时按条目类型 + 附件后缀兜底识别（兼容 v0.9.1 旧条目）。"""
-    folder = core._path_of(item_id)
-    fm, body, manifest = core._read_item(folder)
+def _meta_of(core, item_id, preloaded=None):
+    """返回 (folder, fm, manifest, meta)。meta 缺失时按条目类型 + 附件后缀兜底识别（兼容 v0.9.1 旧条目）。
+    preloaded=(folder, fm, manifest) 可由调用方传入（同一请求已读过条目文件时复用，避免重复读盘/重复定位目录）。"""
+    if preloaded is not None:
+        folder, fm, manifest = preloaded
+    else:
+        folder = core._path_of(item_id)
+        fm, body, manifest = core._read_item(folder)
     if not isinstance(manifest, dict):
         manifest = {}
     meta = manifest.get("office")
@@ -81,20 +85,20 @@ def _summary(folder, meta):
             "saved": meta.get("saved") or None, "editable": kind in KINDS}
 
 
-def office_summary(core, item):
+def office_summary(core, item, preloaded=None):
     """给 list / get_item 的返回项补 office 字段；不是办公文件则为 None。"""
     if not isinstance(item, dict) or not item.get("id"):
         return item
     try:
-        folder, _fm, _manifest, meta = _meta_of(core, item["id"])
+        folder, _fm, _manifest, meta = _meta_of(core, item["id"], preloaded=preloaded)
         item["office"] = _summary(folder, meta) if meta else None
     except (ApiError, OSError):
         item["office"] = None
     return item
 
 
-def attach_office(core, item):
-    return office_summary(core, item)
+def attach_office(core, item, preloaded=None):
+    return office_summary(core, item, preloaded=preloaded)
 
 
 # ---------------- 默认模型 / 解析 / 构建 ----------------
@@ -269,11 +273,11 @@ def save_office(core, item_id, payload):
     K = KINDS[kind]
     # 并发 / 外部修改检查：版本号 + 文件指纹
     if b.get("expected_version") is not None:
-        try:
-            if int(b.get("expected_version")) != int(fm.get("version", 1)):
-                raise ApiError("version_conflict", "条目已被修改（版本不一致），请刷新后重试", 409)
-        except (TypeError, ValueError):
+        exp_ver = strict_int(b.get("expected_version"))
+        if exp_ver is None:
             raise ApiError("bad_request", "expected_version 必须为整数", 400)
+        if exp_ver != int(fm.get("version", 1)):
+            raise ApiError("version_conflict", "条目已被修改（版本不一致），请刷新后重试", 409)
     old_path = _file_abs(folder, meta)
     if not old_path:
         raise ApiError("office_file_missing", "办公原件不存在：附件里的主文件可能已被移动或改名", 404)
@@ -331,10 +335,13 @@ def save_office(core, item_id, payload):
                     op = os.path.join(folder, "附件", os.path.basename(old_rel))
                     with open(op, "wb") as f:
                         f.write(old_bytes)
-                if old_rel != new_rel:
-                    np_ = os.path.join(folder, "附件", fname)
-                    if os.path.isfile(np_):
-                        os.remove(np_)
+                np_ = os.path.join(folder, "附件", fname)
+                # Windows 不区分大小写：仅改标题大小写时 op 与 np_ 是同一物理文件，
+                # 上面已恢复旧内容，不能把刚恢复的原件再删除。
+                same_physical = (os.path.normcase(os.path.realpath(op)) ==
+                                 os.path.normcase(os.path.realpath(np_)))
+                if old_rel != new_rel and not same_physical and os.path.isfile(np_):
+                    os.remove(np_)
                 write_json_atomic(os.path.join(folder, "清单.json"), old_manifest)
             except Exception:
                 pass
@@ -342,9 +349,13 @@ def save_office(core, item_id, payload):
     # 以下为收尾（清理旧文件名 / 写 office_save 事件 / 软件日志）：失败不影响已保存结果
     try:
         folder2 = core._path_of(item_id)
+        old_file_now = os.path.join(folder2, "附件", os.path.basename(old_rel))
         if old_rel != new_rel:
-            old_file_now = os.path.join(folder2, "附件", os.path.basename(old_rel))
-            if os.path.isfile(old_file_now):
+            target_now = os.path.join(folder2, "附件", fname)
+            # 大小写改名在 NTFS 上仍是同一文件，保留本次已保存的新内容。
+            same_physical = (os.path.normcase(os.path.realpath(old_file_now)) ==
+                             os.path.normcase(os.path.realpath(target_now)))
+            if not same_physical and os.path.isfile(old_file_now):
                 os.remove(old_file_now)
         manifest2 = read_json(os.path.join(folder2, "清单.json"), {}) or {}
         ev = core._item_event(folder2, "office_save", {"kind": kind, "file": fname, "bytes": len(data),

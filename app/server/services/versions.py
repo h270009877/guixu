@@ -14,7 +14,7 @@ import os
 import re
 from datetime import datetime
 
-from core import parse_md
+from core import parse_md, strict_int, read_json, write_json_atomic
 from errors import ApiError
 from services import item_ops
 
@@ -133,7 +133,7 @@ def get_version(core, item_id, version):
             raise ApiError("version_not_found", "历史版本不存在", 404)
     try:
         vfm, vbody, raw = _parse_snapshot(full)
-    except ApiError:
+    except (ApiError, UnicodeDecodeError, OSError):
         raise ApiError("version_corrupt", f"v{n} 的版本快照已损坏，无法读取", 500)
     return {"ok": True, "item_id": item_id, "version": n, "current": n == cur_ver,
             "title": vfm.get("title") or fm.get("title") or "",
@@ -149,9 +149,8 @@ def restore_version(core, item_id, version, expected_version=None):
     cur_ver = _current_version(fm)
     if expected_version is None:
         raise ApiError("bad_request", "缺少 expected_version（当前条目版本号）", 400)
-    try:
-        exp = int(expected_version)
-    except (TypeError, ValueError):
+    exp = strict_int(expected_version)
+    if exp is None:
         raise ApiError("bad_request", "expected_version 必须为整数", 400)
     if exp != cur_ver:
         raise ApiError("version_conflict", "条目已被修改（版本不一致），请刷新后重试", 409)
@@ -162,13 +161,17 @@ def restore_version(core, item_id, version, expected_version=None):
         raise ApiError("version_not_found", "历史版本不存在", 404)
     try:
         _vfm, vbody, _raw = _parse_snapshot(full)
-    except ApiError:
+    except (ApiError, UnicodeDecodeError, OSError):
         raise ApiError("version_corrupt", f"v{n} 的版本快照已损坏，无法恢复", 500)
     it = core.update_item(item_id, {"body": vbody}, expected_version=cur_ver)
     new_ver = int(it.get("version") or (cur_ver + 1))
     # 追加版本恢复事件（与 update_item 写入的 edit 事件并存，事件链继续延长）
     folder2 = core._path_of(item_id)
-    core._item_event(folder2, "version_restore", {"version": new_ver, "restored_from": n, "via": "version"})
+    ev = core._item_event(folder2, "version_restore", {"version": new_ver, "restored_from": n, "via": "version"})
+    manifest2 = read_json(os.path.join(folder2, "清单.json"), {})
+    if isinstance(manifest2, dict):
+        manifest2["log_head"] = ev["event_hash"]
+        write_json_atomic(os.path.join(folder2, "清单.json"), manifest2)
     core.log("item_restore", f"从历史版本 v{n} 恢复条目「{it.get('title', item_id)}」为 v{new_ver}",
              {"item_id": item_id, "library_id": it.get("library_id"), "restored_from": n, "version": new_ver})
     return {"ok": True, "item": it, "restored_from": n, "version": new_ver}

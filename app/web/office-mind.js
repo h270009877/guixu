@@ -59,7 +59,11 @@
   function htmlToText(v) {
     const s = String(v == null ? '' : v);
     if (s.indexOf('<') < 0 && s.indexOf('&') < 0) return s;
-    const d = document.createElement('div'); d.innerHTML = s; return d.textContent || '';
+    // 绝不能把原件里的标题交给 innerHTML 解析：textarea 是 RCDATA 容器，
+    // 只解码文本实体，不创建元素、不加载资源、不执行事件处理器。
+    const d = document.createElement('textarea');
+    d.innerHTML = s.replace(/<[^>]{0,400}>/g, '');
+    return d.value || '';
   }
   function cleanTitle(v, depth) {
     const t = htmlToText(v).replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -269,6 +273,10 @@
         canvas.className = 'mm-canvas'; canvas.id = 'mmCanvas';
         stage.innerHTML = ''; stage.appendChild(canvas);
         const smmData = canonToSmm(canon);
+        /* 内联模式里，正文同时可挂多张导图。vendor 每个实例都在 window
+           上监听 keydown，而正文会把焦点移到 body；必须显式只放行当前这一块。
+           独立工作台不传 shortcutGuard，保持原有行为。 */
+        const shortcutGuard = typeof ctx.shortcutGuard === 'function' ? ctx.shortcutGuard : null;
         suppress++;
         try {
           mm = new SMM({
@@ -276,7 +284,20 @@
             themeConfig: THEMES[curTheme].cfg, readonly: ro,
             enableShortcutOnlyWhenMouseInSvg: false, fit: true, mousewheelAction: 'zoom',
             defaultInsertSecondLevelNodeText: '分支主题', defaultInsertBelowSecondLevelNodeText: '分支主题',
-            maxHistoryCount: 200
+            maxHistoryCount: 200,
+            customCheckEnableShortcut: shortcutGuard ? function (e) {
+              if (!shortcutGuard()) return false;
+              const t = e && e.target;
+              if (!t) return false;
+              if (t === document.body) return true;
+              /* 与 vendor 默认一致：只额外允许正在编辑的节点文本，不把工具栏按钮
+                 当成画布焦点，否则点过按钮后的按键会误触节点命令。 */
+              const list = (mm && mm.editNodeClassList) || [];
+              for (let i = 0; i < list.length; i++) {
+                if (t.classList && t.classList.contains(list[i])) return true;
+              }
+              return false;
+            } : undefined
           });
         } catch (e) {
           suppress = Math.max(0, suppress - 1);

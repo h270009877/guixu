@@ -312,12 +312,31 @@ def build_xlsx(title, headers, rows, chart=True):
 
 
 # ---------------- CSV ----------------
+def _csv_safe_cell(v):
+    """电子表格公式注入防护：保留严格负数，文本型危险前缀以单引号强制按文本显示。"""
+    if not isinstance(v, str) or not v:
+        return v
+    probe = v.lstrip(" \t\r\n")
+    if not probe:
+        return v
+    if probe[0] in "=+@":
+        return "'" + v
+    if probe[0] == "-":
+        try:
+            float(probe)
+        except ValueError:
+            return "'" + v
+    if v[0] in "\t\r\n":
+        return "'" + v
+    return v
+
+
 def build_csv(headers, rows):
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\r\n")
-    w.writerow(list(headers or []))
+    w.writerow([_csv_safe_cell(v) for v in list(headers or [])])
     for r in rows or []:
-        w.writerow(list(r))
+        w.writerow([_csv_safe_cell(v) for v in list(r)])
     return ("\ufeff" + buf.getvalue()).encode("utf-8")
 
 
@@ -425,7 +444,7 @@ def create_office_item(core, payload):
     else:  # chart
         labels, values = _chart_series(text)
         data = png_bar_chart(labels, values)
-        pairs = "\n".join(f"- {lb}：{('%.6g' % v)}" for lb, v in zip(labels, values))
+        pairs = "\n".join(f"- {lb}：{('%.6g' % v)}" for lb, v in zip(labels, values, strict=True))
         body = (f"# {title}\n\n![{title}（柱状图）](附件/{fname})\n\n> 图表原件：`附件/{fname}`（PNG，可点下方附件下载）。\n\n"
                 f"## 数据\n\n{pairs}\n")
 

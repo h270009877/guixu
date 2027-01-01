@@ -1,0 +1,11 @@
+{
+  "name": "guixu-qa-extract",
+  "version": "0.1.0",
+  "private": true,
+  "description": "提取问答 · 把聊天窗口里的问答检索、挑选并收集进归墟知识库",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test:ui": "node tests/test_ui_contract.js"
+  }
+}

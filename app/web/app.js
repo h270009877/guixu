@@ -1,7 +1,19 @@
-/* 归墟 v0.9.0 前端（原生 JS，无构建；界面 1:1 复刻 原型 v5.0：宽侧栏 + 圆角窗口 + 胶囊搜索 + 工作台 hm-* / 列表 list-row / 详情 detail-inner + 五页签）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
+/* 归墟前端入口 app.js（v0.30.0 起改为原生 ES Module：条目详情 → modules/detail.js、设置 → modules/settings.js、附件与下载设置 → modules/attachments.js、故障面板接入 → modules/faults.js；浏览器实际加载 app/tools/build_frontend.py 打包进 dist 的单文件产物，本文件保持可读源码）。
+   原说明：归墟 v0.9.0 前端（原生 JS，无构建；界面 1:1 复刻 原型 v5.0：宽侧栏 + 圆角窗口 + 胶囊搜索 + 工作台 hm-* / 列表 list-row / 详情 detail-inner + 五页签）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
 'use strict';
 
-const state = { libs: [], curLib: null, items: [], allItems: [], q: '', tag: '', cat: '', secFilter: '', onlyWl: false, tags: [], selected: null, checked: [], item: null, logs: [], settings: { outbound_enabled: false }, view: 'home', wb: null, graph: null, summary: null, similar: null, detailTab: 'summary', itemEvents: null, versions: null, sort: 'updated', homeAiQ: '', tocTab: 'outline', reqSeq: { open: 0, summary: 0, similar: 0, events: 0, versions: 0 } };
+import {
+  closeFindBar, findRun, findSt, findStep, flashBodyText, loadSimilar, loadSummary, openFindBar, paintSumBar, paintSummaryTab, renderDetail, renderTabBody, switchDetailTab,
+} from './modules/detail.js';
+import { closeAttMenu, syncDesktopDownloadPrefs } from './modules/attachments.js';
+import { openSettingsModal } from './modules/settings.js';
+import { FAULT_ACTION_LABELS, installFaultBridge } from './modules/faults.js';
+import * as __gxDetail from './modules/detail.js';
+import * as __gxAttachments from './modules/attachments.js';
+import * as __gxSettings from './modules/settings.js';
+import * as __gxFaults from './modules/faults.js';
+
+const state = { libs: [], curLib: null, items: [], allItems: [], q: '', tag: '', cat: '', secFilter: '', onlyWl: false, tags: [], selected: null, checked: [], item: null, logs: [], trash: [], trashCount: 0, settings: { outbound_enabled: false }, view: 'home', wb: null, graph: null, summary: null, similar: null, detailTab: 'summary', itemEvents: null, versions: null, sort: 'updated', dirs: [], dirClosed: {}, _dirClosedFor: null, homeAiQ: '', tocTab: 'outline', reqSeq: { open: 0, summary: 0, similar: 0, events: 0, versions: 0 }, nav: { hidden: [], shortcuts: [] } };
 /* 类型映射（与原型 v5.0 TYPES 一致：图标 / 标签） */
 const TYPES = {
   md:   { label: 'Markdown', short: 'MD',   icon: 'i-hash' },
@@ -38,7 +50,9 @@ const ACTIONS = {
   web_fetch_start: '开始抓取', web_fetch_done: '抓取结束', import_commit: '网页入库',
   asset_localize: '图片本地化', split_apply: '章节拆分', web_batch_done: '批量抓取',
   ai_switch_on: '开启出站', ai_switch_off: '关闭出站',
-  ai_config_update: 'AI 服务配置', ai_blocked: 'AI 出站拒绝', ai_request: 'AI 请求', ai_response: 'AI 响应',
+  ai_config_update: 'AI 服务配置', ai_connection_test: 'AI 连接测试', ai_blocked: 'AI 出站拒绝', ai_request: 'AI 请求', ai_response: 'AI 响应',
+  steward_ai_config_update: '智能管家 AI 配置', steward_ai_connection_test: '智能管家 AI 连接测试',
+  vision_config_update: '视觉模型配置', xiao_a_failed: '图文总结失败',
   summary_generate: '生成总结', summary_confirm: '确认总结', summary_edit: '编辑总结',
   summary_stale: '总结过期', summary_remove: '移除总结页', summary_restore: '恢复总结历史',
   note_capture_start: '文本入库', note_capture_done: '入库完成',
@@ -47,8 +61,17 @@ const ACTIONS = {
   sniff_start: '嗅探开始', sniff_done: '嗅探完成', sniff_failed: '嗅探失败', sniff_rule_save: '嗅探规则录入',
   sniff_rule_update: '修改站点规则', sniff_rule_delete: '删除站点规则',
   plugin_pair_code: '生成配对码', plugin_pair: '插件配对', plugin_revoke: '撤销插件', plugin_capture: '插件采集',
-  item_lock: '锁定条目', item_unlock: '解锁条目', item_duplicate: '复制条目', item_delete: '移入回收站', item_restore: '恢复历史版本', office_create: '新建办公文件', office_save: '保存办公文件'
+  category_create: '新建目录', category_rename: '重命名目录', category_delete: '删除目录',
+  item_lock: '锁定条目', item_unlock: '解锁条目', item_duplicate: '复制条目', item_delete: '移入回收站', item_restore: '恢复历史版本', trash_restore: '从回收站还原', trash_purge: '彻底删除条目', trash_empty: '清空回收站', trash_empty_failed: '清空回收站失败', office_create: '新建办公文件', office_save: '保存办公文件',
+  ask_query: '问归墟', ask_append: '问归墟追加到条目', task_create: '新建任务', task_update: '编辑任务', task_move: '任务流转',
+  task_block: '任务阻塞', task_comment: '任务评论', task_delete: '删除任务', cron_run: '定时任务运行', cron_update: '修改定时任务',
+  cron_create: '新建定时任务', cron_delete: '删除定时任务', skill_toggle: '技能启停', skill_trial: '技能试跑',
+  skill_learn: '学习技能', skill_draft_trial: '技能草稿试跑', skill_register: '登记技能', skill_draft_delete: '删除技能草稿',
+  download_config_update: '下载文件设置',
+  automation_create: '新建自动化任务', automation_update: '修改自动化任务', automation_delete: '删除自动化任务',
+  automation_run: '自动化任务运行'
 };
+Object.assign(ACTIONS, FAULT_ACTION_LABELS);
 const WL_TEXT = { unmarked: '未受保护', active: '受保护', stale: '受保护 · 内容已变更', pending: '受保护 · 标识待复核' };
 const SEC = { public: '公开', internal: '内部', private: '私密', confidential: '机密' };
 const EL_TYPE = { text: '文字', code: '代码', image: '图片', table: '表格', link: '链接', file: '文件', video: '视频', audio: '音频' };
@@ -171,6 +194,210 @@ async function loadSettings() {
     const d = await api('/settings');
     state.settings = Object.assign({ outbound_enabled: false }, d.settings || {});
   } catch (e) { /* 设置读取失败不阻断主流程，保持默认关闭 */ }
+  syncDesktopDownloadPrefs();   /* v0.28.9：把下载文件设置（全局参数）同步给桌面独立窗口 */
+}
+
+/* ---------- v0.39.0：导航设置（侧栏入口显示/隐藏 + 快捷启动软件） ----------
+   后端：GET/PATCH /api/v1/nav/settings（存 <数据目录>/设置/导航设置.json）、POST /api/v1/nav/launch。
+   侧栏入口用 data-nav="<key>" 标记；hidden 里列出的 key 在侧栏隐藏（闭眼），其余显示（睁眼）。
+   快捷启动 shortcuts：[{id, name, cmd, hidden}]，显示在侧栏「回收站」下方，点一下即启动对应程序。 */
+const NAV_ENTRIES = [
+  { key: 'import', label: '导入资料' }, { key: 'home', label: '工作台' }, { key: 'all', label: '全部知识' },
+  { key: 'inbox', label: '收件箱' }, { key: 'graph', label: '关键词图谱' }, { key: 'mind', label: '活知识' },
+  { key: 'ask', label: '总归墟' },
+  { key: 'tasks', label: '任务看板' }, { key: 'cron', label: '定时巡检' }, { key: 'skills', label: '技能中心' },
+  { key: 'reader', label: '阅读室' }, { key: 'assist', label: '外部协助' }, { key: 'ai', label: '智能分析' }, { key: 'log', label: '操作日志' },
+  { key: 'trash', label: '回收站' }, { key: 'spec', label: '数据格式' }, { key: 'settings', label: '设置' },
+];
+function navHiddenSet() { return new Set((state.nav && state.nav.hidden) || []); }
+async function loadNavSettings() {
+  try {
+    const d = await api('/nav/settings');
+    state.nav = { hidden: Array.isArray(d.hidden) ? d.hidden : [], shortcuts: Array.isArray(d.shortcuts) ? d.shortcuts : [] };
+  } catch (e) { /* 读取失败不阻断启动：按默认全部显示 */ }
+  applyNavSettings();
+}
+function applyNavSettings() {
+  const hid = navHiddenSet();
+  document.querySelectorAll('#sideNav [data-nav]').forEach(el => { el.hidden = hid.has(el.dataset.nav); });
+  renderSideShortcuts();
+}
+function renderSideShortcuts() {
+  const box = $('#sideShortcuts');
+  if (!box) return;
+  const list = ((state.nav && state.nav.shortcuts) || []).filter(s => !s.hidden);
+  box.hidden = !list.length;
+  box.innerHTML = list.map(s => `<button class="v5n-item v5n-short" type="button" data-shortcut-id="${esc(s.id)}" title="快捷启动：${esc(s.cmd)}"><svg class="ic"><use href="#i-launch"></use></svg><span class="v5n-tx">${esc(s.name)}</span></button>`).join('');
+}
+async function launchNavShortcut(payload, btn) {
+  if (btn && btn.dataset.busy === '1') return;
+  if (btn) { btn.dataset.busy = '1'; btn.disabled = true; }
+  try {
+    const r = await api('/nav/launch', { method: 'POST', body: JSON.stringify(payload), timeout: 20000 });
+    toast(r.message || '已启动');
+  } catch (e) {
+    toast(e.message || '启动失败');
+  } finally {
+    if (btn) { btn.dataset.busy = ''; btn.disabled = false; }
+  }
+}
+function hasExePick() { return !!(window.guixuDesktop && typeof window.guixuDesktop.chooseExe === 'function'); }
+async function pickExeInto(input) {
+  if (!hasExePick() || !input) return '';
+  try {
+    const res = await window.guixuDesktop.chooseExe();
+    if (res && res.ok && res.path) { input.value = res.path; return res.path; }
+  } catch (e) { toast('打开程序选择框失败：' + ((e && e.message) || '未知错误')); }
+  return '';
+}
+async function patchNavSettings(patch, okMsg) {
+  const d = await api('/nav/settings', { method: 'PATCH', body: JSON.stringify(patch) });
+  state.nav = { hidden: Array.isArray(d.hidden) ? d.hidden : [], shortcuts: Array.isArray(d.shortcuts) ? d.shortcuts : [] };
+  applyNavSettings();
+  if (okMsg) toast(okMsg);
+  return d;
+}
+function navPaneHtml() {
+  const hid = navHiddenSet();
+  const rows = NAV_ENTRIES.map(en => {
+    const off = hid.has(en.key);
+    return `<div class="cfg-navrow${off ? ' is-off' : ''}">
+      <span class="cfg-navrow-tx">${esc(en.label)}</span>
+      <span class="cfg-navrow-st">${off ? '已隐藏' : '显示中'}</span>
+      <button class="cfg-eye${off ? ' is-off' : ''}" type="button" data-nav-eye="${en.key}" aria-pressed="${off ? 'false' : 'true'}" title="${off ? '已隐藏：点一下恢复显示（睁眼）' : '显示中：点一下隐藏（闭眼）'}"><svg class="ic"><use href="#${off ? 'i-eye-off' : 'i-eye'}"></use></svg></button>
+    </div>`;
+  }).join('');
+  const scs = ((state.nav && state.nav.shortcuts) || []).map(s => `<div class="cfg-sc${s.hidden ? ' is-off' : ''}" data-sc-id="${esc(s.id)}">
+      <div class="cfg-sc-row">
+        <button class="cfg-eye${s.hidden ? ' is-off' : ''}" type="button" data-sc-eye="${esc(s.id)}" aria-pressed="${s.hidden ? 'false' : 'true'}" title="${s.hidden ? '已隐藏：点一下显示到侧栏（睁眼）' : '显示在侧栏：点一下隐藏（闭眼）'}"><svg class="ic"><use href="#${s.hidden ? 'i-eye-off' : 'i-eye'}"></use></svg></button>
+        <input type="text" class="cfg-sc-name" data-sc-name="${esc(s.id)}" maxlength="24" value="${esc(s.name)}" placeholder="名称（如 CC Switch）" aria-label="快捷启动名称">
+        <button class="btn small" type="button" data-sc-run="${esc(s.id)}" title="立即启动这个软件">启动</button>
+        <button class="btn small" type="button" data-sc-del="${esc(s.id)}" title="删除这个快捷启动">删除</button>
+      </div>
+      <div class="cfg-sc-row">
+        <input type="text" class="cfg-sc-cmd" data-sc-cmd="${esc(s.id)}" maxlength="500" value="${esc(s.cmd)}" placeholder="路径/命令，如 C:\\Apps\\CC Switch\\cc-switch.exe" aria-label="路径/命令" autocomplete="off" spellcheck="false">
+        <button class="btn small cfg-sc-pick" type="button" data-sc-pick="${esc(s.id)}"${hasExePick() ? '' : ' hidden'} title="选择要启动的程序（.exe / .lnk / .bat / .cmd）">选择…</button>
+      </div>
+    </div>`).join('');
+  const pickAttr = hasExePick() ? '' : ' hidden';
+  return `
+    <h3>导航入口显示 / 隐藏（睁眼 = 显示 · 闭眼 = 隐藏）</h3>
+    <div class="hint" style="margin-bottom:8px">点每行右侧的眼睛即可切换：闭眼后左侧侧栏不显示该入口，改动立即保存。若把「设置」也隐藏了，仍可点右上角的齿轮图标打开设置。</div>
+    <div class="cfg-navlist" id="navEyeList">${rows}</div>
+    <hr>
+    <h3>快捷启动（自定义添加常用软件）</h3>
+    <div class="hint" style="margin-bottom:8px">填上软件的「路径/命令」，它会作为快捷启动项出现在左侧导航「回收站」下方，点一下即打开该软件；不想看到时点闭眼隐藏。支持「程序路径 参数…」，路径带空格时用英文双引号包住。</div>
+    <div class="cfg-scs" id="navScList">${scs || '<div class="hint">还没有快捷启动项，在下面添加一个。</div>'}</div>
+    <div class="cfg-sc-add">
+      <div class="cfg-sc-row">
+        <input type="text" id="navNewName" maxlength="24" placeholder="名称（如 CC Switch）" aria-label="新快捷启动名称">
+        <button class="btn small" type="button" id="navNewAdd">＋ 添加到侧栏</button>
+      </div>
+      <div class="cfg-sc-row">
+        <input type="text" id="navNewCmd" maxlength="500" placeholder="路径/命令，如 C:\\Users\\…\\CC Switch\\cc-switch.exe" aria-label="新快捷启动路径或命令" autocomplete="off" spellcheck="false">
+        <button class="btn small" type="button" id="navNewPick"${pickAttr} title="选择要启动的程序（.exe / .lnk / .bat / .cmd）">选择…</button>
+      </div>
+    </div>`;
+}
+function bindNavPane() {
+  const root = document.querySelector('#modalRoot [data-set-pane="nav"]');
+  if (!root) return;
+  const panesBox = $('#setPanes');
+  const rerender = () => {
+    const keep = panesBox ? panesBox.scrollTop : 0;
+    root.innerHTML = navPaneHtml();
+    bindNavPane();
+    if (panesBox) panesBox.scrollTop = keep;
+  };
+  root.querySelectorAll('[data-nav-eye]').forEach(btn => {
+    btn.onclick = () => once(btn, async () => {
+      const key = btn.dataset.navEye;
+      const set = navHiddenSet();
+      const off = !set.has(key);
+      if (off) set.add(key); else set.delete(key);
+      const hidden = NAV_ENTRIES.map(en => en.key).filter(k => set.has(k));
+      try {
+        await patchNavSettings({ hidden }, off ? '已隐藏该导航入口（闭眼）' : '已恢复显示该导航入口（睁眼）');
+        rerender();
+      } catch (e) { toast(e.message); }
+    });
+  });
+  const scById = id => (((state.nav && state.nav.shortcuts) || []).find(s => s.id === id) || null);
+  const saveList = async (list, okMsg) => {
+    try { await patchNavSettings({ shortcuts: list }, okMsg); rerender(); return true; }
+    catch (e) { toast(e.message); rerender(); return false; }
+  };
+  root.querySelectorAll('[data-sc-eye]').forEach(btn => {
+    btn.onclick = () => once(btn, async () => {
+      const s = scById(btn.dataset.scEye); if (!s) return;
+      const list = state.nav.shortcuts.map(x => x.id === s.id ? Object.assign({}, x, { hidden: !x.hidden }) : Object.assign({}, x));
+      await saveList(list, s.hidden ? `已显示快捷启动「${s.name}」（睁眼）` : `已隐藏快捷启动「${s.name}」（闭眼）`);
+    });
+  });
+  root.querySelectorAll('[data-sc-name]').forEach(inp => {
+    inp.onchange = async () => {
+      const s = scById(inp.dataset.scName); if (!s) return;
+      const name = (inp.value || '').trim();
+      if (name === s.name) return;
+      const list = state.nav.shortcuts.map(x => x.id === s.id ? Object.assign({}, x, { name }) : Object.assign({}, x));
+      await saveList(list, '已保存名称');
+    };
+  });
+  root.querySelectorAll('[data-sc-cmd]').forEach(inp => {
+    inp.onchange = async () => {
+      const s = scById(inp.dataset.scCmd); if (!s) return;
+      const cmd = (inp.value || '').trim();
+      if (cmd === s.cmd) return;
+      const list = state.nav.shortcuts.map(x => x.id === s.id ? Object.assign({}, x, { cmd }) : Object.assign({}, x));
+      await saveList(list, '已保存路径/命令');
+    };
+  });
+  root.querySelectorAll('[data-sc-pick]').forEach(btn => {
+    btn.onclick = async () => {
+      const s = scById(btn.dataset.scPick); if (!s) return;
+      const row = btn.closest('.cfg-sc');
+      const inp = row && row.querySelector('[data-sc-cmd]');
+      const p = await pickExeInto(inp);
+      if (p && inp) await inp.onchange();
+    };
+  });
+  root.querySelectorAll('[data-sc-run]').forEach(btn => {
+    btn.onclick = async () => {
+      const s = scById(btn.dataset.scRun); if (!s) return;
+      const row = btn.closest('.cfg-sc');
+      const inp = row && row.querySelector('[data-sc-cmd]');
+      const cmd = ((inp && inp.value) || s.cmd || '').trim();
+      if (!cmd) { toast('请先填写「路径/命令」，或点「选择…」挑选程序'); return; }
+      await launchNavShortcut({ cmd, name: s.name }, btn);
+    };
+  });
+  root.querySelectorAll('[data-sc-del]').forEach(btn => {
+    btn.onclick = () => once(btn, async () => {
+      const s = scById(btn.dataset.scDel); if (!s) return;
+      if (!window.confirm(`删除快捷启动「${s.name}」？（只删这个入口，不会删除软件本身）`)) return;
+      const list = state.nav.shortcuts.filter(x => x.id !== s.id).map(x => Object.assign({}, x));
+      await saveList(list, `已删除快捷启动「${s.name}」`);
+    });
+  });
+  if ($('#navNewPick')) $('#navNewPick').onclick = async () => {
+    const inp = $('#navNewCmd');
+    const p = await pickExeInto(inp);
+    if (p && $('#navNewName') && !($('#navNewName').value || '').trim()) {
+      const base = p.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+      $('#navNewName').value = base.slice(0, 24);
+    }
+  };
+  if ($('#navNewAdd')) $('#navNewAdd').onclick = () => once($('#navNewAdd'), async () => {
+    const name = (($('#navNewName').value || '').trim());
+    const cmd = (($('#navNewCmd').value || '').trim());
+    if (!name) { toast('请先填写快捷启动的「名称」（如 CC Switch）'); return; }
+    if (!cmd) { toast('请先填写要启动的「路径/命令」，或点「选择…」挑选程序'); return; }
+    const list = (state.nav.shortcuts || []).map(x => Object.assign({}, x)).concat([{ id: '', name, cmd, hidden: false }]);
+    try {
+      await patchNavSettings({ shortcuts: list }, `已添加快捷启动「${name}」，已显示在左侧导航`);
+      rerender();
+    } catch (e) { toast(e.message); }
+  });
 }
 
 async function loadItems() {
@@ -178,25 +405,25 @@ async function loadItems() {
   if (state.view === 'inbox') state.cat = '未分类';
   const qInput = $('#qInput'); if (qInput) qInput.value = '';
   const clr = $('#gclear'); if (clr) clr.hidden = true;
-  const [d, tg] = await Promise.all([
+  const [d, tg, dc, tr] = await Promise.all([
     api('/items?library_id=' + encodeURIComponent(state.curLib || '')),
-    api('/tags?library_id=' + encodeURIComponent(state.curLib || '')).catch(() => ({ tags: [] }))
+    api('/tags?library_id=' + encodeURIComponent(state.curLib || '')).catch(() => ({ tags: [] })),
+    api('/categories?library_id=' + encodeURIComponent(state.curLib || '')).catch(() => ({ folders: [] })),
+    api('/trash?library_id=' + encodeURIComponent(state.curLib || '')).catch(() => ({ entries: [] }))
   ]);
   state.allItems = d.items;
   state.tags = tg.tags || [];
+  state.dirs = Array.isArray(dc.folders) ? dc.folders : [];
+  state.trash = Array.isArray(tr.entries) ? tr.entries : [];
+  state.trashCount = state.trash.length;
   applyItemFilter();
   $('#listTitle').textContent = state.view === 'inbox' ? '收件箱' : '全部知识';
   renderListFilters();
   renderList();
   updateShell();
 }
-function applyItemFilter() {
-  let list = (state.allItems || []).slice();
-  if (state.onlyWl) list = list.filter(it => (it.whitelist && it.whitelist.state !== 'unmarked') || it.protected);
-  if (state.cat) list = list.filter(it => (it.category || '未分类') === state.cat);
-  if (state.secFilter) list = list.filter(it => (it.security_level || 'public') === state.secFilter);
-  if (state.tag) list = list.filter(it => (it.tags || []).some(t => String(t).toLowerCase() === state.tag.toLowerCase()));
-  const dir = state.sort === 'title' ? 1 : -1;
+/* 目录树 / 列表共用的排序（默认更新时间倒序；可选导入时间 / 标题；本机收藏置顶） */
+function sortItemsForList(list) {
   if (state.sort === 'title') list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh'));
   else { const k = state.sort === 'created' ? 'created' : 'updated'; list.sort((a, b) => String(b[k] || '').localeCompare(String(a[k] || '')) * 1); }
   /* v0.16.0：本机收藏的条目置顶到最前（收藏内部与其他条目仍保持当前排序；只在当前知识库生效） */
@@ -207,6 +434,22 @@ function applyItemFilter() {
       if (pin.length) list = pin.concat(list.filter(x => !fv.includes(x.id)));
     }
   } catch (e) { /* 收藏读取失败不影响列表 */ }
+  return list;
+}
+function dirNormCat(c) { const s = String(c == null ? '' : c).trim(); return (!s || s === '未分类') ? '' : s; }
+function inDirCat(cat, path) {
+  if (path === '未分类') return !dirNormCat(cat);
+  const c = dirNormCat(cat);
+  return c === path || c.startsWith(path + '/');
+}
+function applyItemFilter() {
+  let list = (state.allItems || []).slice();
+  if (state.onlyWl) list = list.filter(it => (it.whitelist && it.whitelist.state !== 'unmarked') || it.protected);
+  /* 目录树：选中目录时显示该目录及其子目录下的全部条目；未分类只看没有分类的条目 */
+  if (state.cat) list = list.filter(it => inDirCat(it.category, state.cat));
+  if (state.secFilter) list = list.filter(it => (it.security_level || 'public') === state.secFilter);
+  if (state.tag) list = list.filter(it => (it.tags || []).some(t => String(t).toLowerCase() === state.tag.toLowerCase()));
+  list = sortItemsForList(list);
   state.items = list;
   const n = list.length, total = (state.allItems || []).length;
   $('#listCount').textContent = `共 ${n} 篇`;
@@ -233,20 +476,16 @@ function renderListFilters() {
   const sf = $('#v5SecFilter');
   if (sf) sf.onchange = () => { state.secFilter = sf.value; applyItemFilter(); renderListFilters(); renderList(); };
 }
+/* 标签 chip 筛选（v0.20.4 修：不再用接口按标签过滤的结果覆盖 state.allItems——那会导致再点一次取消筛选时
+   只剩上次命中的条目；改为保留全量 allItems，只切 state.tag，条目 / 目录计数都由 applyItemFilter 统一算） */
 async function filterByTag(tag) {
-  if (!tag) { state.tag = ''; applyItemFilter(); renderListFilters(); renderList(); updateShell(); return; }
   ensureLibraryView();
-  state.tag = tag; state.q = '';
-  try {
-    const d = await api('/items?library_id=' + encodeURIComponent(state.curLib || '') + '&tag=' + encodeURIComponent(tag));
-    state.allItems = d.items;
-  } catch (e) { /* 退回本地过滤 */ }
-  state.tag = tag;
+  state.tag = tag || ''; state.q = ''; clearListSearch();
   applyItemFilter();
-  $('#listTitle').textContent = `标签「${tag}」`;
   renderListFilters();
+  if (state.tag) $('#listTitle').textContent = `标签「${state.tag}」`;
   renderList();
-  updateShell();
+  updateShell();   /* 取消标签时由 updateShell 把标题恢复为 目录名 / 收件箱 / 全部知识 */
 }
 async function doSearch(q) {
   ensureLibraryView();
@@ -259,41 +498,51 @@ async function doSearch(q) {
   renderList();
   updateShell();
 }
-function renderList() {
-  const box = $('#list');
-  if (!box) return;
-  if (!state.items.length) {
-    box.innerHTML = `<div class="empty"><div class="em-ic"><svg class="ic"><use href="#i-book"></use></svg></div><h3>${state.q ? '没有命中' : state.onlyWl ? '没有受保护的条目' : '这个库还没有条目'}</h3><p>${state.q ? '换个词试试，或清空搜索查看全部' : '点左下角「导入资料」或「新建条目」开始收集'}</p></div>`;
-    return;
+/* 条目单行模板：列表栏唯一行样式（v0.20.4 起目录树里也复用它）。
+   depth ≥ 1 表示条目在目录树内（按 depth*12px 缩进、可拖到目录上移动）；平铺（搜索结果）传 0 或省略。 */
+function itemRowHtml(it, depth) {
+  const wl = it.whitelist || { state: 'unmarked' };
+  const on = it.id === state.selected;
+  const chk = (state.checked || []).includes(it.id);
+  const locked = !!it.locked;
+  const fav = isFav(it.id);
+  const inDir = depth > 0;
+  let mini = '';
+  if (locked) mini += '<span class="li-mini li-mini-lock" title="已锁定：不可编辑、重命名、删除"><svg class="ic"><use href="#i-lock"></use></svg></span>';
+  if (wl.state !== 'unmarked') {
+    const wt = { active: '白名单 · 生效（受软件保护）', stale: '白名单 · 已失效（内容已变更）', pending: '白名单 · 待复核', blocked: '白名单 · 已拦截' }[wl.state] || '白名单';
+    mini += `<span class="li-mini li-mini-wl ${esc(wl.state)}" title="${wt}"><svg class="ic"><use href="#i-shield"></use></svg></span>`;
   }
-  box.innerHTML = state.items.map(it => {
-    const wl = it.whitelist || { state: 'unmarked' };
-    const on = it.id === state.selected;
-    const chk = (state.checked || []).includes(it.id);
-    let wlHtml = '';
-    if (wl.state === 'active') wlHtml = '<span class="li-wl active" title="白名单 · 生效">白名单</span>';
-    else if (wl.state === 'stale') wlHtml = '<span class="li-wl stale" title="白名单 · 已失效">白名单·已失效</span>';
-    else if (wl.state === 'pending') wlHtml = '<span class="li-wl pending" title="白名单 · 待复核">白名单·待复核</span>';
-    else if (wl.state === 'blocked') wlHtml = '<span class="li-wl blocked" title="白名单 · 已拦截">白名单·拦截</span>';
-    const sec = (it.security_level && it.security_level !== 'public') ? `<span class="li-tag" title="保密级别">密级·${esc(SEC[it.security_level] || it.security_level)}</span>` : '';
-    const flags = it.kind === 'element' ? '<span class="mini-flag">元素</span>' : '';
-    const tags = (it.tags || []).slice(0, 2).map(t => `<span class="li-tag">#${esc(t)}</span>`).join('') + ((it.tags || []).length > 2 ? '<span class="li-tag more">+' + ((it.tags || []).length - 2) + '</span>' : '');
-    const snip = it._search ? hl(it.snippet || '') : esc(it.snippet || '');
-    const T = typeOf(it.type);
-    const selCls = (wl.state === 'unmarked') ? '' : '';
-    const locked = !!it.locked;
-    const fav = isFav(it.id);
-    const lockTag = locked ? '<span class="li-lock" title="已锁定：不可编辑、重命名、删除"><svg class="ic"><use href="#i-lock"></use></svg>已锁定</span>' : '';
-    return `<div class="list-row${locked ? ' is-locked' : ''}${fav ? ' is-fav' : ''}" role="listitem" data-id="${esc(it.id)}">
+  if (it.security_level && it.security_level !== 'public') mini += `<span class="li-mini li-mini-sec" title="保密级别：${esc(SEC[it.security_level] || it.security_level)}">密</span>`;
+  const tip = it.title + (it.category ? ' · ' + it.category : '');
+  // v0.20.6：一级子条目缩进基线 24 + 12 = 36px（复选框列退到原标题起点），每深一级 +12px
+  return `<div class="list-row${inDir ? ' in-dir' : ''}${locked ? ' is-locked' : ''}${fav ? ' is-fav' : ''}" role="listitem" data-id="${esc(it.id)}"${inDir ? ` draggable="${locked ? 'false' : 'true'}" style="--ind:${24 + depth * 12}px"` : ''}>
       <button class="li-check${chk ? ' on' : ''}" type="button" data-action="sel" data-id="${esc(it.id)}" title="选择以批量标记白名单" aria-label="选择"><svg class="ic"><use href="#i-check"></use></svg></button>
-      <button class="list-item${on ? ' active' : ''}${selCls}" type="button" data-action="open" data-id="${esc(it.id)}">
-        <div class="li-top">${typeIc(it.type)}<span class="li-title">${esc(it.title)}</span></div>
-        ${snip ? `<p class="li-snippet">${snip}</p>` : ''}
-        <div class="li-meta">${wlHtml}${flags}${sec}${tags}${lockTag}<span class="li-date">${esc(shortDate(it.updated || it.created))}</span></div>
+      <button class="list-item${on ? ' active' : ''}" type="button" data-action="open" data-id="${esc(it.id)}" title="${esc(tip)}">
+        <span class="li-top">${typeIc(it.type)}<span class="li-title">${esc(it.title)}</span>${mini}<span class="li-date">${esc(shortDate(it.updated || it.created))}</span></span>
       </button>
       <button class="li-fav${fav ? ' on' : ''}" type="button" data-action="fav" data-id="${esc(it.id)}" title="${fav ? '已收藏（本机置顶）：点击取消收藏' : '收藏（仅存本机，置顶到最前）'}" aria-label="${fav ? '取消收藏' : '收藏'}" aria-pressed="${fav ? 'true' : 'false'}"><svg class="ic"><use href="#i-star"></use></svg></button>
     </div>`;
-  }).join('');
+}
+function emptyListHtml() {
+  return `<div class="empty"><div class="em-ic"><svg class="ic"><use href="#i-book"></use></svg></div><h3>${state.q ? '没有命中' : state.onlyWl ? '没有受保护的条目' : '这个库还没有条目'}</h3><p>${state.q ? '换个词试试，或清空搜索查看全部' : '点左下角「导入资料」或「新建条目」开始收集'}</p></div>`;
+}
+function renderList() {
+  const box = $('#list');
+  if (!box) return;
+  /* v0.20.4：目录树与条目融合（列表 = 目录分组 + 条目，侧栏不再放目录）。
+     搜索结果仍是平铺列表；其余（全部知识 / 收件箱 / 标签筛选）都按目录树渲染。 */
+  const searchMode = !!state.q || (state.items[0] && state.items[0]._search);
+  if (!searchMode) {
+    const treeHtml = renderDirTreeHtml();
+    if (!state.items.length && treeHtml.indexOf('data-dir-path=') < 0) { box.innerHTML = emptyListHtml(); return; }
+    box.innerHTML = treeHtml;
+    return;
+  }
+  if (!state.items.length) { box.innerHTML = emptyListHtml(); return; }
+  const selTools = dirSelToolsHtml();
+  box.innerHTML = (selTools ? `<div class="dir-grp list-dir-grp"><span>${state.q ? '搜索结果' : '列表'}</span>${selTools}</div>` : '')
+    + state.items.map(it => itemRowHtml(it, 0)).join('');
 }
 
 async function openItem(id, opts = {}) {
@@ -324,8 +573,12 @@ async function openItem(id, opts = {}) {
     state._skipBodyMount = autoOffice ? id : null;
     renderDetail();
     state._skipBodyMount = null;
+    /* v0.25：从任务「来源原句」回跳时，渲染后定位并高亮正文中的原句 */
+    if (opts.highlight) setTimeout(() => { if (state.item && state.item.id === id) flashBodyText(opts.highlight); }, 180);
+    /* v0.20.4：条目就在列表（目录树）里，直接切换行的选中态即可，不必重绘整棵树 */
     document.querySelectorAll('.list-row .list-item').forEach(el => el.classList.toggle('active', el.dataset.id === id));
     const pane = $('#detailPane'); if (pane) pane.scrollTop = 0;
+    updateBackTop();
     loadSummary(id); loadSimilar(id);
     if (autoOffice) setTimeout(() => {
       if (reqStale('open', openTok)) return;
@@ -382,6 +635,10 @@ function openItemMenu(id, x, y) {
     ['open', '打开', 'i-book', ''],
     ['rename', locked ? '重命名 / 编辑' : '重命名', 'i-pencil', locked ? '已锁定，先解锁' : ''],
     ['duplicate', '复制为新条目', 'i-copy', ''],
+    ['sep', '', '', ''],
+    /* v0.20.4：目录已并入列表栏，条目右键直接可移动到目录 / 移出目录 */
+    ['move-dir', '移动到目录…', 'i-folder', locked ? '已锁定，先解锁' : ''],
+    ...(dirNormCat(it.category) ? [['to-uncat', '移到「未分类」', 'i-inbox', locked ? '已锁定，先解锁' : '']] : []),
     ['sep', '', '', ''],
     ['export-md', '导出 Markdown', 'i-download', ''],
     ['export-note', '导出图文笔记（HTML）', 'i-note', ''],
@@ -440,6 +697,8 @@ async function runItemAction(act, id) {
   }
   if (act === 'export-md') { await exportItemById(id, 'md'); return; }
   if (act === 'export-note') { await exportItemById(id, 'note'); return; }
+  if (act === 'move-dir') { openDirPicker(id); return; }
+  if (act === 'to-uncat') { moveItemToDir(id, ''); return; }
   if (act === 'duplicate') {
     try {
       const d = await api('/items/' + encodeURIComponent(id) + '/duplicate', { method: 'POST', timeout: 30000 });
@@ -460,7 +719,7 @@ async function runItemAction(act, id) {
   }
   if (act === 'delete') {
     if (it.locked) { toast('条目已锁定：请先解锁后再删除'); return; }
-    confirmBox('移入回收站', `将把「${it.title}」整个条目文件夹移到本库的 99_回收站/（同时从列表与检索中移除，原始文件仍保留在回收站里，可手动还原）。确定继续？`, '移入回收站', async () => {
+    confirmBox('移入回收站', `将把「${it.title}」整个条目文件夹移到本库的 99_回收站/（同时从列表与检索中移除，原始文件仍保留在回收站里，可在左侧「回收站」还原）。确定继续？`, '移入回收站', async () => {
       try {
         const d = await api('/items/' + encodeURIComponent(id), { method: 'DELETE' });
         if (state.selected === id) { state.selected = null; state.item = null; renderDetail(); }
@@ -618,300 +877,6 @@ function onNewFilePick(v) {
   if (NEWFILE_KINDS[v]) openNewFileModal(v);
 }
 
-/* ---------- 详情：Markdown 渲染（本地附件离线展示） / 结构化数据 / 页签 ---------- */
-/* 正文里的图片 / 视频在采集时保存到条目 附件/assets/，Markdown 中改写为相对路径（附件/assets/xxx）。
-   这里把相对路径映射到本机条目资源接口 /api/v1/items/<id>/asset/<path>，离线也能显示；
-   未本地化的外链图片不自动加载（CSP 只允许本地资源），改为可点击的原文链接。 */
-const MD_ASSET_PREFIX = '/api/v1/items/';
-const MD_VIDEO_EXT = /^(mp4|webm|mov|m4v|ogv)$/i;
-const MD_AUDIO_EXT = /^(mp3|m4a|aac|wav|ogg|flac)$/i;
-
-function mdAssetUrl(url, itemId) {
-  const u = String(url == null ? '' : url).trim();
-  if (!u) return '';
-  if (/^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,/i.test(u)) return u;
-  if (/^https?:\/\//i.test(u)) return '';
-  const clean = u.split('#')[0].split('?')[0].replace(/\\/g, '/').replace(/^\.\//, '');
-  if (!itemId || !clean.startsWith('附件/') || clean.includes('..') || clean.includes(':')) return '';
-  return MD_ASSET_PREFIX + encodeURIComponent(itemId) + '/asset/' + clean.split('/').map(encodeURIComponent).join('/');
-}
-
-function mdExtOf(url) {
-  const m = String(url || '').split(/[?#]/)[0].toLowerCase().match(/\.([a-z0-9]+)$/);
-  return m ? m[1] : '';
-}
-
-function mdMediaBlock(line, itemId, edit) {
-  /* 独立成行的 [视频：xxx.mp4](附件/assets/xxx.mp4) → 本地播放器（音频同理）；edit=true 时加原子属性（图文编辑模式） */
-  const m = String(line || '').trim().match(/^\[((?:视频|音频)[^\]\n]*)\]\(([^)\s]+)\)$/);
-  if (!m) return '';
-  const label = m[1], src = m[2], ext = mdExtOf(src), local = mdAssetUrl(src, itemId);
-  if (!local) return '';
-  const at = edit ? ' contenteditable="false"' : '';
-  if (MD_VIDEO_EXT.test(ext)) {
-    return '<figure class="md-media md-video"' + at + '><video controls preload="metadata" playsinline src="' + esc(local) + '"></video>' +
-      '<figcaption>' + esc(label) + '</figcaption></figure>';
-  }
-  if (MD_AUDIO_EXT.test(ext)) {
-    return '<figure class="md-media md-audio"' + at + '><audio controls preload="metadata" src="' + esc(local) + '"></audio>' +
-      '<figcaption>' + esc(label) + '</figcaption></figure>';
-  }
-  return '';
-}
-
-/* v0.17.0：图片属性注释行 <!--gx-img w=480 h=300 a=left s=round-->（编辑保存时写在图片上一行，读 / 写共用；只认白名单键值） */
-const IMG_META_RE = /^<!--gx-img\s+([a-z0-9= ]+?)\s*-->$/i;
-function parseImgMeta(line) {
-  const out = {};
-  String(line || '').trim().split(/\s+/).forEach(kv => {
-    const m = kv.match(/^(w|h|a|s)=([a-z0-9]+)$/i);
-    if (!m) return;
-    const k = m[1].toLowerCase(), v = m[2].toLowerCase();
-    if (k === 'w' || k === 'h') { const n = parseInt(v, 10); if (n >= 16 && n <= 6000) out[k] = n; }
-    else if (k === 'a' && (v === 'left' || v === 'center' || v === 'right')) out.a = v;
-    else if (k === 's' && (v === 'round' || v === 'outline' || v === 'shadow')) out.s = v;
-  });
-  return out;
-}
-function mdImageBlock(line, itemId, edit, meta) {
-  /* 独立成行的图片，或原型常见的「图片外链原网页」写法：[![alt](img)](href)；edit=true 时加原子属性（图文编辑模式原样保留） */
-  const rawLine = String(line || '').trim();
-  let m = rawLine.match(/^\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)$/);
-  let alt, src, href = '';
-  if (m) { alt = m[1]; src = m[2]; href = m[3]; }
-  else {
-    m = rawLine.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
-    if (!m) return '';
-    alt = m[1]; src = m[2];
-  }
-  const rawAttr = edit ? ' data-md-raw="' + esc(rawLine) + '"' : '';
-  const local = mdAssetUrl(src, itemId);
-  if (!local) {
-    if (/^https?:\/\//i.test(src)) {
-      return '<p class="md-ext-img"' + (edit ? ' contenteditable="false"' + rawAttr : '') + '><a class="md-ext-link" href="' + esc(href || src) +
-        '" target="_blank" rel="noopener noreferrer">外链图片（未本地化）：' + esc(alt || src) + '</a></p>';
-    }
-    return '<p class="md-ext-img"' + (edit ? ' contenteditable="false"' + rawAttr : '') + '><span class="chip">' + esc(alt || '图片') + '</span></p>';
-  }
-  const mt = (meta && typeof meta === 'object') ? meta : null;
-  const imgStyle = [];
-  if (mt && mt.w) imgStyle.push('width:' + mt.w + 'px');
-  if (mt && mt.h) imgStyle.push('height:' + mt.h + 'px');
-  if (imgStyle.length) imgStyle.push('max-width:100%');
-  const imgAttr = imgStyle.length ? ' style="' + imgStyle.join(';') + '"' : '';
-  const figCls = 'md-media md-figure' + (mt && mt.s ? ' fig-st-' + mt.s : '');
-  const figSty = (mt && (mt.a === 'left' || mt.a === 'right')) ? ' style="text-align:' + mt.a + '"' : '';
-  const img = '<img src="' + esc(local) + '" alt="' + esc(alt) + '"' + imgAttr + ' loading="lazy" decoding="async">';
-  const linked = /^https?:\/\//i.test(href);
-  const inner = linked ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' : img;
-  // 编辑模式：图块整体作为原子块（外链现在由 [![alt](src)](href) 写法承载，编辑保存不再依赖 data-md-raw）
-  const at = edit ? ' contenteditable="false"' : '';
-  /* v0.17.0：同时回写 data-fig-style，重载后「样式」菜单能正确勾选当前项，再保存也不丢样式 */
-  const figAttr = (mt && mt.s) ? ' data-fig-style="' + mt.s + '"' : '';
-  return '<figure class="' + figCls + '"' + at + figSty + figAttr + '>' + inner + '</figure>';
-}
-
-function mdInline(t, itemId) {
-  const codes = [], lits = [];
-  let s = String(t == null ? '' : t).replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
-  /* 反斜杠转义的字面字符（图文编辑模式保存时对 * _ [ ] < > 等做了转义）：先占位保护，最后按普通文字还原 */
-  s = s.replace(/\\([\\`*_[\]<>#+\-.!>~|()])/g, (m, c) => { lits.push(c); return '\u0001' + (lits.length - 1) + '\u0001'; });
-  s = esc(s);
-  // 1) 图片外链原网页：[![alt](img)](href)
-  s = s.replace(/\[!\[([^\]]*)\]\(([^)\s]+)\)\]\(([^)\s]+)\)/g, (m, alt, src, href) => {
-    const local = mdAssetUrl(src, itemId);
-    if (local) {
-      const img = '<img class="md-inline-img" src="' + esc(local) + '" alt="' + alt + '" loading="lazy" decoding="async">';
-      return /^https?:\/\//i.test(href) ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' : img;
-    }
-    return /^https?:\/\//i.test(src) ? '<a href="' + esc(href || src) + '" target="_blank" rel="noopener noreferrer">外链图片：' + (alt || src) + '</a>' : (alt || '图片');
-  });
-  // 2) 行内图片
-  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, src) => {
-    const local = mdAssetUrl(src, itemId);
-    if (local) return '<img class="md-inline-img" src="' + esc(local) + '" alt="' + alt + '" loading="lazy" decoding="async">';
-    return /^https?:\/\//i.test(src) ? '<a href="' + esc(src) + '" target="_blank" rel="noopener noreferrer">外链图片：' + (alt || src) + '</a>' : (alt || '图片');
-  });
-  // 3) 链接：本地附件（含音视频）→ 条目资源地址；http(s) → 新窗口打开
-  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
-    const local = mdAssetUrl(url, itemId);
-    if (local) return '<a class="md-file-link" href="' + esc(local) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
-    if (/^https?:\/\//i.test(url)) return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
-    return m;
-  });
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
-  /* 行内 HTML 白名单（图文编辑模式保存的下划线 / 删除线 / 文字颜色 / 换行 / 上下标 / 高亮）：只放行这几种固定写法，其余 < > 仍是普通文字 */
-  s = s.replace(/&lt;(\/?)(u|s|sub|sup|mark)&gt;/g, '<$1$2>');
-  s = s.replace(/&lt;br\s*\/?&gt;/g, '<br>');
-  s = s.replace(/&lt;span style=&quot;color:\s*(#[0-9a-fA-F]{3,6})&quot;&gt;/g, '<span style="color:$1">');
-  s = s.replace(/&lt;\/span&gt;/g, '</span>');
-  /* 还原反斜杠转义字面字符（esc 后再输出，仍是普通文字） */
-  s = s.replace(/\u0001(\d+)\u0001/g, (m, n) => esc(lits[Number(n)]));
-  return s.replace(/\u0000(\d+)\u0000/g, (m, n) => '<code>' + esc(codes[Number(n)]) + '</code>');
-}
-
-/* 办公块原件兼容说明（卡片元信息行用）：思维导图是标准 .xmind，其余是标准 Office 原件 */
-function kindCompat(kind, ext) {
-  if (kind === 'mind') return '标准 XMind 原件（.xmind），XMind / WPS 思维导图可打开';
-  if (kind === 'board') return '标准 draw.io 画板原件（.drawio），draw.io / diagrams.net 可打开';
-  return `标准 Office 原件（${ext || ''}），WPS / Office 可打开`;
-}
-
-/* 正文里的办公块：正文.md 中单独一行 <!--office-block:blk_xxx--> → 渲染为内嵌办公块卡片（属于当前知识文档） */
-const OF_BLOCK_RE = /^\s*<!--\s*office-block:(blk_[a-z0-9]+)\s*-->\s*$/;
-function officeBlockCard(bid, itemId, b, edit) {
-  if (!b) {
-    return `<div class="of-block of-block-missing" data-bid="${esc(bid)}"${edit ? ' contenteditable="false"' : ''}><div class="ofb-ic"><svg class="ic"><use href="#i-doc"></use></svg></div><div class="ofb-main"><div class="ofb-top"><b class="ofb-title">办公块数据缺失</b></div><div class="ofb-desc">正文里有这块办公内容的占位标记，但本文的办公块清单里找不到它（可能被外部程序改动过清单）。</div></div></div>`;
-  }
-  const K = NEWFILE_KINDS[b.kind] || {};
-  const ic = K.icon || 'i-doc';
-  const locked = !!(state.item && state.item.id === itemId && state.item.locked);
-  const label = b.label || K.label || '办公块';
-  const ext = b.ext || K.ext || '';
-  const pv = String(b.preview || '').trim() || '（空白，打开编辑器开始编辑）';
-  const href = attHref({ id: itemId }, { rel: b.file || '' });
-  return `<div class="of-block k-${esc(b.kind || 'doc')}" data-bid="${esc(b.id)}" data-kind="${esc(b.kind || '')}"${edit ? ' contenteditable="false"' : ''}>` +
-    `<div class="ofb-ic"><svg class="ic"><use href="#${esc(ic)}"></use></svg></div>` +
-    `<div class="ofb-main"><div class="ofb-top"><b class="ofb-title">${esc(b.title || b.filename || '未命名')}</b><span class="ofb-kind">${esc(label)} · ${esc(ext)}</span></div>` +
-    `<div class="ofb-desc">${esc(pv)}</div>` +
-    `<div class="ofb-meta">${esc(b.filename || '')} · ${esc(fmtSize(b.size || 0))}${b.saved ? ' · 保存于 ' + esc(fmtTime(b.saved)) : ''} · ${esc(kindCompat(b.kind, ext))}</div></div>` +
-    `<div class="ofb-acts"><button class="btn btn-soft sm" type="button" data-ofb="open" data-bid="${esc(b.id)}">${locked ? '只读打开' : '打开编辑'}</button>` +
-    `<a class="btn sm" href="${esc(href)}" download title="下载这块办公内容的标准 Office 原件">下载</a>` +
-    `<button class="btn btn-ghost sm" type="button" data-ofb="del" data-bid="${esc(b.id)}"${locked ? ' disabled title="已锁定：请先解锁"' : ''}>删除</button></div></div>`;
-}
-
-/* ---------- v0.14.0 正文「代码区 / 代码块 Code Block」渲染 ----------
-   节点模型（与正文编辑区 body-edit.js 共用）：围栏代码块 → 容器 + 标题栏 + 正文
-     <div class="code-block" data-language="cmd">
-       <div class="code-block__header" contenteditable="false">…标签 + 复制按钮（编辑器 UI，不属于文档正文）…</div>
-       <pre class="code-block__body"><code class="language-cmd">…纯文本…</code></pre>
-     </div>
-   标题栏只是 chrome：不进入正文模型 / Markdown 序列化 / 选区复制；复制按钮只读取 <code> 的纯文本 */
-const CODE_LANG_LABELS = {
-  plaintext: 'text', text: 'text', txt: 'text',
-  cmd: 'CMD', bat: 'CMD', batch: 'CMD',
-  powershell: 'PowerShell', ps1: 'PowerShell',
-  bash: 'Bash', sh: 'Bash', shell: 'Bash', zsh: 'Bash',
-  python: 'Python', 'python-repl': 'Python', py: 'Python',
-  javascript: 'JavaScript', js: 'JavaScript',
-  json: 'JSON', sql: 'SQL'
-};
-function codeNormLang(v) {
-  const raw = String(v == null ? '' : v).trim().toLowerCase();
-  if (!raw) return 'plaintext';
-  return /^[a-z0-9][a-z0-9_+#.-]{0,23}$/.test(raw) ? raw : 'plaintext';
-}
-function codeLabelOf(lang, label) {
-  const lb = String(label == null ? '' : label).trim();
-  if (lb) return lb;
-  const k = codeNormLang(lang);
-  if (CODE_LANG_LABELS[k]) return CODE_LANG_LABELS[k];
-  return k.toUpperCase(); /* 其他语言：大写 language（去掉了内联代码 / 脚本等非常规字符） */
-}
-function codeBlockHtml(text, lang, label) {
-  const raw = String(text == null ? '' : text).replace(/\u200B/g, '').replace(/\r\n?/g, '\n');
-  const lg = codeNormLang(lang);
-  const lb = codeLabelOf(lg, label);
-  const empty = raw === '';
-  const icCopy = '<svg class="ic code-copy-ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.4" y="5.4" width="7.8" height="7.8" rx="1.7"></rect><path d="M10.6 5.4V4.1A1.5 1.5 0 0 0 9.1 2.6H4.1A1.5 1.5 0 0 0 2.6 4.1v5a1.5 1.5 0 0 0 1.5 1.5h1.3"></path></svg>';
-  const icCheck = '<svg class="ic code-check-ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-6.4"></path></svg>';
-  return '<div class="code-block" data-language="' + esc(lg) + '"' + (label ? ' data-label="' + esc(String(label).trim()) + '"' : '') + (empty ? ' data-empty="1"' : '') + '>' +
-    '<div class="code-block__header" contenteditable="false">' +
-    '<span class="code-block__label" title="' + esc(lb) + '">' + esc(lb) + '</span>' +
-    '<button class="code-block__copy" type="button" title="复制代码" aria-label="复制 ' + esc(lb) + ' 代码"' + (empty ? ' aria-disabled="true"' : '') + '>' + icCopy + icCheck + '</button>' +
-    '</div>' +
-    '<pre class="code-block__body"><code class="language-' + esc(lg) + '">' + esc(raw) + '</code></pre>' +
-    '</div>';
-}
-
-/* v0.18.0 彩色文本框：正文里用一对独立注释行包裹普通 Markdown（段落 / 列表 / 引用等）
-   <!--gx-box #EAF6E3-->
-   - 做得好的点
-   <!--/gx-box-->
-   读模式与编辑模式都渲染为 div.gx-box（背景色取注释里的 #RRGGBB）；没有闭合行时按普通内容继续解析。 */
-const GX_BOX_OPEN_RE = /^\s*<!--\s*gx-box\s+(#[0-9a-fA-F]{6})\s*-->\s*$/;
-const GX_BOX_CLOSE_RE = /^\s*<!--\s*\/gx-box\s*-->\s*$/;
-
-function mdToHtml(md, itemId, blocks, opts) {
-  const edit = !!(opts && opts.edit);
-  let blkMap = null;
-  if (Array.isArray(blocks)) { blkMap = {}; blocks.forEach(b => { if (b && b.id) blkMap[b.id] = b; }); }
-  else if (typeof state !== 'undefined' && state.item && state.item.id === itemId) { blkMap = {}; (state.item.office_blocks || []).forEach(b => { if (b && b.id) blkMap[b.id] = b; }); }
-  const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
-  const out = []; let i = 0; const para = [];
-  let imgMeta = null; /* v0.17.0：紧挨在图片上一行的 gx-img 属性注释，只作用于下一张图片 */
-  const flushP = () => { if (para.length) { out.push('<p>' + mdInline(para.join(' '), itemId) + '</p>'); para.length = 0; } };
-  while (i < lines.length) {
-    const ln = lines[i];
-    const mm = ln.match(IMG_META_RE);
-    if (mm) { flushP(); imgMeta = parseImgMeta(mm[1]); i++; continue; }
-    /* v0.17.0 修复：gx-img 注释与图片之间允许空行（手工编辑 / 旧版序列化会留空行），空行不消耗待用属性 */
-    if (imgMeta && /^\s*$/.test(ln)) { flushP(); i++; continue; }
-    const metaHere = imgMeta; imgMeta = null;
-    const bm = ln.match(OF_BLOCK_RE);
-    if (bm) { flushP(); out.push(officeBlockCard(bm[1], itemId, blkMap ? (blkMap[bm[1]] || null) : null, edit)); i++; continue; }
-    /* v0.18.0 彩色文本框：<!--gx-box #RRGGBB--> …普通 Markdown… <!--/gx-box--> → div.gx-box（编辑 / 只读同一套结构） */
-    const gxb = ln.match(GX_BOX_OPEN_RE);
-    if (gxb) {
-      let j = i + 1;
-      while (j < lines.length && !GX_BOX_CLOSE_RE.test(lines[j])) j++;
-      if (j < lines.length) {
-        flushP();
-        const bg = gxb[1].toUpperCase();
-        const innerMd = lines.slice(i + 1, j).join('\n');
-        const innerHtml = innerMd.trim() ? mdToHtml(innerMd, itemId, blocks, opts) : '<p><br></p>';
-        out.push('<div class="gx-box" data-box-color="' + bg + '" style="background-color:' + bg + '">' + innerHtml + '</div>');
-        i = j + 1; continue;
-      }
-    }
-    /* 带对齐的段落 / 标题（图文编辑模式的居左 / 居中 / 右对齐）：<p align="center">…</p>、<h2 align="right">…</h2> */
-    const am = ln.match(/^<(p|h[2-4])(?:\s+align="(center|right|left)")?>([\s\S]*)<\/\1>\s*$/);
-    if (am) {
-      flushP();
-      const tg = am[1], al = am[2];
-      const st = (al && al !== 'left') ? ' style="text-align:' + al + '"' : '';
-      out.push('<' + tg + st + '>' + mdInline(am[3], itemId) + '</' + tg + '>'); i++; continue;
-    }
-    /* v0.14.0 围栏代码块 → 代码区节点（标题栏 + 深色正文区；```lang 中的 language 写入 data-language 与 code.language-xxx；无 language → plaintext 显示 text） */
-    if (/^```/.test(ln)) {
-      flushP();
-      const info = ln.replace(/^```+/, '').trim();
-      const lang = info ? info.split(/[\s{]/)[0] : 'plaintext';
-      const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; } i++;
-      out.push(codeBlockHtml(buf.join('\n'), lang, ''));
-      continue;
-    }
-    if (/^\s*$/.test(ln)) { flushP(); i++; continue; }
-    if (/^#{1,4}\s+/.test(ln)) { flushP(); const lvl = Math.max(2, Math.min(4, ln.match(/^#+/)[0].length)); const tx = ln.replace(/^#{1,4}\s+/, ''); out.push('<h' + lvl + '>' + mdInline(tx, itemId) + '</h' + lvl + '>'); i++; continue; }
-    if (/^\s*[-*]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push('<li>' + mdInline(lines[i].replace(/^\s*[-*]\s+/, ''), itemId) + '</li>'); i++; } out.push('<ul>' + items.join('') + '</ul>'); continue; }
-    if (/^\s*\d+[.)]\s+/.test(ln)) { flushP(); const items = []; while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { items.push('<li>' + mdInline(lines[i].replace(/^\s*\d+[.)]\s+/, ''), itemId) + '</li>'); i++; } out.push('<ol>' + items.join('') + '</ol>'); continue; }
-    if (/^>\s?/.test(ln)) {
-      flushP(); const buf = []; while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, '')); i++; }
-      /* v0.13.8（用户批注：上方灰底「来源…站点…抓取时间…」不再显示）：网页采集自动写在正文开头的来源引用块不再渲染；
-         只过滤这一段固定格式（来源：开头 + 站点： + 抓取时间：），正文里自己的普通引用块照常显示。来源信息仍保留在条目元信息与正文底部来源链接 */
-      const qt = buf.join(' ').replace(/\s+/g, ' ').trim();
-      if (/^来源[:：]/.test(qt) && /站点[:：]/.test(qt) && /抓取时间[:：]/.test(qt) && qt.length <= 400) continue;
-      out.push('<blockquote><p>' + mdInline(buf.join(' '), itemId) + '</p></blockquote>'); continue;
-    }
-    if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { flushP(); out.push('<hr>'); i++; continue; }
-    if (/^\s*\|.*\|\s*$/.test(ln) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
-      flushP();
-      const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => mdInline(c.trim(), itemId));
-      const head = cells(ln); i += 2; const rows = [];
-      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(cells(lines[i])); i++; }
-      out.push('<table><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
-      continue;
-    }
-    const mediaHtml = mdMediaBlock(ln, itemId, edit);
-    if (mediaHtml) { flushP(); out.push(mediaHtml); i++; continue; }
-    const imgHtml = mdImageBlock(ln, itemId, edit, metaHere);
-    if (imgHtml) { flushP(); out.push(imgHtml); i++; continue; }
-    para.push(ln.trim()); i++;
-  }
-  flushP();
-  return out.join('\n');
-}
 
 /* ---------- v0.13.0 正文工作台：图文编辑模式（蓝工具栏默认态）/ 办公块嵌入编辑器（蓝工具栏切换为该类型编辑器工具栏） ---------- */
 /* 进入办公编辑器前：图文编辑有未保存修改就先保存，然后卸下图文编辑（不暂存草稿，关闭编辑器后按已保存内容重渲染正文） */
@@ -1078,11 +1043,13 @@ function fallbackCopy(text, done) {
   ta.remove();
 }
 async function refreshItems() {
-  const [d, tg] = await Promise.all([
+  const [d, tg, tr] = await Promise.all([
     api('/items?library_id=' + encodeURIComponent(state.curLib || '')),
-    api('/tags?library_id=' + encodeURIComponent(state.curLib || '')).catch(() => ({ tags: [] }))
+    api('/tags?library_id=' + encodeURIComponent(state.curLib || '')).catch(() => ({ tags: [] })),
+    api('/trash?library_id=' + encodeURIComponent(state.curLib || '')).catch(() => ({ entries: [] }))
   ]);
   state.allItems = d.items; state.tags = tg.tags || [];
+  state.trash = Array.isArray(tr.entries) ? tr.entries : []; state.trashCount = state.trash.length;
   if (state.q) {
     state.items = state.allItems.filter(it => String(it.title || '').toLowerCase().includes(String(state.q).toLowerCase()));
     $('#listCount').textContent = `共 ${state.items.length} 条`;
@@ -1099,1039 +1066,59 @@ async function patchItem(fields, okMsg) {
     if (okMsg) toast(okMsg);
   } catch (e) { toast(e.message); }
 }
-function renderDetail() {
-  const it = state.item, box = $('#detail');
-  if (!it) { box.innerHTML = '<div class="detail-empty"><svg class="ic"><use href="#i-book"></use></svg><span>从左侧选一篇资料开始阅读</span></div>'; return; }
-  /* v0.13.0：重渲染详情前，先把正文里的两种编辑态安顿好 ——
-     ① 图文编辑模式：卸下工具栏与监听；若有未保存修改，暂存到 state.bodyDraft，渲染后原样恢复（不丢字）
-     ② 嵌入的办公编辑器：把外壳与蓝工具栏内容取下来放内存，渲染后由 OfficeUI.reattachEmbed() 原位装回（不打断编辑） */
-  const keepEmbed = !!(window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen());
-  if (keepEmbed && OfficeUI.detachEmbed) OfficeUI.detachEmbed();
-  if (window.BodyEdit && BodyEdit.isActive()) BodyEdit.destroy();
-  const T = typeOf(it.type);
-  const wl = it.whitelist || { state: 'unmarked' };
-  const lvl = it.security_level || 'public';
-  const chars = plainChars(it.body);
-  const chunks = (it.elements && it.elements.length) ? it.elements.length : chunkCount(it.body);
-  const srcLabel = it.source ? (it.source.label || it.source.site || it.source.url || '网页') : '手记';
-  const cat = it.category || '未分类';
-  const catList = Array.from(new Set([cat].concat(CATS).filter(Boolean)));
-  const tags = (it.tags || []).map(t => `<span class="tag-chip">#${esc(t)}<button type="button" data-action="untag" data-tag="${esc(t)}" title="移除标签">×</button></span>`).join('');
-  const WLB = { active: ['active', '白名单 · 受软件保护'], stale: ['stale', '白名单 · 已失效'], pending: ['pending', '白名单 · 待复核'], blocked: ['blocked', '白名单 · 拦截'], unmarked: ['', '未加入白名单'] };
-  const wb = WLB[wl.state] || WLB.unmarked;
-  let wlTxt, wlActs;
-  if (wl.state === 'active') {
-    wlTxt = `受软件保护：禁止导出，不接受外部 AI 引用与分析 · 用途：智能分析、总结页外部引擎${wl.mark_id ? ' · 标记号 ' + esc(wl.mark_id) : ''}${wl.marked_at ? ' · ' + esc(fmtTime(wl.marked_at)) : ''}`;
-    wlActs = '<button class="btn btn-ghost sm" id="btnWlClear" type="button">移出白名单</button>';
-  } else if (wl.state === 'stale') {
-    wlTxt = '内容在标记后被修改：白名单标记已失效（仍视为受保护），请重新确认或移出白名单。';
-    wlActs = '<button class="btn btn-soft sm" id="btnWl" type="button">重新确认保护</button><button class="btn btn-ghost sm" id="btnWlClear" type="button">移出白名单</button>';
-  } else if (wl.state === 'pending') {
-    wlTxt = '标记未经软件写入或事件链不完整，保护不生效；请重新标记。';
-    wlActs = '<button class="btn btn-soft sm" id="btnWl" type="button">重新标记</button><button class="btn btn-ghost sm" id="btnWlClear" type="button">移出</button>';
-  } else {
-    wlTxt = '未加入白名单：可导出、可被外部 AI 引用（需通用库 + 出站总开关开启）。加入后禁止导出、不被外部 AI 引用与分析。';
-    wlActs = '<button class="btn btn-ghost sm" id="btnWl" type="button">加入白名单</button>';
+/* ---------- v0.51：阅读区右键菜单（正文 / 总结）的源文读取与保存 ----------
+   右键菜单只改 Markdown 源文再保存，不直接改 DOM，选区与批注都不受影响：
+     · 正文：PATCH /items/{id}（expected_version 校验，升版本并写版本快照；正文编辑器有草稿先保存）
+     · 总结：POST /items/{id}/summary { action:'save_markdown' }（升 revision，旧版归档到 扩展/总结历史/）
+   视图形态 kind：body=正文；summary 下 xa=图文总结（精读）文字版（直接渲染 markdown），e0=提炼要点（固定七段结构） */
+window.GxReadingDoc = {
+  info() {
+    const it = state.item; if (!it) return null;
+    const art = (window.ReadingAnnotations && ReadingAnnotations.article) ? ReadingAnnotations.article() : null;
+    if (!art) return null;
+    const scope = art.getAttribute('data-ann-scope') === 'summary' ? 'summary' : 'body';
+    const isXa = !!(art.closest('.xa-body') || art.classList.contains('xa-doc'));
+    const kind = scope === 'summary' ? (isXa ? 'xa' : 'e0') : 'body';
+    let md = '';
+    if (scope === 'summary') md = (state.summary && state.summary.summary && state.summary.summary.markdown) || '';
+    else if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) md = BodyEdit.getMarkdown();
+    else md = it.body || '';
+    return { scope: scope, kind: kind, md: md, itemId: it.id, locked: !!it.locked, libId: state.curLib || '', title: it.title || '' };
+  },
+  async save(scope, newMd) {
+    const it = state.item; if (!it) throw new Error('当前没有打开的条目');
+    if (it.locked) throw new Error('条目已锁定：请先解锁后再编辑');
+    if (scope === 'summary') {
+      const meta = (state.summary && state.summary.summary && state.summary.summary.meta) || {};
+      const payload = { action: 'save_markdown', markdown: newMd };
+      if (meta.revision != null) payload.expected_revision = meta.revision;
+      const res = await api('/items/' + encodeURIComponent(it.id) + '/summary', { method: 'POST', body: JSON.stringify(payload), timeout: 30000 });
+      if (!state.item || state.item.id !== it.id) return res;
+      state.summary = res;
+      const pane = document.querySelector('.detail-pane'); const top = pane ? pane.scrollTop : 0;
+      paintSummaryTab(); paintSumBar();
+      requestAnimationFrame(() => { try { if (pane) pane.scrollTop = top; } catch (e) { /* ignore */ } });
+      if (window.ReadingAnnotations && ReadingAnnotations.refresh) setTimeout(() => ReadingAnnotations.refresh(), 0);
+      return res;
+    }
+    /* 正文：编辑器里有未保存的修改先保存，避免右键编辑覆盖草稿 */
+    if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) {
+      const ok = await BodyEdit.save();
+      if (!ok) throw new Error('正文有未保存的修改且保存失败，已取消本次右键编辑');
+      if (!state.item || state.item.id !== it.id) return {};
+    }
+    const cur = (state.item && state.item.id === it.id) ? state.item : it;
+    const res = await api('/items/' + encodeURIComponent(it.id), { method: 'PATCH', body: JSON.stringify({ body: newMd, expected_version: cur.version }), timeout: 30000 });
+    if (!state.item || state.item.id !== it.id) return res;
+    state.item = res.item;
+    const pane = document.querySelector('.detail-pane'); const top = pane ? pane.scrollTop : 0;
+    try { await refreshItems(); } catch (e) { /* 列表刷新失败不影响保存 */ }
+    renderDetail();
+    requestAnimationFrame(() => { try { if (pane) pane.scrollTop = top; } catch (e) { /* ignore */ } });
+    return res;
   }
-  const secOpts = ['public', 'internal', 'private', 'confidential'].map(k => `<button type="button" class="sec-opt lv-${k}${k === lvl ? ' on' : ''}" data-sec="${k}" title="${esc(SEC_DESC[k])}" aria-pressed="${k === lvl}">${SEC[k]}</button>`).join('');
-  const lockRow = it.locked ? `<div class="lock-row" id="docLockRow"><span class="lock-badge"><svg class="ic"><use href="#i-lock"></use></svg>已锁定</span><div class="lock-txt">条目已锁定${it.locked_at ? '（' + esc(fmtTime(it.locked_at)) + '）' : ''}：不可编辑、重命名、删除；复制与导出不受影响。</div><button class="btn btn-ghost sm" id="btnUnlock" type="button">解锁</button></div>` : '';
-  const lockDis = it.locked ? ' disabled title="已锁定：请先解锁"' : '';
-  const tab = state.detailTab || 'summary';
-  const fav = isFav(it.id);
-  const tabs = [['summary', '总结', '<span class="mono-n" id="tabSumBadge"></span>'], ['body', '正文', ''], ['json', '结构化数据', '<span class="mono-n">JSON</span>'], ['ver', '版本', `<span class="mono-n">${esc(it.version || 1)}</span>`], ['log', '操作日志', '<span class="mono-n" id="tabLogN"></span>']];
-  box.innerHTML = `
-    <div class="detail-top">
-      <div class="crumbs"><span>${esc(it.library_name || '知识库')}</span><i>›</i><span>${esc(cat)}</span><i>›</i><span class="cur">${esc(it.title)}</span></div>
-      <div class="detail-actions">
-        <button class="btn btn-soft sm" id="btnCtx" type="button" title="复制为 AI 上下文：打包成 AI 可直接读取的格式"><svg class="ic"><use href="#i-sparkle"></use></svg><span class="btn-tx">复制为 AI 上下文</span></button>
-        <button class="icon-btn" id="btnExport" type="button" title="导出为 Markdown 文件"${it.export_blocked ? ' disabled style="opacity:.4;cursor:not-allowed"' : ''}><svg class="ic"><use href="#i-download"></use></svg></button>
-        <button class="icon-btn" id="btnNoteExport" type="button" title="导出图文笔记（自包含 HTML）"${it.export_blocked ? ' disabled style="opacity:.4;cursor:not-allowed"' : ''}><svg class="ic"><use href="#i-note"></use></svg></button>
-        <button class="icon-btn" id="btnEdit" type="button" title="${it.locked ? '条目已锁定：解锁后可编辑' : '编辑标题 / 主题 / 正文'}"${it.locked ? ' disabled style="opacity:.4;cursor:not-allowed"' : ''}><svg class="ic"><use href="#i-pencil"></use></svg></button>
-        <button class="icon-btn" id="btnEgress" type="button" title="出站资格自检（本地判定）"><svg class="ic"><use href="#i-shield"></use></svg></button>
-      </div>
-    </div>
-    <div class="detail-inner detail-head" id="detailHead">
-      <div class="doc-title-row">
-        <h1 class="doc-title" id="docTitle">${esc(it.title)}</h1>
-        <button class="tabs-fold fav-btn${fav ? ' on' : ''}" id="btnFav" type="button" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? '已收藏（本机置顶）：点击取消收藏' : '收藏（仅存本机，置顶到最前）'}"><svg class="ic"><use href="#i-star"></use></svg><span class="tf-tx">${fav ? '已收藏' : '收藏'}</span></button>
-        <button class="tabs-fold" id="btnInfoFold" type="button" aria-controls="detailInfo" aria-expanded="true"><span class="tf-tx">折叠信息区</span><svg class="ic"><use href="#i-chevron-down"></use></svg></button>
-      </div>
-      <div class="detail-info" id="detailInfo">
-        <div class="doc-meta">
-          <span class="badge" style="color:#4A4A45;background:#EFEFEA">${esc(T.label)}</span>
-          <span class="meta-cat">分类 <span class="sel-wrap"><select id="metaCat" aria-label="分类"${lockDis}>${catList.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span></span>
-          <span class="sep">·</span><span>主题 <b class="src">${esc(it.topic || '通用')}</b></span>
-          <span class="sep">·</span><span>来源 <b class="src">${esc(srcLabel)}</b></span>
-          <span class="sep">·</span><span>导入 ${esc(String(it.created || it.updated || '').slice(0, 10))}</span>
-          <span class="sep">·</span><span>${chars} 字 · ${chunks} 个分块</span>
-          ${(it.elements && it.elements.length) ? '<span class="sep">·</span><span>混合内容 · ' + it.elements.length + ' 个元素</span>' : ''}
-          ${it.export_blocked ? '<span class="sep">·</span><span class="type-chip protect">' + (wl.protected ? '受保护 · 禁止导出' : '敏感库 · 禁止导出') + '</span>' : ''}
-        </div>
-        <div class="tag-row">${tags}<input class="tag-input" id="tagInput" type="text" placeholder="＋ 标签，回车" maxlength="14" autocomplete="off"${lockDis}></div>
-        <div class="doc-path">存放位置 <code>data/${esc(it.folder || '')}/</code> · 条目 ID <code>${esc(it.id)}</code></div>
-        <div class="wl-row"><span class="wl-badge ${wb[0]}">${wb[1]}</span><div class="wl-txt">${wlTxt}</div><div class="wl-acts">${wlActs}</div></div>
-        ${lockRow}
-        <div class="sec-row" id="v5SecRow" data-v5sec-item="${esc(it.id)}">
-          <span class="sec-ic"><svg class="ic"><use href="#i-shield"></use></svg></span>
-          <div class="sec-tx"><div class="sec-t"><b>保密级别</b><span class="sec-badge lv-${esc(lvl)}">${esc(SEC[lvl] || lvl)}</span>${it.library_mode === 'sensitive' ? '<span class="sec-inlib">敏感库 · 禁止出网</span>' : ''}</div><span class="sec-desc">${esc(SEC_DESC[lvl] || '')}</span></div>
-          <div class="sec-opts" id="secOpts" role="group" aria-label="保密级别">${secOpts}</div>
-        </div>
-        <div id="sumBarSlot"></div>
-      </div>
-    </div>
-    <div class="detail-tabs" id="detailTabs" role="tablist">
-      ${tabs.map(([k, label, extra]) => `<button class="dtab${k === tab ? ' active' : ''}" type="button" role="tab" data-tab="${k}">${label}${extra}</button>`).join('')}
-    </div>
-    <div class="body-bar" id="bodyBar" hidden></div>
-    <div class="detail-inner detail-body" id="detailBody">
-      <div class="tab-body" id="tabBody"></div>
-      <div id="egressOut"></div>
-    </div>`;
-  paintSumBar();
-  renderTabBody();
-  syncInfoFold();
-  if ($('#btnInfoFold')) $('#btnInfoFold').onclick = () => toggleInfoFold();
-  if ($('#btnFav')) $('#btnFav').onclick = () => {
-    const on = toggleFav(it.id);
-    const b = $('#btnFav');
-    if (b) {
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.title = on ? '已收藏（本机置顶）：点击取消收藏' : '收藏（仅存本机，置顶到最前）';
-      const tx = b.querySelector('.tf-tx'); if (tx) tx.textContent = on ? '已收藏' : '收藏';
-    }
-    toast(on ? '已收藏：本机置顶（只存在这台电脑）' : '已取消收藏');
-    /* 列表置顶顺序变化：只重画列表，不动详情 */
-    if (!state.q) { try { applyItemFilter(); } catch (e) { /* ignore */ } }
-    renderList();
-  };
-  syncTabsPad();
-  if (keepEmbed && window.OfficeUI && OfficeUI.reattachEmbed) {
-    if (!OfficeUI.reattachEmbed()) {
-      /* 原则上不会走到：新详情里没有正文舞台时，放弃嵌入编辑并按最新数据重渲染正文 */
-      try { if (OfficeUI.state) { OfficeUI.state.dirty = false; OfficeUI._closeNow().then(() => { if (state.detailTab === 'body') renderTabBody(); }); } } catch (e) { /* ignore */ }
-    }
-  }
-  // —— 绑定 ——
-  const catSel = $('#metaCat');
-  if (catSel) catSel.onchange = () => patchItem({ category: catSel.value }, '已修改分类');
-  const tagIn = $('#tagInput');
-  if (tagIn) tagIn.onkeydown = e => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const parts = tagIn.value.split(/[,，、\s]+/).map(x => x.replace(/^#/, '').trim()).filter(Boolean);
-    if (!parts.length) return;
-    const cur = (it.tags || []).slice();
-    parts.forEach(p => { if (!cur.includes(p)) cur.push(p); });
-    patchItem({ tags: cur }, '已添加标签');
-  };
-  box.querySelectorAll('[data-action="untag"]').forEach(b => b.onclick = () => {
-    const t = b.dataset.tag;
-    patchItem({ tags: (it.tags || []).filter(x => x !== t) }, '已移除标签 #' + t);
-  });
-  const bindWl = () => { if ($('#btnWl')) $('#btnWl').onclick = openWlModal; if ($('#btnWlClear')) $('#btnWlClear').onclick = openUnprotectModal; };
-  bindWl();
-  if ($('#btnUnlock')) $('#btnUnlock').onclick = () => runItemAction('lock', it.id);
-  if ($('#btnEdit')) $('#btnEdit').onclick = openEditModal;
-  if ($('#btnExport')) $('#btnExport').onclick = () => { if (!it.export_blocked) exportItem(); };
-  if ($('#btnNoteExport')) $('#btnNoteExport').onclick = () => { if (!it.export_blocked) exportNoteHtml(); };
-  if ($('#btnCtx')) $('#btnCtx').onclick = async () => { try { const d = await api('/items/' + encodeURIComponent(it.id) + '/export?format=md'); copyText(d.content, '已复制 AI 上下文（Markdown 全文）'); } catch (e) { toast(e.message); } };
-  if ($('#btnEgress')) $('#btnEgress').onclick = runEgressCheck;
-  box.querySelectorAll('#secOpts .sec-opt').forEach(b => b.onclick = () => changeSec(b.dataset.sec));
-  box.querySelectorAll('#detailTabs .dtab').forEach(b => b.onclick = () => switchDetailTab(b.dataset.tab));
-}
-function switchDetailTab(k) {
-  if (k === state.detailTab) return;
-  const go = () => doSwitchDetailTab(k);
-  /* 离开正文页签前：嵌入的办公编辑器 / 图文编辑有未保存修改先询问（保存并切换 / 放弃 / 继续编辑） */
-  if (window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) { OfficeUI.closeEmbed(go); return; }
-  if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) { BodyEdit.unsavedBox(go, '并切换'); return; }
-  go();
-}
-function doSwitchDetailTab(k) {
-  if (k === 'body') state._officeFail = null;
-  state.detailTab = k;
-  document.querySelectorAll('#detailTabs .dtab').forEach(b => b.classList.toggle('active', b.dataset.tab === k));
-  renderTabBody();
-  syncTabsPad();
-}
-function paintSumBar() {
-  const slot = $('#sumBarSlot'); const s = state.summary;
-  const badge = $('#tabSumBadge');
-  if (!slot) return;
-  if (!s || !s.present || !s.parse_ok) { slot.innerHTML = ''; if (badge) badge.textContent = s && s.present ? '解析失败' : '未生成'; return; }
-  const stt = s.status || 'draft';
-  const info = SUM_ST[stt] || SUM_ST.draft;
-  const one = ((s.summary && s.summary.structured) || {}).one_liner || '';
-  slot.innerHTML = `<div class="sum-bar"><span class="sb-lb">总结</span><span class="sb-tx"><b>一句话：</b>${esc(one)}</span><span class="sum-badge ${info[0]}">${info[1]}</span><button class="link-mini" type="button" id="sumBarGo">查看总结页 →</button></div>`;
-  const go = $('#sumBarGo'); if (go) go.onclick = () => switchDetailTab('summary');
-  if (badge) badge.textContent = info[1];
-}
-function attIcon(f) {
-  const e = String(f.ext || '').toLowerCase();
-  if (e === 'xlsx' || e === 'xls' || e === 'csv') return 'i-table';
-  if (e === 'pptx' || e === 'ppt') return 'i-slides';
-  if (e === 'xmind') return 'i-mind';
-  if (e === 'drawio') return 'i-board';
-  if (e === 'png' || e === 'jpg' || e === 'jpeg' || e === 'gif' || e === 'webp') return 'i-img';
-  return 'i-doc';
-}
-function attHref(it, f) {
-  return MD_ASSET_PREFIX + encodeURIComponent(it.id) + '/file/' + String(f.rel || '').split('/').map(encodeURIComponent).join('/');
-}
-function renderTabBody() {
-  const box = $('#tabBody'); const it = state.item; if (!box || !it) return;
-  if (findSt.open) closeFindBar(true); /* v0.16.0：换页签 / 重绘详情时旧的查找范围作废 */
-  setDetailWide(false);
-  state.tocHeads = null;
-  const tab = state.detailTab || 'summary';
-  if (tab !== 'body') {
-    /* 非正文页签：蓝工具栏隐藏、图文编辑卸下 */
-    box.classList.remove('of-only');
-    if (window.BodyEdit && BodyEdit.isActive()) BodyEdit.destroy();
-    const bar = $('#bodyBar'); if (bar) { bar.hidden = true; bar.innerHTML = ''; bar.classList.remove('has-office'); }
-  }
-  if (tab === 'summary') {
-    box.innerHTML = '<div id="summaryPanel"><div class="detail-loading">正在读取总结页…</div></div><div id="similarPanel"></div>';
-    paintSummaryTab();
-    paintSimilar();
-    return;
-  }
-  if (tab === 'body') {
-    if (window.BodyEdit && BodyEdit.isActive()) BodyEdit.destroy();
-    /* 关闭嵌入编辑器后的回调（app.js 先于 office-core.js 加载，这里挂上确保一定生效） */
-    if (window.OfficeUI) OfficeUI.onEmbedClosed = onOfficeEmbedClosed;
-    const flist = it.attachments || [];
-    const of = (it.office && it.office.editable) ? it.office : null;
-    const embedOn = !!(window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen(it.id));
-    const skipMount = state._skipBodyMount === it.id;
-    /* v0.13.4（用户批注：文档条目要像 Word 一样在画面里直接编辑，不要先点「打开编辑器」）：
-       独立办公文件条目（it.office.editable）的「正文」就是编辑器本身 —— 不再显示「打开编辑器」卡片与只读预览，
-       打开条目 / 切回「正文」时自动进入嵌入编辑器（蓝工具栏 = 该类型编辑器工具条 + 标题·状态·下载·保存），点哪改哪 */
-    if (of && window.OfficeUI) {
-      box.classList.add('of-only');
-      state.tocHeads = null;
-      const fail = state._officeFail === it.id;
-      box.innerHTML = '<div class="body-stage" id="bodyStage">' +
-        (fail ? '<div class="detail-loading of-fail">编辑器打开失败：请检查该文件是否损坏，或刷新页面后重试。</div>'
-              : '<div class="detail-loading">正在打开编辑器…</div>') + '</div>';
-      const obar = $('#bodyBar');
-      if (obar) {
-        if (fail) { obar.hidden = true; obar.innerHTML = ''; obar.classList.remove('has-office'); }
-        else if (!embedOn) { obar.hidden = false; obar.innerHTML = ''; obar.classList.add('has-office'); }
-      }
-      if (!embedOn && !fail && !skipMount) {
-        /* 从其它页签切回「正文」：自动重新进入编辑器（openItem 首次打开由 autoOffice 定时器负责，避免重复调用） */
-        setTimeout(() => {
-          if (!state.item || state.item.id !== it.id || state.detailTab !== 'body') return;
-          if (OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) return;
-          openOfficeItem(it.id);
-        }, 30);
-      }
-      return;
-    }
-    box.classList.remove('of-only');
-    let inner = '<div class="body-stage" id="bodyStage" hidden></div>';
-    inner += '<div class="md-wrap" id="mdWrap"><div class="md-main">';
-    /* v0.13.0：正文 = 图文编辑模式（内容由 mdToHtml(..., {edit:true}) 渲染后交给 BodyEdit.mount 接管）；旧的「正文内办公块」插入条已移除；v0.13.3 起蓝工具栏右侧「插入 ▾」也按用户要求移除，只保留「菜单 ▾」 */
-    inner += '<article class="md" id="mdArticle"></article>';
-    // 正文底部的附件下载条：窄屏（≤1460，右侧栏隐藏）时可见；宽屏由右侧「附件」模块展示
-    // v0.11.1：与右侧「附件」一致——点文件名用本机默认程序打开，右侧独立下载按钮
-    if (flist.length) {
-      const files = flist.map(f => `<span class="doc-file"><a class="df-open" href="#" data-tflocal="${esc(f.rel || '')}" title="用本机默认程序打开 ${esc(f.name)}（${esc(fmtSize(f.size))}）"><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="df-name">${esc(f.name)}</span><i>${esc(fmtSize(f.size))}</i></a>${attDlBtn('df-dl', it, f)}</span>`).join('');
-      inner += `<div class="doc-files" id="docFilesBar"><span class="df-lb">附件文件</span>${files}</div>`;
-    }
-    if (it.elements && it.elements.length) {
-      inner += `<section class="md-pool"><div class="mp-head"><div><h3>混合内容元素（${it.elements.length}）</h3><p>正文按章节拆为独立元素（各自带 内容.md / 版本/ / 操作日志.jsonl），可被全文检索独立命中</p></div></div><div class="el-list">` +
-        it.elements.map(e => `<div class="el-row"><span class="el-ord">${esc(e.order)}</span><span class="type-chip">${esc(EL_TYPE[e.type] || e.type)}</span><span class="el-title">${esc(e.title)}</span><code>${esc(e.el_id)}</code></div>`).join('') + '</div></section>';
-    }
-    if (it.source && it.source.url) inner += `<div class="doc-path" style="margin-top:12px">来源链接：<a href="${esc(it.source.url)}" target="_blank" rel="noopener noreferrer" style="color:#8B5A26;word-break:break-all">${esc(it.source.url)}</a>${it.source.site ? ' · ' + esc(it.source.site) : ''}${it.source.captured_at ? ' · 抓取于 ' + esc(fmtTime(it.source.captured_at)) : ''}</div>`;
-    inner += '</div><aside class="md-toc" id="mdToc" aria-label="正文大纲与附件" hidden></aside></div>';
-    box.innerHTML = inner;
-    const art = $('#mdArticle');
-    /* 有暂存的未保存草稿（如改了分类 / 标签导致详情重渲染）：原样恢复编辑区内容，不丢字 */
-    const draft = (!embedOn && state.bodyDraft && state.bodyDraft.itemId === it.id && (typeof state.bodyDraft.html === 'string' || typeof state.bodyDraft.md === 'string')) ? state.bodyDraft : null;
-    if (art) art.innerHTML = draft ? (typeof draft.html === 'string' ? draft.html : mdToHtml(draft.md || '', it.id, it.office_blocks || [], { edit: true })) : mdToHtml(it.body || '', it.id, it.office_blocks || [], { edit: true });
-    bindLocalOpen($('#docFilesBar'), it);
-    bindBodyOfficeActs(it);
-    if (embedOn) {
-      /* 办公编辑器仍嵌在正文里（详情因改分类 / 标签等重渲染）：舞台与蓝工具栏由 renderDetail 里的 OfficeUI.reattachEmbed() 原位装回 */
-      const mw = $('#mdWrap'); if (mw) mw.hidden = true;
-      paintOutline();
-      return;
-    }
-    if (!skipMount) mountBodyEdit(!!draft);
-    else {
-      const bar = $('#bodyBar'); if (bar) { bar.hidden = false; bar.innerHTML = ''; bar.classList.remove('has-office'); }
-    }
-    paintOutline();
-    return;
-  }
-  if (tab === 'json') {
-    const txt = JSON.stringify(itemJson(it), null, 2);
-    box.innerHTML = `<div class="code-panel"><div class="cp-head"><span>${esc(it.id)} · frontmatter.json</span><button class="cp-copy" type="button" id="jsonCopy">复制</button></div><pre class="json-pre">${esc(txt)}</pre></div><p class="code-note">以上为条目的结构化元信息（YAML 头 + 清单）；正文以 Markdown 保存在 <code>正文.md</code>。</p>`;
-    const b = $('#jsonCopy'); if (b) b.onclick = () => copyText(txt, '已复制结构化数据 JSON');
-    return;
-  }
-  if (tab === 'ver') {
-    /* v0.15.0（P1-1）：历史版本页签 —— 读 GET /items/{id}/versions 画列表 / 查看 / 对比 / 恢复；
-       接口不可用（旧服务 / 读取失败）时退回原来的静态「当前版本」页，外观与之前完全一样 */
-    const vs = state.versions;
-    if (vs && vs.itemId === it.id && vs.itemVersion === it.version) {
-      if (vs.ok) { paintVersions(); return; }
-      renderVerLegacy(it); return;
-    }
-    const tok = reqToken('versions');
-    box.innerHTML = '<div class="detail-loading">正在读取历史版本…</div>';
-    api('/items/' + encodeURIComponent(it.id) + '/versions').then(d => {
-      if (reqStale('versions', tok) || !state.item || state.item.id !== it.id) return;
-      state.versions = { itemId: it.id, itemVersion: it.version, ok: true, data: d, cache: {}, view: {}, cmp: null, diff: null };
-      if (state.detailTab === 'ver' && state.item && state.item.id === it.id) paintVersions();
-    }).catch(() => {
-      if (reqStale('versions', tok) || !state.item || state.item.id !== it.id) return;
-      state.versions = { itemId: it.id, itemVersion: it.version, ok: false };
-      if (state.detailTab === 'ver' && state.item && state.item.id === it.id) renderVerLegacy(it);
-    });
-    return;
-  }
-  if (tab === 'log') {
-    if (!state.itemEvents) {
-      box.innerHTML = '<div class="detail-loading">正在读取条目操作日志…</div>';
-      const logTok = reqToken('events'); /* v0.15.0（P0-3）：日志读取同样带令牌，慢响应不写入别的条目 */
-      api('/items/' + encodeURIComponent(it.id) + '/events').then(d => {
-        if (reqStale('events', logTok) || !state.item || state.item.id !== it.id) return;
-        state.itemEvents = d.events || [];
-        const n = $('#tabLogN'); if (n) n.textContent = String(state.itemEvents.length);
-        if (state.detailTab === 'log' && state.item && state.item.id === it.id) renderTabBody();
-      }).catch(e => {
-        if (reqStale('events', logTok) || !state.item || state.item.id !== it.id || state.detailTab !== 'log') return;
-        box.innerHTML = `<div class="detail-loading">读取失败：${esc(e.message)}</div>`;
-      });
-      return;
-    }
-    const evs = state.itemEvents.slice().reverse();
-    if (!evs.length) { box.innerHTML = '<div class="detail-loading">该条目暂无操作日志</div>'; return; }
-    box.innerHTML = `<div class="ev-list">${evs.map(e => `<div class="ev-row"><span class="ev-seq">#${esc(e.seq)}</span><span class="ev-act">${esc(EV_LABEL[e.action] || e.action)}</span><span class="ev-time">${esc(fmtTime(e.at))}</span><code class="ev-hash" title="${esc(e.event_hash || '')}">${esc(String(e.event_hash || '').slice(0, 18))}…</code></div>`).join('')}</div><p class="code-note">以上事件来自条目自身的 <code>操作日志.jsonl</code>（哈希链，只追加不修改）。</p>`;
-  }
-}
+};
 
-/* ---------- v0.15.0（P1-1）：历史版本 —— 列表 / 单版查看 / 行级差异对比 / 恢复为新版本 ---------- */
-/* 接口不可用时的原静态页（与 v0.14.1 及以前完全一致：只显示当前版本卡片） */
-function renderVerLegacy(it) {
-  const box = $('#tabBody'); if (!box) return;
-  const v = it.version || 1;
-  box.innerHTML = `<div class="ver-list"><div class="ver-item cur"><span class="ver-dot"></span><div><div class="ver-top">v${esc(v)} <span class="ver-now">当前版本</span><span class="ver-time">${esc(fmtTime(it.updated))}</span></div><div class="ver-note">当前正文 ${plainChars(it.body)} 字 · 内容指纹 <code>${esc(String(it.content_hash || '').slice(0, 24))}…</code></div></div></div></div><p class="code-note">每次保存都会在条目的 <code>版本/</code> 目录写一份完整快照（<code>v0001.md</code>、<code>v0002.md</code> …）；历史版本不参与默认检索。</p>`;
-}
-async function getVersionMd(itemId, n, st) {
-  if (st && st.cache && st.cache[n] != null) return st.cache[n];
-  const d = await api('/items/' + encodeURIComponent(itemId) + '/versions/' + encodeURIComponent(n));
-  const md = String(d.markdown || '');
-  if (st && st.cache) st.cache[n] = md;
-  return md;
-}
-/* 行级差异：LCS 动态规划（文档过大时退化为首尾相同 + 中段删 / 增，避免占内存）；输出 + 行 / - 行 / 未变行 */
-function versionLineDiff(a, b) {
-  const A = String(a == null ? '' : a).replace(/\r\n?/g, '\n').split('\n');
-  const B = String(b == null ? '' : b).replace(/\r\n?/g, '\n').split('\n');
-  if (A.length && A[A.length - 1] === '') A.pop();
-  if (B.length && B[B.length - 1] === '') B.pop();
-  const n = A.length, m = B.length, ops = [];
-  if (n * m > 600000 || Math.max(n, m) > 4000) {
-    let p = 0; while (p < n && p < m && A[p] === B[p]) p++;
-    let s = 0; while (s < n - p && s < m - p && A[n - 1 - s] === B[m - 1 - s]) s++;
-    for (let i = 0; i < p; i++) ops.push([' ', A[i]]);
-    for (let i = p; i < n - s; i++) ops.push(['-', A[i]]);
-    for (let j = p; j < m - s; j++) ops.push(['+', B[j]]);
-    for (let i = n - s; i < n; i++) ops.push([' ', A[i]]);
-  } else {
-    const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
-      dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-    }
-    let i = 0, j = 0;
-    while (i < n && j < m) {
-      if (A[i] === B[j]) { ops.push([' ', A[i]]); i++; j++; }
-      else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push(['-', A[i]]); i++; }
-      else { ops.push(['+', B[j]]); j++; }
-    }
-    while (i < n) ops.push(['-', A[i++]]);
-    while (j < m) ops.push(['+', B[j++]]);
-  }
-  let adds = 0, dels = 0;
-  const html = ops.map(([t, line]) => {
-    if (t === '+') adds++; else if (t === '-') dels++;
-    const cls = t === '+' ? 'vd-add' : (t === '-' ? 'vd-del' : 'vd-same');
-    const sig = t === '+' ? '+' : (t === '-' ? '-' : ' ');
-    return `<div class="vd-line ${cls}"><span class="vd-sig">${sig}</span><span class="vd-tx">${line === '' ? ' ' : esc(line)}</span></div>`;
-  }).join('');
-  return { adds, dels, html: (adds || dels) ? html : '<div class="vd-empty">两个版本内容相同。</div>' };
-}
-function paintVersions() {
-  const box = $('#tabBody'), it = state.item, st = state.versions;
-  if (!box || !it || !st || !st.ok) return;
-  const vs = (st.data && st.data.versions) || [];
-  if (!vs.length) { renderVerLegacy(it); return; }
-  if (!st.view) st.view = {};
-  const curV = (vs.find(v => v.current) || vs[0]).version;
-  if (!st.cmp) st.cmp = { old: vs.length > 1 ? vs[1].version : curV, neu: curV };
-  const opts = (sel) => vs.map(v => `<option value="${esc(v.version)}"${v.version === sel ? ' selected' : ''}>v${esc(v.version)}${v.current ? '（当前）' : ''}</option>`).join('');
-  const rows = vs.map(v => {
-    const open = !!st.view[v.version];
-    const body = st.cache && st.cache[v.version] != null ? st.cache[v.version] : '';
-    return `<div class="ver-item${v.current ? ' cur' : ''}" data-ver="${esc(v.version)}">
-      <span class="ver-dot"></span>
-      <div class="ver-main">
-        <div class="ver-top">v${esc(v.version)}${v.current ? ' <span class="ver-now">当前版本</span>' : ''}<span class="ver-time">${esc(fmtTime(v.updated_at))}</span>
-          <span class="ver-acts">
-            <button class="btn btn-ghost sm" type="button" data-ver-view="${esc(v.version)}" aria-expanded="${open ? 'true' : 'false'}">${open ? '收起' : '查看'}</button>
-            ${v.current ? '' : `<button class="btn btn-ghost sm" type="button" data-ver-restore="${esc(v.version)}">恢复为此版本</button>`}
-          </span>
-        </div>
-        <div class="ver-note">正文 ${esc(v.chars)} 字 · 内容指纹 <code>${esc(String(v.sha256 || '').slice(7, 19))}…</code></div>
-        <pre class="ver-md" data-ver-box="${esc(v.version)}"${open ? '' : ' hidden'}>${esc(body)}</pre>
-      </div>
-    </div>`;
-  }).join('');
-  const diff = st.diff;
-  box.innerHTML = `<div class="ver-list ver-history">
-    <div class="ver-tools">
-      <span class="ver-tools-lb">对比版本</span>
-      <span class="sel-wrap"><select id="verOld" aria-label="旧版本">${opts(st.cmp.old)}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span>
-      <span class="ver-arrow">→</span>
-      <span class="sel-wrap"><select id="verNew" aria-label="新版本">${opts(st.cmp.neu)}</select><svg class="ic"><use href="#i-chevron-down"></use></svg></span>
-      <button class="btn btn-soft sm" id="verDiffBtn" type="button">对比差异</button>
-      <span class="ver-diffstat" id="verDiffStat">${diff ? esc(diff.stat) : ''}</span>
-    </div>
-    <div class="ver-diff" id="verDiff"${diff ? '' : ' hidden'}>${diff ? diff.html : ''}</div>
-    ${rows}
-  </div>
-  <p class="code-note">版本快照保存在条目的 <code>版本/</code> 目录（<code>v0001.md</code>、<code>v0002.md</code> …）；「恢复为此版本」会把该版正文存为新版本（旧快照全部保留、标题 / 分类 / 标签不变），历史版本不参与默认检索。</p>`;
-  bindVersionTab(it, st);
-}
-function bindVersionTab(it, st) {
-  const box = $('#tabBody'); if (!box) return;
-  const diffBtn = $('#verDiffBtn');
-  if (diffBtn) diffBtn.onclick = () => once(diffBtn, async () => {
-    const so = $('#verOld'), sn = $('#verNew');
-    const a = parseInt(so ? so.value : '', 10), b = parseInt(sn ? sn.value : '', 10);
-    if (!a || !b) return;
-    if (a === b) {
-      st.cmp = { old: a, neu: b };
-      st.diff = { stat: '请选择两个不同的版本', html: '<div class="vd-empty">请选择两个不同的版本再对比。</div>' };
-      if (state.versions === st && state.detailTab === 'ver') paintVersions();
-      return;
-    }
-    try {
-      const [ma, mb] = await Promise.all([getVersionMd(it.id, a, st), getVersionMd(it.id, b, st)]);
-      if (state.versions !== st || !state.item || state.item.id !== it.id) return;
-      const d = versionLineDiff(ma, mb);
-      st.cmp = { old: a, neu: b };
-      st.diff = { stat: `v${a} → v${b}：+${d.adds} 行 / -${d.dels} 行`, html: d.html };
-      if (state.detailTab === 'ver') paintVersions();
-    } catch (e) { toast(e.message); }
-  });
-  box.querySelectorAll('[data-ver-view]').forEach(b => b.onclick = () => once(b, async () => {
-    const n = parseInt(b.dataset.verView, 10);
-    const pre = box.querySelector('[data-ver-box="' + n + '"]');
-    if (!pre) return;
-    const open = pre.hidden;
-    if (open && !(st.cache && st.cache[n] != null)) {
-      try {
-        const md = await getVersionMd(it.id, n, st);
-        if (state.versions !== st) return;
-        pre.textContent = md;
-      } catch (e) { toast(e.message); return; }
-    }
-    pre.hidden = !open;
-    st.view[n] = open;
-    b.textContent = open ? '收起' : '查看';
-    b.setAttribute('aria-expanded', open ? 'true' : 'false');
-  }));
-  box.querySelectorAll('[data-ver-restore]').forEach(b => b.onclick = () => {
-    const n = parseInt(b.dataset.verRestore, 10);
-    if (n) versionRestorePrompt(it, n);
-  });
-}
-/* 恢复前守卫：正文有未保存修改 → P0-2 同一套三选一（继续编辑 / 放弃修改 / 保存并恢复）；有暂存草稿 → 确认是否丢弃 */
-function versionRestorePrompt(it, ver) {
-  const go = () => doRestoreVersion(it.id, ver);
-  if (window.BodyEdit && BodyEdit.isActive() && BodyEdit.isDirty()) { BodyEdit.unsavedBox(go, '并恢复'); return; }
-  if (state.bodyDraft && state.bodyDraft.itemId === it.id) {
-    confirmBox('正文有未保存的修改', '恢复历史版本会丢弃你尚未保存的正文草稿（不会影响其它条目）。确定继续？', '丢弃草稿并恢复', () => { state.bodyDraft = null; go(); });
-    return;
-  }
-  go();
-}
-async function doRestoreVersion(itemId, ver) {
-  const it = state.item; if (!it || it.id !== itemId) return;
-  const curV = it.version || 1;
-  confirmBox('恢复历史版本', `将把「${it.title}」的正文恢复为 v${ver} 的内容，并保存为新版本 v${curV + 1}。\n旧版本快照（v1 … v${curV}）都会保留、不会删除；标题 / 分类 / 主题 / 标签保持不变。`, `恢复为 v${ver} → v${curV + 1}`, async () => {
-    try {
-      const d = await api('/items/' + encodeURIComponent(itemId) + '/versions/' + encodeURIComponent(ver) + '/restore', {
-        method: 'POST', body: JSON.stringify({ expected_version: curV })
-      });
-      if (!state.item || state.item.id !== itemId) return;
-      state.item = d.item;
-      state.versions = null;
-      state.summary = null; state.similar = null; state.itemEvents = null;
-      renderDetail();
-      loadSummary(itemId); loadSimilar(itemId);
-      try { await refreshItems(); } catch (e) { /* 列表刷新失败不影响恢复结果 */ }
-      toast(`已从 v${d.restored_from || ver} 恢复为新版本 v${d.version || ''}`.trim());
-    } catch (e) {
-      toast(e.message);
-      if (e && e.code === 'version_conflict') {
-        /* 别人刚保存过：重新拉取条目并重画版本列表 */
-        try {
-          const f = await api('/items/' + encodeURIComponent(itemId));
-          if (state.item && state.item.id === itemId) {
-            state.item = f.item; state.versions = null;
-            renderDetail();
-            loadSummary(itemId); loadSimilar(itemId);
-          }
-        } catch (e2) { /* ignore */ }
-      }
-    }
-  });
-}
-
-/* ---------- 正文右侧栏：大纲（参考语雀：点击跳转 + 滚动高亮 + 可收起）+ 附件模块（贴底，无附件显示「无」） ---------- */
-function setDetailWide(on) {
-  const h = $('#detailHead'), b = $('#detailBody');
-  if (h) h.classList.toggle('has-toc', !!on);
-  if (b) b.classList.toggle('has-toc', !!on);
-  syncTabsPad();
-}
-/* 页签栏全宽白底，但页签文字与正文内容左缘对齐（按当前内容容器实测偏移设置 --tabs-pad）；
-   v0.13.0：蓝工具栏（#bodyBar）紧贴页签栏正下方吸顶，--bar-top = 顶栏高度 + 页签栏实测高度 */
-function syncTabsPad() {
-  const tabs = $('#detailTabs'), pane = $('#detailPane'), body = $('#detailBody'), detail = $('#detail');
-  if (!tabs || !pane || !body) return;
-  const pad = body.getBoundingClientRect().left - pane.getBoundingClientRect().left + (parseFloat(getComputedStyle(body).paddingLeft) || 0);
-  const padPx = Math.max(16, Math.round(pad)) + 'px';
-  if (detail) {
-    detail.style.setProperty('--tabs-pad', padPx);
-    const topEl = document.querySelector('#detail .detail-top');
-    const topH = topEl ? Math.round(topEl.getBoundingClientRect().height) || 53 : 53;
-    const th = Math.round(tabs.getBoundingClientRect().height || 41);
-    detail.style.setProperty('--tabs-top', topH + 'px');
-    detail.style.setProperty('--bar-top', (topH + th) + 'px');
-  } else {
-    tabs.style.setProperty('--tabs-pad', padPx);
-  }
-}
-/* v0.14.1（用户批注：按钮放在标题后面；折叠不包含标题）：
-   按钮 #btnInfoFold 位于标题行 .doc-title-row（h1#docTitle 之后）；
-   信息区 = #detailInfo（分类·主题·来源·字数、标签、存放位置、白名单、保密级别、一句话总结），折叠只收起它，标题始终保留；
-   折叠状态记在 localStorage（所有条目共用同一偏好，刷新后保持）；折叠时 #detail 挂 .info-folded，按钮文案在「折叠信息区 / 展开信息区」间切换 */
-function infoFoldState() {
-  if (typeof state.infoFold !== 'boolean') {
-    let f = false;
-    try { f = localStorage.getItem('gx_info_fold') === '1'; } catch (e) { /* ignore */ }
-    state.infoFold = f;
-  }
-  return state.infoFold;
-}
-function syncInfoFold() {
-  const det = $('#detail'), btn = $('#btnInfoFold');
-  const fold = infoFoldState();
-  if (det) det.classList.toggle('info-folded', !!fold);
-  if (!btn) return;
-  btn.setAttribute('aria-expanded', fold ? 'false' : 'true');
-  btn.title = fold ? '展开信息区（分类标签、存放位置、白名单、保密级别、一句话总结）' : '折叠信息区（分类标签、存放位置、白名单、保密级别、一句话总结）';
-  const tx = btn.querySelector('.tf-tx'); if (tx) tx.textContent = fold ? '展开信息区' : '折叠信息区';
-}
-function toggleInfoFold() {
-  state.infoFold = !infoFoldState();
-  try { localStorage.setItem('gx_info_fold', state.infoFold ? '1' : '0'); } catch (e) { /* ignore */ }
-  syncInfoFold();
-  syncTabsPad();
-}
-function sizeSideToc() {
-  const toc = $('#mdToc'), pane = $('#detailPane');
-  if (!toc || !pane) return;
-  /* v0.13.1：大纲与附件区顶部与正文资料区对齐（吸顶栏下方 X）；高度 = 面板可视高 − 顶部占位（顶栏 + 页签 + 蓝工具栏 + X）− 底部余量 */
-  const det = $('#detail');
-  const barTop = parseFloat((det && det.style.getPropertyValue('--bar-top')) || '') || 95;
-  let x = 32;
-  const main = document.querySelector('#detail .md-main');
-  if (main) { const pt = parseFloat(getComputedStyle(main).paddingTop); if (!isNaN(pt)) x = pt; }
-  toc.style.height = Math.max(240, pane.clientHeight - (barTop + 48 + x) - 18) + 'px';
-  applySideTocTabs();
-}
-/* 右侧栏顶部切换标签（大纲 / 附件）：任一模块内容自然高度超过模块总高度 50% 时启用，否则上下排布 */
-function tocTabsHtml() {
-  const tab = state.tocTab === 'files' ? 'files' : 'outline';
-  return '<div class="toc-tabs" role="tablist" aria-label="大纲与附件切换">' +
-    `<button class="toc-tab${tab === 'outline' ? ' on' : ''}" type="button" role="tab" data-toctab="outline" aria-selected="${tab === 'outline'}">大纲</button>` +
-    `<button class="toc-tab${tab === 'files' ? ' on' : ''}" type="button" role="tab" data-toctab="files" aria-selected="${tab === 'files'}">附件</button>` +
-    '<button class="toc-caret" type="button" id="tocCaret" title="切换大纲 / 附件" aria-label="切换大纲 / 附件"><svg class="ic"><use href="#i-chevron-down"></use></svg></button>' +
-    '</div>';
-}
-function measureSideToc() {
-  const toc = $('#mdToc'); if (!toc) return { outline: 0, files: 0 };
-  const head = toc.querySelector('.toc-head'), list = toc.querySelector('#tocList');
-  const flb = toc.querySelector('.tf-lb'), flist = toc.querySelector('.tf-list');
-  const outline = (head && list) ? (head.offsetHeight + 8 + list.scrollHeight) : 0;
-  const files = flist ? ((flb ? flb.offsetHeight + 6 : 0) + flist.scrollHeight + 18) : ((flb ? flb.offsetHeight + 8 : 0) + 12);
-  return { outline, files };
-}
-function syncTocToggleTitle() {
-  const toc = $('#mdToc'), tg = $('#tocToggle');
-  if (!toc || !tg) return;
-  const col = toc.classList.contains('is-collapsed');
-  tg.title = col ? '展开大纲' : '收起大纲';
-  tg.setAttribute('aria-label', tg.title);
-  tg.setAttribute('aria-expanded', String(!col));
-}
-function setSideTocTab(tab) {
-  const toc = $('#mdToc'); if (!toc) return;
-  state.tocTab = tab === 'files' ? 'files' : 'outline';
-  if (toc.classList.contains('is-tabbed')) toc.dataset.toctab = state.tocTab;
-  toc.querySelectorAll('.toc-tab').forEach(b => {
-    const on = b.dataset.toctab === state.tocTab;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-selected', String(on));
-  });
-}
-function applySideTocTabs() {
-  const toc = $('#mdToc'); if (!toc) return;
-  const nat = toc._nat || { outline: 0, files: 0 };
-  const H = toc.clientHeight || 0;
-  const hasOutline = !toc.classList.contains('no-outline');
-  /* 只要大纲或附件任一模块的内容自然高度超过右侧栏总高度的 50%，就启用顶部「大纲 / 附件」切换标签 */
-  const need = hasOutline && H > 0 && (nat.outline > H * 0.5 || nat.files > H * 0.5);
-  toc.classList.toggle('is-tabbed', need);
-  if (need) {
-    toc.classList.remove('is-collapsed');
-    setSideTocTab(toc.dataset.toctab || state.tocTab);
-  } else {
-    toc.removeAttribute('data-toctab');
-    let collapsed = false;
-    try { collapsed = localStorage.getItem('gx_toc_collapsed') === '1'; } catch (e) { /* 本地存储不可用则默认展开 */ }
-    toc.classList.toggle('is-collapsed', collapsed && hasOutline);
-  }
-  syncTocToggleTitle();
-}
-/* v0.11.1：附件行 = 左侧「序号 + 图标 + 文件名」点击用本机默认关联程序打开 + 右侧独立下载按钮 */
-function attDlBtn(cls, it, f, label) {
-  return `<a class="${cls}" href="${esc(attHref(it, f))}" download title="下载 ${esc(f.name)}" aria-label="下载 ${esc(label || f.name)}"><svg class="ic"><use href="#i-download"></use></svg></a>`;
-}
-/* 调用本机默认程序打开附件（后端 POST /items/{id}/file/open → os.startfile / open / xdg-open） */
-function openLocalAttachment(it, rel) {
-  if (!it || !rel) return Promise.resolve(false);
-  return api('/items/' + encodeURIComponent(it.id) + '/file/open', { method: 'POST', body: JSON.stringify({ rel }) })
-    .then(d => { toast('已用本机默认程序打开：' + (d.name || String(rel).split('/').pop() || '附件')); return true; })
-    .catch(e => { toast('打不开：' + ((e && e.message) || '未知错误') + '（可点右侧下载按钮另存后手动打开）'); return false; });
-}
-/* 事件委托：点 [data-tflocal]（附件文件名区域）→ 用本机默认程序打开；纯修饰键点击不拦截 */
-function bindLocalOpen(root, getItem) {
-  if (!root) return;
-  root.onclick = e => {
-    const a = e.target.closest('[data-tflocal]');
-    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    const it = typeof getItem === 'function' ? getItem() : getItem;
-    openLocalAttachment(it, a.dataset.tflocal);
-  };
-}
-function sideFilesHtml(it) {
-  const files = (it && it.attachments) || [];
-  if (!files.length) return '<div class="toc-files is-empty"><div class="tf-lb">附件：</div><div class="tf-none">无</div></div>';
-  return '<div class="toc-files"><div class="tf-lb">附件：</div><ol class="tf-list">' + files.map((f, i) =>
-    `<li class="tf-row"><a class="tf-item tf-open" href="#" data-tflocal="${esc(f.rel || '')}" title="用本机默认程序打开 ${esc(f.name)}（${esc(fmtSize(f.size))}）"><span class="tf-no">${i + 1}、</span><svg class="ic"><use href="#${attIcon(f)}"></use></svg><span class="tf-name">${esc(f.name)}</span></a><i class="tf-size">${esc(fmtSize(f.size))}</i>${attDlBtn('tf-dl', it, f)}</li>`
-  ).join('') + '</ol></div>';
-}
-function paintOutline() {
-  const art = $('#mdArticle'), toc = $('#mdToc');
-  if (!art || !toc) return;
-  const it = state.item || {};
-  const hs = Array.from(art.querySelectorAll('h2, h3, h4'));
-  const hasOutline = hs.length >= 2;
-  let outlineHtml = '';
-  if (hasOutline) {
-    hs.forEach((h, i) => { h.id = 'md-h' + (i + 1); h.classList.add('md-heading'); });
-    const minLvl = Math.min.apply(null, hs.map(h => Number(h.tagName.slice(1))));
-    outlineHtml = '<div class="toc-main"><div class="toc-head"><span class="toc-lb">大纲</span><button class="toc-toggle" type="button" id="tocToggle" title="收起大纲" aria-label="收起大纲"><svg class="ic"><use href="#i-chevron-right"></use></svg></button></div><nav class="toc-list" id="tocList">' +
-      hs.map(h => {
-        const lv = Math.max(0, Math.min(2, Number(h.tagName.slice(1)) - minLvl));
-        const tx = (h.textContent || '').trim();
-        return `<button class="toc-item lv${lv}" type="button" data-toc-id="${esc(h.id)}" title="${esc(tx)}">${esc(tx)}</button>`;
-      }).join('') + '</nav></div>';
-  }
-  toc.hidden = false;
-  toc.classList.remove('is-collapsed', 'is-tabbed');
-  toc.removeAttribute('data-toctab');
-  toc.classList.toggle('no-outline', !hasOutline);
-  toc.innerHTML = tocTabsHtml() + outlineHtml + sideFilesHtml(it);
-  /* 先在「未折叠、未切标签」的完整状态下测两个模块的自然高度，再由 sizeSideToc 决定是否启用顶部切换标签 */
-  toc._nat = measureSideToc();
-  bindLocalOpen(toc, () => state.item || it);
-  setDetailWide(true);
-  sizeSideToc();
-  bindTocScroll();
-  if (!hasOutline) { state.tocHeads = null; return; }
-  const tg = $('#tocToggle');
-  if (tg) tg.onclick = () => {
-    const col = toc.classList.toggle('is-collapsed');
-    try { localStorage.setItem('gx_toc_collapsed', col ? '1' : '0'); } catch (e) { /* ignore */ }
-    syncTocToggleTitle();
-  };
-  const tabs = toc.querySelector('.toc-tabs');
-  if (tabs) tabs.onclick = e => {
-    const b = e.target.closest('.toc-tab');
-    if (b) { setSideTocTab(b.dataset.toctab); return; }
-    if (e.target.closest('#tocCaret')) setSideTocTab(toc.dataset.toctab === 'files' ? 'outline' : 'files');
-  };
-  syncTocToggleTitle();
-  const list = $('#tocList');
-  if (list) list.onclick = e => { const b = e.target.closest('.toc-item'); if (b) scrollToHeading(b.dataset.tocId); };
-  state.tocHeads = hs;
-  state.tocSpyLock = false;
-  updateTocActive();
-}
-function scrollToHeading(id) {
-  const pane = $('#detailPane'), h = document.getElementById(id);
-  if (!pane || !h) return;
-  const top = pane.scrollTop + h.getBoundingClientRect().top - pane.getBoundingClientRect().top - 118;
-  state.tocSpyLock = true;
-  try { pane.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); } catch (e) { pane.scrollTop = Math.max(0, top); }
-  document.querySelectorAll('#tocList .toc-item').forEach(b => {
-    const on = b.dataset.tocId === id;
-    b.classList.toggle('on', on);
-    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
-  });
-  clearTimeout(scrollToHeading._t);
-  scrollToHeading._t = setTimeout(() => { state.tocSpyLock = false; }, 650);
-}
-function updateTocActive() {
-  if (state.detailTab !== 'body' || !state.tocHeads || !state.tocHeads.length) return;
-  const pane = $('#detailPane'); if (!pane) return;
-  const line = pane.getBoundingClientRect().top + 132;
-  let cur = state.tocHeads[0].id;
-  for (let i = 0; i < state.tocHeads.length; i++) {
-    const h = state.tocHeads[i];
-    if (h.getBoundingClientRect().top <= line) cur = h.id; else break;
-  }
-  const nearBottom = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 4;
-  if (nearBottom) cur = state.tocHeads[state.tocHeads.length - 1].id;
-  document.querySelectorAll('#tocList .toc-item').forEach(b => {
-    const on = b.dataset.tocId === cur;
-    b.classList.toggle('on', on);
-    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
-  });
-}
-function bindTocScroll() {
-  if (bindTocScroll._bound) return;
-  bindTocScroll._bound = true;
-  const pane = $('#detailPane'); if (!pane) return;
-  let raf = 0;
-  pane.addEventListener('scroll', () => {
-    if (state.detailTab !== 'body' || state.tocSpyLock) return;
-    if (raf) return;
-    raf = requestAnimationFrame(() => { raf = 0; updateTocActive(); });
-  }, { passive: true });
-  window.addEventListener('resize', () => { syncTabsPad(); sizeSideToc(); });
-}
-
-/* ---------- 总结页（M5：E0 本地规则抽取；界面按原型 .sum-* 结构） ---------- */
-async function loadSummary(id) {
-  /* v0.15.0（P0-3）：带令牌 —— 快速切条目时旧条目的慢响应不写入新条目 */
-  const tok = reqToken('summary');
-  try {
-    const s = await api('/items/' + encodeURIComponent(id) + '/summary');
-    if (reqStale('summary', tok) || !state.item || state.item.id !== id) return;
-    state.summary = s;
-    paintSummaryTab(); paintSumBar();
-  } catch (e) {
-    if (reqStale('summary', tok) || !state.item || state.item.id !== id) return;
-    const box = $('#summaryPanel');
-    if (box) box.innerHTML = `<div class="sum-empty">读取总结页失败：${esc(e.message || '')}</div>`;
-  }
-}
-function paintSummaryTab() {
-  const box = $('#summaryPanel'); if (!box) return;
-  const s = state.summary, it = state.item; if (!it) return;
-  if (!s) { box.innerHTML = '<div class="detail-loading">正在读取总结页…</div>'; return; }
-  if (!s.present) {
-    box.innerHTML = `<div class="sum-wrap"><div class="sum-empty">尚未生成总结页。点「生成总结」由<b>本地规则引擎 E0</b> 抽取（不联网、零依赖、确定性可复现）：生成 <code>总结.md</code>（固定七段 + 引用依据）与 <code>扩展/总结记录.json</code>，并在 <code>清单.json</code> 登记 summary 块。<div><button class="btn btn-primary sm" id="sumGen" type="button">生成总结（规则抽取 E0）</button></div></div></div>`;
-    bindSummary(s); paintSumBar(); return;
-  }
-  if (!s.parse_ok) {
-    box.innerHTML = `<div class="sum-wrap"><div class="sum-head"><div><h2>总结：${esc(it.title)}</h2><div class="sum-meta">格式无法解析：${esc(s.parse_error || '格式异常')} · 原文件未被覆盖，可重新生成修复</div></div></div><div class="sum-note warn">总结页格式无法解析，请重新生成或移除损坏的总结页。</div>${s.md_text ? `<pre class="sum-raw">${esc(s.md_text)}</pre>` : ''}<div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary sm" id="sumGen" type="button">重新生成总结</button><button class="btn btn-ghost sm" id="sumRemove" type="button">移除损坏的总结页</button></div></div>`;
-    bindSummary(s); paintSumBar(); return;
-  }
-  const st = (s.summary && s.summary.structured) || {};
-  const meta = (s.summary && s.summary.meta) || {};
-  const stt = s.status || 'draft';
-  const info = SUM_ST[stt] || SUM_ST.draft;
-  /* v0.16.0：总结引用小标签从「死按钮」变可点 —— 跳到正文对应小节并高亮（对照表直接用总结接口自带的 citations） */
-  const cits = (s.summary && s.summary.citations) || {};
-  const refBtn = x => (x.refs || []).map(r => {
-    const hd = cits[r] && cits[r].heading ? '：' + cits[r].heading : '';
-    return `<button class="sum-cite" type="button" data-cite-ref="${esc(r)}" title="${esc('跳到正文小节' + hd + '（点一下定位）')}">${esc(r)}</button>`;
-  }).join('');
-  const vp = (st.viewpoints || []).map(x => `<li>${esc(x.text || x)}${refBtn(x)}</li>`).join('');
-  const cp = (st.concepts || []).map(x => `<li><b>${esc(x.term || '')}</b>：${esc(x.definition || '')}${refBtn(x)}</li>`).join('');
-  const cn = (st.conclusions || []).map(x => `<li>${esc(x.text || x)}${refBtn(x)}</li>`).join('');
-  const acts = st.actions || [];
-  const actDone = acts.filter(a => a.done).length;
-  const sc = (st.scenarios || []).map(x => `<li><b>${esc(x.title || '')}</b>：${esc(x.how || '')}</li>`).join('');
-  const rel = (st.related || []).map(r => `<button class="sum-rel" type="button" data-rel-id="${esc(r.item_id)}"><div class="sr-top"><span>${esc(r.title || r.item_id)}</span><span class="sr-tag">${esc(REL_TEXT[r.relation] || r.relation || '相关')}</span></div><div class="sr-meta">${esc(r.item_id)}</div>${r.why ? `<div class="sr-why">${esc(r.why)}</div>` : ''}</button>`).join('');
-  const cov = meta.coverage || {};
-  box.innerHTML = `<div class="sum-wrap">
-    <div class="sum-head">
-      <div><h2>总结：${esc(it.title)}</h2>
-        <div class="sum-meta">总结 v${esc(meta.summary_version || 1)} · 基于正文 v${esc(meta.source_version || it.version || 1)} · ${esc((meta.engine && (meta.engine.name || meta.engine.id)) || '规则抽取 E0')} · 生成于 ${esc(fmtTime(meta.generated_at))}${meta.user_edited ? ' · 已人工编辑' : ''}</div></div>
-      <div class="sum-h-r"><span class="sum-badge ${info[0]}">${info[1]}</span>
-        ${stt === 'confirmed' ? '<button class="btn btn-ghost sm" id="sumUnconfirm" type="button">撤回确认</button>' : '<button class="btn btn-ghost sm" id="sumConfirm" type="button">确认总结</button>'}
-        <button class="btn btn-ghost sm" id="sumGen" type="button">${s.stale ? '重新生成' : '重新生成'}</button>
-        <button class="btn btn-ghost sm" id="sumRemove" type="button">移除</button></div>
-    </div>
-    ${s.stale ? '<div class="sum-note warn">正文在生成后被修改：此总结已过期（stale），内容仍是旧版。建议点「重新生成」；旧版会先归档到 <code>扩展/总结历史/</code>。</div>' : ''}
-    <div class="sum-grid">
-      <div class="sum-main">
-        <p class="sum-oneliner"><span class="lb">一句话</span>${esc(st.one_liner || '（未提取到一句话总结）')}</p>
-        <section class="sum-sec"><h3>一、内容概要</h3><p>${esc(st.overview || '（无内容概要）')}</p></section>
-        <section class="sum-sec"><h3>二、重点提炼</h3>
-          <h4>2.1 核心观点</h4>${vp ? `<ul class="sum-list">${vp}</ul>` : '<p class="sum-gen">（原文未识别到明确观点句）</p>'}
-          <h4>2.2 关键概念</h4>${cp ? `<ul class="sum-list">${cp}</ul>` : '<p class="sum-gen">（原文未识别到定义型概念）</p>'}
-          <h4>2.3 重要结论</h4>${cn ? `<ul class="sum-list">${cn}</ul>` : '<p class="sum-gen">（原文未识别到明确结论）</p>'}
-          <h4>2.4 可执行要点<span class="sum-count" id="sumActCount">${actDone}/${acts.length}</span></h4>
-          ${acts.length ? `<div class="sum-acts">${acts.map((a, i) => `<button class="sum-chk${a.done ? ' on' : ''}" type="button" data-idx="${i}"><span class="box"><svg class="ic"><use href="#i-check"></use></svg></span><span class="tx">${esc(a.text || '')}</span></button>`).join('')}</div>` : '<p class="sum-gen">（原文未给出明确的清单 / 祈使句要点）</p>'}
-        </section>
-        <section class="sum-sec"><h3>三、应用场景</h3>${sc ? `<ul class="sum-list">${sc}</ul>` : '<p class="sum-gen">（未识别到应用场景）</p>'}</section>
-        <section class="sum-sec"><h3>四、关联提示</h3>${rel ? `<div class="sum-rel-list">${rel}</div>` : '<p class="sum-gen">（暂无可关联条目）</p>'}</section>
-      </div>
-      <aside class="sum-side">
-        <div class="ss-blk"><div class="sum-meta">覆盖 ${esc(cov.chunks_used != null ? cov.chunks_used : '—')} / ${esc(cov.chunks_total != null ? cov.chunks_total : '—')} 块 · 读取 ${esc(cov.chars_read != null ? cov.chars_read : '—')} 字</div></div>
-        <div class="ss-blk"><div class="sum-meta">模板 ${esc((meta.template && meta.template.id) || 'generic')}</div></div>
-        <div class="ss-blk"><button class="link-mini" type="button" id="sumRawToggle">查看 总结.md 全文</button></div>
-      </aside>
-    </div>
-    <div id="sumRawBox" hidden><pre class="sum-raw">${esc((s.summary && s.summary.markdown) || '')}</pre></div>
-  </div>`;
-  bindSummary(s);
-  paintSumBar();
-}
-/* ---------- v0.16.0：总结引用回跳 —— 点总结里的引用小标签（如 c01）跳到正文对应标题并高亮 ---------- */
-function jumpToCitation(ref) {
-  const it = state.item; if (!it) return;
-  const s = state.summary;
-  const cits = (s && s.summary && s.summary.citations) || {};
-  const info = cits[ref];
-  const heading = info && info.heading ? String(info.heading).trim() : '';
-  if (!heading) { toast('未找到引用 ' + ref + ' 对应的小节（总结可能生成于旧版本）'); return; }
-  const norm = t => String(t || '').replace(/\s+/g, ' ').trim();
-  const locate = () => {
-    const stage = $('#mdArticle') || $('#bodyStage');
-    if (!stage) return false;
-    const want = norm(heading);
-    let hit = null;
-    Array.from(stage.querySelectorAll('h1,h2,h3,h4,h5,h6')).some(h => {
-      if (norm(h.textContent) === want) { hit = h; return true; }
-      return false;
-    });
-    if (!hit) { toast('正文已改动，未找到对应小节：「' + heading + '」'); return true; }
-    Array.from(document.querySelectorAll('.ref-flash')).forEach(el => el.classList.remove('ref-flash'));
-    hit.classList.add('ref-flash');
-    try { hit.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { try { hit.scrollIntoView(); } catch (e2) { /* ignore */ } }
-    clearTimeout(jumpToCitation._t);
-    jumpToCitation._t = setTimeout(() => { try { hit.classList.remove('ref-flash'); } catch (e) { /* ignore */ } }, 2600);
-    toast('已定位到正文小节：' + heading);
-    return true;
-  };
-  if (state.detailTab !== 'body') {
-    if (window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) { toast('当前正在办公编辑器里，请先返回正文再定位'); return; }
-    doSwitchDetailTab('body');
-    const ok = locate();
-    if (!ok) setTimeout(locate, 80);
-  } else {
-    locate();
-  }
-}
-function bindSummary(s) {
-  const it = state.item;
-  if (!it) return;
-  const post = (body, okMsg) => api('/items/' + encodeURIComponent(it.id) + '/summary', { method: 'POST', body: JSON.stringify(body) })
-    .then(d => { state.summary = d; paintSummaryTab(); paintSumBar(); if (okMsg !== null) toast(okMsg || '已更新'); return d; });
-  const bGen = $('#sumGen');
-  if (bGen) bGen.onclick = () => once(bGen, async () => {
-    try {
-      const d = await post({ action: 'generate' }, null);
-      const v = (d.summary && d.summary.meta) ? 'v' + d.summary.meta.summary_version : '';
-      toast('总结页已生成' + (v ? '：' + v + '（规则抽取 E0）' : ''));
-      loadWorkbench(true); refreshItems();
-    } catch (e) { toast(e.message); }
-  });
-  const bC = $('#sumConfirm');
-  if (bC) bC.onclick = () => once(bC, async () => { try { await post({ action: 'confirm' }, '已确认总结'); loadWorkbench(true); refreshItems(); } catch (e) { toast(e.message); } });
-  const bU = $('#sumUnconfirm');
-  if (bU) bU.onclick = () => once(bU, async () => { try { await post({ action: 'unconfirm' }, '已撤回确认'); loadWorkbench(true); refreshItems(); } catch (e) { toast(e.message); } });
-  const bR = $('#sumRemove');
-  if (bR) bR.onclick = () => confirmBox('移除总结页', '将删除 总结.md、扩展/总结记录.json 与 扩展/总结历史/，并清除 清单.json 的 summary 登记；不会改动正文，也不会降低正文版本。确认移除？', '确认移除', async () => {
-    try {
-      const d = await api('/items/' + encodeURIComponent(it.id) + '/summary', { method: 'DELETE' });
-      state.summary = d; paintSummaryTab(); paintSumBar(); toast('总结页已移除（正文未改动）'); loadWorkbench(true); refreshItems();
-    } catch (e) { toast(e.message); }
-  });
-  document.querySelectorAll('.sum-chk').forEach(b => b.onclick = () => once(b, async () => {
-    const idx = parseInt(b.dataset.idx, 10);
-    try { await post({ action: 'toggle_action', index: idx }, '已更新可执行要点'); } catch (e) { toast(e.message); }
-  }));
-  document.querySelectorAll('.sum-rel[data-rel-id]').forEach(b => b.onclick = () => openItem(b.dataset.relId));
-  /* v0.16.0：引用小标签点击 → 跳到正文对应小节 */
-  document.querySelectorAll('.sum-cite[data-cite-ref]').forEach(b => b.onclick = () => jumpToCitation(b.dataset.citeRef));
-  const rawT = $('#sumRawToggle');
-  if (rawT) rawT.onclick = () => { const rb = $('#sumRawBox'); if (rb) rb.hidden = !rb.hidden; };
-}
-
-/* ---------- 相似推荐（M5；渲染在总结页签下方，原型 .sum-rel 样式） ---------- */
-async function loadSimilar(id) {
-  const tok = reqToken('similar');
-  try {
-    const d = await api('/items/' + encodeURIComponent(id) + '/similar?limit=5');
-    if (reqStale('similar', tok) || !state.item || state.item.id !== id) return;
-    state.similar = d; paintSimilar();
-  } catch (e) { if (!reqStale('similar', tok)) state.similar = null; }
-}
-function renderSimilarPanel(d) { state.similar = d; paintSimilar(); }
-function paintSimilar() {
-  const box = $('#similarPanel'); if (!box) return;
-  const d = state.similar; if (!d) { box.innerHTML = ''; return; }
-  const rows = (d.similar || []).map(x => `<button class="sum-rel" type="button" data-sim-id="${esc(x.id)}"><div class="sr-top"><span>${esc(x.title)}</span><span class="sr-tag" title="TF-IDF 余弦相似度">${esc(x.similarity)}%</span></div><div class="sr-meta">${esc(x.reason || '相似推荐')}${x.tags && x.tags.length ? ' · ' + esc(x.tags.slice(0, 3).join('、')) : ''}</div></button>`).join('');
-  box.innerHTML = rows ? `<section class="sum-sec"><h3>相似推荐 <span class="sum-count">同库 ${esc(d.total_candidates || 0)} 条候选 · TF-IDF 本地计算</span></h3><div class="sum-rel-list">${rows}</div></section>` : '';
-  box.querySelectorAll('.sum-rel[data-sim-id]').forEach(b => b.onclick = () => openItem(b.dataset.simId));
-}
-
-/* ---------- v0.16.0：页内查找（Ctrl+F，只在焦点位于详情区域内时接管；不修改正文，只移动选区与滚动） ---------- */
-const findSt = { q: '', idx: 0, ranges: [], open: false, lastFocus: null };
-function findScope() {
-  /* 办公编辑器有自己的内容模型，不在这里扫它的 DOM */
-  if (window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen()) return null;
-  return $('#tabBody');
-}
-function findCollect(q) {
-  const root = findScope();
-  const out = [];
-  const query = String(q || '');
-  if (!root || !query) return out;
-  const lq = query.toLowerCase();
-  /* 跳过按钮 / 代码区标题栏这类编辑器外壳文字，避免查到「复制」「代码复制」等 UI 标签 */
-  const skip = 'button, script, style, .fig-bar, .code-block__header';
-  let walker = null;
-  try {
-    walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode(n) {
-        if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_SKIP;
-        let p = n.parentElement;
-        while (p && p !== root) {
-          try { if (p.matches && p.matches(skip)) return NodeFilter.FILTER_REJECT; } catch (e) { /* ignore */ }
-          p = p.parentElement;
-        }
-        return NodeFilter.FILTER_ACCEPT;
-      }
-    });
-  } catch (e) { return out; }
-  let node;
-  while ((node = walker.nextNode())) {
-    const lv = String(node.nodeValue || '').toLowerCase();
-    let from = 0;
-    while (true) {
-      const pos = lv.indexOf(lq, from);
-      if (pos < 0) break;
-      try { const r = document.createRange(); r.setStart(node, pos); r.setEnd(node, pos + query.length); out.push(r); } catch (e) { /* ignore */ }
-      from = pos + Math.max(1, query.length);
-      if (out.length >= 2000) return out;
-    }
-  }
-  return out;
-}
-function findPaint() {
-  const c = $('#findCount'); if (!c) return;
-  if (!findSt.q) { c.textContent = ''; }
-  else c.textContent = findSt.ranges.length ? ((findSt.idx % findSt.ranges.length) + 1) + ' / ' + findSt.ranges.length + ' 处' : '无匹配';
-  try {
-    if (window.CSS && CSS.highlights && typeof Highlight === 'function') {
-      if (findSt.ranges.length) CSS.highlights.set('gx-find', new Highlight(...findSt.ranges));
-      else CSS.highlights.delete('gx-find');
-    }
-  } catch (e) { /* 老浏览器没有「全部高亮」：仅当前一处用选区高亮 */ }
-}
-function findFocusMatch() {
-  const r = findSt.ranges[findSt.idx];
-  if (!r) { findPaint(); return; }
-  try { const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (e) { /* ignore */ }
-  const pane = $('#detailPane');
-  try {
-    const rect = r.getBoundingClientRect();
-    if (pane && rect && (rect.top || rect.bottom || rect.height)) {
-      const pr = pane.getBoundingClientRect();
-      if (rect.top < pr.top + 80 || rect.bottom > pr.bottom - 40) pane.scrollTop += (rect.top - pr.top) - pane.clientHeight * 0.38;
-    }
-  } catch (e) { /* ignore */ }
-  findPaint();
-}
-function findRun(q) {
-  findSt.q = String(q || '');
-  findSt.idx = 0;
-  findSt.ranges = findSt.q ? findCollect(findSt.q) : [];
-  findFocusMatch();
-}
-function findStep(dir) {
-  if (!findSt.open) return;
-  if (!findSt.ranges.length && findSt.q) findRun(findSt.q);
-  if (!findSt.ranges.length) { findPaint(); return; }
-  const n = findSt.ranges.length;
-  findSt.idx = ((findSt.idx + dir) % n + n) % n;
-  findFocusMatch();
-}
-function openFindBar() {
-  const bar = $('#findBar'), inp = $('#findInput');
-  if (!bar || !inp || !state.item) return false;
-  if (!findScope()) return false; /* 办公编辑器内：交回浏览器自带查找 */
-  if (!findSt.open) {
-    findSt.lastFocus = document.activeElement;
-    findSt.open = true;
-    bar.hidden = false;
-    let pre = '';
-    try {
-      const sel = window.getSelection();
-      const s = sel ? String(sel.toString() || '') : '';
-      const tb = findScope();
-      if (s && s.length <= 60 && !/[\n\r]/.test(s) && tb && sel.anchorNode && tb.contains(sel.anchorNode)) pre = s;
-    } catch (e) { /* ignore */ }
-    if (pre) inp.value = pre;
-    try { inp.focus(); inp.select(); } catch (e) { /* ignore */ }
-    if (inp.value) findRun(inp.value);
-    else { findSt.q = ''; findSt.idx = 0; findSt.ranges = []; findPaint(); }
-  } else {
-    try { inp.focus(); inp.select(); } catch (e) { /* ignore */ }
-  }
-  return true;
-}
-function closeFindBar(silent) {
-  const bar = $('#findBar');
-  if (bar) bar.hidden = true;
-  const was = findSt.open;
-  findSt.open = false; findSt.q = ''; findSt.idx = 0; findSt.ranges = [];
-  try { if (window.CSS && CSS.highlights) CSS.highlights.delete('gx-find'); } catch (e) { /* ignore */ }
-  const c = $('#findCount'); if (c) c.textContent = '';
-  /* 关掉查找时把"当前匹配"的选区收成光标，避免接下来一敲字就把匹配词替换掉 */
-  try {
-    const sel = window.getSelection();
-    const tb = findScope();
-    if (sel && sel.rangeCount && tb) {
-      const r = sel.getRangeAt(0);
-      if (tb.contains(r.commonAncestorContainer) && !r.collapsed) { r.collapse(false); sel.removeAllRanges(); sel.addRange(r); }
-    }
-  } catch (e) { /* ignore */ }
-  if (was && !silent) {
-    if (window.BodyEdit && BodyEdit.isActive() && $('#mdArticle')) { try { $('#mdArticle').focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
-    else if (findSt.lastFocus && findSt.lastFocus.focus) { try { findSt.lastFocus.focus(); } catch (e) { /* ignore */ } }
-  }
-  findSt.lastFocus = null;
-}
 
 async function changeSec(level) {
   const it = state.item;
@@ -2443,7 +1430,7 @@ function openImportModal() {
       <label class="chk"><input type="checkbox" id="impLocalize" checked> 正文图片 / 视频本地化到 <code>附件/assets/</code></label>
       <label class="chk"><input type="checkbox" id="impSplit"> 混合内容按 <code>##</code> 章节拆为元素</label>
     </div>
-    <div class="hint">只访问你提交的地址，不递归跟链、不登录、不绕过付费墙，遵守 robots.txt；同 URL 已入库时会提示是否仍要新建；单页最多本地化 200 张图片、8 个视频 / 音频，失败保留原链接、不阻断入库；图片 / 拆分选项仅对 HTML 网页生效。抓取与入库全程记入软件日志。新条目默认为「公开」密级（抓取内容不做合规重构）。</div>
+    <div class="hint">只访问你提交的地址，不递归跟链、不登录、不绕过付费墙，遵守 robots.txt；同 URL 已入库时会提示是否仍要新建；单页最多本地化 2000 张图片、8 个视频 / 音频，失败保留原链接、不阻断入库；图片 / 拆分选项仅对 HTML 网页生效。抓取与入库全程记入软件日志。新条目默认为「公开」密级（抓取内容不做合规重构）。</div>
     ${gate}
     <div class="imp-msg" id="impMsg"></div>
     <div id="sniffBox" class="sniff-box" hidden></div>
@@ -2526,7 +1513,7 @@ function openImportModal() {
       <div class="sniff-sec" style="margin-top:10px">附加选项 <span class="muted">对本次按模块抓取生效</span></div>
       <div class="sniff-scope sniff-extra">
         <label class="chk"><input type="checkbox" id="snLocalize" ${sug.localize_images ? 'checked' : ''} ${(byKey.images || {}).available ? '' : 'disabled'}>
-          <span class="sc-txt"><span>将所勾选模块里的图片 / 视频本地化到 <code>附件/assets/</code></span><span class="sc-detail">${esc((byKey.images || {}).detail || '单页最多本地化 200 张图片，失败保留原链接')}</span></span></label>
+          <span class="sc-txt"><span>将所勾选模块里的图片 / 视频本地化到 <code>附件/assets/</code></span><span class="sc-detail">${esc((byKey.images || {}).detail || '单页最多本地化 2000 张图片，失败保留原链接')}</span></span></label>
         <label class="chk"><input type="checkbox" id="snSplit" ${sug.split_sections ? 'checked' : ''} ${(byKey.sections || {}).available ? '' : 'disabled'}>
           <span class="sc-txt"><span>按 <code>##</code> 章节拆为独立元素</span><span class="sc-detail">${esc((byKey.sections || {}).detail || '按 Markdown 二级标题拆分入库')}</span></span></label>
       </div>
@@ -2852,11 +1839,12 @@ function aipPoolHtml(pool) {
   return `<div class="v5aip-grid">${h}</div>`;
 }
 function aiRerender() {
-  const m = document.querySelector('.modal-mask > .modal');
-  const top = m ? m.scrollTop : 0;
+  /* v0.53：智能分析改为整页（#aiWrap 为滚动容器） */
+  const sc = $('#aiWrap');
+  const top = sc ? sc.scrollTop : 0;
   renderAiModal();
-  const m2 = document.querySelector('.modal-mask > .modal');
-  if (m2) m2.scrollTop = top;
+  const sc2 = $('#aiWrap');
+  if (sc2) sc2.scrollTop = top;
 }
 function aipAddFiles(fileList) {
   const arr = Array.from(fileList || []);
@@ -2883,12 +1871,33 @@ function aipAddFiles(fileList) {
   return added;
 }
 
-async function openAiModal() {
-  const pre = (state.checked || []).slice();
-  aiState = { step: 'pick', status: null, cand: null, picked: new Set(), local: [], aipSeq: 0, excluded: 0, direction: (state.homeAiQ || '').trim(), confirm: null, result: null, ledger: null, prevStep: 'pick', busy: false, err: '', pre };
-  state.homeAiQ = '';
+/* v0.53：智能分析原为弹窗（.modal.ai-modal），现改为 workspace 内独立整页（#aiWrap / #aiPage）。
+   函数名 openAiModal / renderAiModal 保留，避免打断既有调用点与测试；实际不再创建弹窗。 */
+let aiBackView = '';
+function aiNewState(pre) {
+  return { step: 'pick', status: null, cand: null, picked: new Set(), local: [], aipSeq: 0, excluded: 0, direction: (state.homeAiQ || '').trim(), confirm: null, result: null, ledger: null, prevStep: 'pick', busy: false, err: '', pre };
+}
+async function enterAiPage(reset) {
+  if (reset || !aiState) {
+    if (state.view !== 'ai') aiBackView = state.view || 'home';
+    aiState = aiNewState((state.checked || []).slice());
+    state.homeAiQ = '';
+    if (state.view !== 'ai') { switchView('ai'); return; }
+    renderAiModal();
+    await aiRefresh();
+    return;
+  }
   renderAiModal();
-  await aiRefresh();
+  if (!aiState.status && !aiState.cand) await aiRefresh();
+}
+async function openAiModal() {
+  aiBackView = (state.view && state.view !== 'ai') ? state.view : (aiBackView || 'home');
+  await enterAiPage(true);
+}
+function closeAiPage() {
+  const back = (aiBackView && aiBackView !== 'ai') ? aiBackView : 'home';
+  aiBackView = '';
+  switchView(back);
 }
 async function aiRefresh() {
   try {
@@ -2917,6 +1926,8 @@ async function aiRefresh() {
 function renderAiModal() {
   const s = aiState;
   if (!s) return;
+  const wrap = $('#aiPage');
+  if (!wrap) return;
   const st = s.status;
   const statusHtml = st
     ? `<div class="ai-status">
@@ -2959,7 +1970,7 @@ function renderAiModal() {
     body = `<div class="v5aip-box">
       <div class="v5aip-hint">
         <h3>在下方「分析项目」放入文件、填写「分析方向」后点「生成确认卡」（不发送）</h3>
-        <p>在资料列表中勾选的条目会放入这里的<b>文件占位框</b>中；也可以把外部的图片、视频、PDF、音频、Word / Excel / PPT 等办公文件<b>拖到占位框</b>里（或点击空占位框选择文件）。</p>
+        <p>在资料列表中勾选的条目会放入这里的<b>文件占位框</b>中；也可以把外部的图片、视频、PDF、音频、Word / Excel / PPT 等办公文件<b>拖到占位框</b>里（或点击空占位框选择文件）。「从当前库选择资料」可以不选——只要这里的占位框中有内容，就能点「生成确认卡」。</p>
         <p>占位框数量默认 <b>6 个</b>：第 6 个填满后自动出现第二行，第二行最后一个占位框填满时自动出现第三行，以此类推（第四行、第五行…）。占位框作为本次需要分析的文件占位池，供 AI 引用检索。</p>
         ${conn ? `<p class="v5aip-conn">${conn}</p>` : ''}
       </div>
@@ -2969,7 +1980,7 @@ function renderAiModal() {
           ${excl ? `<span class="v5aip-excl">另有 ${excl} 个所选条目受白名单保护 / 密级限制或超出单次 ${maxN} 条上限，未放入占位池（不可送 AI 分析）</span>` : ''}
         </div>
         <div class="v5aip-poolwrap" id="v5AiPoolWrap">${aipPoolHtml(pool)}</div>
-        <div class="v5aip-tip">支持：图片（JPG / PNG / WebP / GIF）· 视频（MP4 / MOV / WebM）· PDF · 音频（MP3 / WAV / M4A）· Word / Excel / PPT · Markdown / TXT。把文件拖到上方占位池即可加入；外部文件仅记录文件名与大小，不读取真实内容（不随本次请求发送）。</div>
+        <div class="v5aip-tip">支持：图片（JPG / PNG / WebP / GIF）· 视频（MP4 / MOV / WebM）· PDF · 音频（MP3 / WAV / M4A）· Word / Excel / PPT · Markdown / TXT。把文件拖到上方占位池即可加入；外部文件仅记录文件名与大小，不读取真实内容（文件本身不随本次请求发送）。</div>
         <input type="file" id="v5AiFile" hidden multiple accept="${AIP_ACCEPT}">
       </div>
       <div class="v5aip-sec">
@@ -2977,30 +1988,31 @@ function renderAiModal() {
         <textarea id="v5AiDir" class="v5aip-dir" rows="3" maxlength="300" spellcheck="false" placeholder="输入需要对文件进行的分析方向，如：对上述文件进行推断 XXX 的数据可能性，如果提高 XX，是否一样达成效果。">${esc(s.direction)}</textarea>
       </div>
     </div>
-    <div class="ai-sec" style="margin-top:14px">从当前库选择资料 <span class="muted" id="aiPickedCnt">已选 ${s.picked.size} 条</span></div>
+    <div class="ai-sec" style="margin-top:14px">从当前库选择资料 <span class="muted" id="aiPickedCnt">已选 ${s.picked.size} 条</span> <span class="muted">（可不选；只要上方「分析项目」中有内容即可确认）</span></div>
     ${cd ? `<div class="hint">当前库：${esc(cd.library_name || '')}${cd.library_mode === 'sensitive' ? '（敏感库：全部不可选）' : ''} · 可选 ${cd.selectable} / 共 ${cd.total} 条 · 最多选 ${maxN} 条；受保护（白名单）、敏感库、私密 / 机密级资料永不被引用。</div>` : ''}
     <div class="ai-cand">${rows || '<div class="muted" style="margin:8px">当前库暂无可分析的条目</div>'}</div>
     <div class="ai-msg ${s.err ? 'err' : ''}">${esc(s.err || (s.busy ? '正在本地构造上下文并生成确认卡（不联网）…' : ''))}</div>
     <div class="foot">
       <button class="btn" type="button" id="aiLedgerBtn">台账</button>
       <button class="btn" type="button" data-close>取消</button>
-      <button class="btn primary" id="aiConfirmBtn" type="button" ${(!cd || !s.picked.size || s.busy) ? 'disabled' : ''}>生成确认卡（不发送）</button>
+      <button class="btn primary" id="aiConfirmBtn" type="button" ${(!cd || !pool.length || s.busy) ? 'disabled' : ''} title="${pool.length ? '' : '请先在「分析项目」放入至少一个文件（勾选资料，或拖入 / 选择本机文件）'}">生成确认卡（不发送）</button>
     </div>`;
   } else if (s.step === 'confirm' && s.confirm) {
     const cc = s.confirm.confirm_card;
     const ctx = s.confirm.context || {};
+    const ccAtt = cc.attachments || [];
     body = `<div class="ai-sec">2. 发送前确认卡 <span class="muted">此刻尚未发出任何数据</span></div>
       <div class="warn-box">${esc(cc.message)}</div>
       <div class="ai-kv">
         <div><span class="k">发送目标</span><span class="v">${esc(AI_PROVIDER[cc.provider] || cc.provider)} / ${esc(cc.model)} · <code>${esc(cc.base_url_host || cc.base_url)}</code></span></div>
-        <div><span class="k">资料规模</span><span class="v">纳入 ${esc(cc.counts.included)} / 共选 ${esc(cc.counts.items)} 条 · 共 ${esc(cc.counts.chars)} 字${cc.truncated ? ' · 超出部分已截断节选' : ''}</span></div>
+        <div><span class="k">资料规模</span><span class="v">${cc.counts.items ? `纳入 ${esc(cc.counts.included)} / 共选 ${esc(cc.counts.items)} 条` : '知识库资料 0 条'}${ccAtt.length ? ` · 占位文件 ${esc(ccAtt.length)} 个` : ''} · 共 ${esc(cc.counts.chars)} 字${cc.truncated ? ' · 超出部分已截断节选' : ''}</span></div>
         <div><span class="k">最高密级</span><span class="v">${secBadge(cc.security_level)}</span></div>
         <div><span class="k">确认令牌</span><span class="v"><code>${esc(cc.confirm_token)}</code> · 有效至 ${esc(fmtTime(cc.expires_at))}（${esc(cc.ttl_s)} 秒，一次性）</span></div>
       </div>
       ${cc.security_notice ? `<div class="ai-notice">${esc(cc.security_notice)}</div>` : ''}
       ${(cc.warnings || []).length ? `<div class="ai-warn">${cc.warnings.map(w => '· ' + esc(w)).join('<br>')}</div>` : ''}
-      <div class="ai-cand">${(cc.items || []).map(x => `<div class="ai-prow"><span class="ai-row-title">${esc(x.title)}</span>${secBadge(x.security_level, true)}<span class="muted">${esc(x.chars)} 字${x.included ? '' : ' · 未纳入'}</span></div>`).join('')}</div>
-      ${(s.local || []).length ? `<div class="hint" style="margin-top:6px">外部占位文件（仅记录文件名与大小，不读取真实内容、不随本次请求发送）：${esc(s.local.map(f => f.name).join('、'))}</div>` : ''}
+      <div class="ai-cand">${(cc.items || []).map(x => `<div class="ai-prow"><span class="ai-row-title">${esc(x.title)}</span>${secBadge(x.security_level, true)}<span class="muted">${esc(x.chars)} 字${x.included ? '' : ' · 未纳入'}</span></div>`).join('')}${ccAtt.map(a => `<div class="ai-prow"><span class="ai-row-title">${esc(a.name)}</span><span class="muted">外部占位文件 · ${esc(aipFmtSize(a.size || 0))} · 仅文件名与大小</span></div>`).join('')}</div>
+      ${ccAtt.length ? `<div class="hint" style="margin-top:6px">外部占位文件仅记录文件名与大小，不读取真实内容：文件本身不随本次请求发送，随请求只发送文件名与大小。</div>` : ''}
       <details class="ai-ctx"><summary>查看将发送的完整上下文（含密级提示段与节选）</summary><pre>${esc(ctx.text || '')}</pre></details>
       <div class="ai-msg err">${esc(s.err || '')}</div>
       <div class="foot">
@@ -3045,13 +2057,20 @@ function renderAiModal() {
       </div>`;
   }
 
-  modal(`<h2>智能分析 <span class="muted" style="margin-left:0">候选筛选 → 确认卡 → 确认发送 → 台账</span></h2>
+  wrap.innerHTML = `<div class="ai-page-head">
+      <div class="ai-page-title"><h2>智能分析</h2><span class="ai-page-sub">候选筛选 → 确认卡 → 确认发送 → 台账 · 唯一出站口：只有点「确认发送」才会把节选发往所配服务</span></div>
+      <button class="btn" type="button" data-ai-back title="返回上一页（不会发送任何数据）">← 返回</button>
+    </div>
     ${statusHtml}
-    ${body}`, 'ai-modal');
+    ${body}`;
+  const backBtn = wrap.querySelector('[data-ai-back]');
+  if (backBtn) backBtn.onclick = closeAiPage;
+  /* 原弹窗的「取消 / 完成 / 关闭」按钮：整页里改为返回上一页 */
+  wrap.querySelectorAll('[data-close]').forEach(b => { b.onclick = closeAiPage; });
 
   const dirEl = $('#v5AiDir');
   if (dirEl) dirEl.oninput = e => { aiState.direction = e.target.value; };
-  document.querySelectorAll('.ai-cb').forEach(cb => {
+  wrap.querySelectorAll('.ai-cb').forEach(cb => {
     cb.onchange = () => {
       const id = cb.dataset.id;
       const maxN = (aiState.cand && aiState.cand.max_items) || 8;
@@ -3079,7 +2098,7 @@ function renderAiModal() {
       if (f && f.length) aipAddFiles(f); else toast('没有检测到文件：请把本机文件拖到占位框中');
     });
   }
-  document.querySelectorAll('[data-aip-rm]').forEach(b => {
+  wrap.querySelectorAll('[data-aip-rm]').forEach(b => {
     b.onclick = e => {
       e.preventDefault(); e.stopPropagation();
       const uid = b.dataset.aipRm || '';
@@ -3088,7 +2107,7 @@ function renderAiModal() {
       aiRerender();
     };
   });
-  document.querySelectorAll('[data-aip-pick]').forEach(b => {
+  wrap.querySelectorAll('[data-aip-pick]').forEach(b => {
     b.onclick = e => {
       e.preventDefault();
       const fi = $('#v5AiFile'); if (fi) fi.click();
@@ -3100,10 +2119,12 @@ function renderAiModal() {
   if (bConfirm) bConfirm.onclick = () => once(bConfirm, async () => {
     const dir = (($('#v5AiDir') && $('#v5AiDir').value) || '').trim();
     aiState.direction = dir;
-    if (!aiState.picked.size) { toast('请先在「分析项目」放入至少一条知识库资料（在下方列表勾选）'); return; }
+    const locals = aiState.local || [];
+    if (!aiState.picked.size && !locals.length) { toast('请先在「分析项目」放入至少一个文件（勾选资料，或拖入 / 选择本机文件）'); return; }
     aiState.busy = true; aiState.err = ''; renderAiModal();
     try {
-      const d = await api('/ai/confirm', { method: 'POST', body: JSON.stringify({ library_id: state.curLib, item_ids: [...aiState.picked], direction: dir }) });
+      const attachments = locals.map(f => ({ name: f.name, size: f.size || 0, ext: f.ext || '', kind: f.kind || '' }));
+      const d = await api('/ai/confirm', { method: 'POST', body: JSON.stringify({ library_id: state.curLib, item_ids: [...aiState.picked], attachments, direction: dir }) });
       aiState.confirm = d; aiState.step = 'confirm'; aiState.busy = false; aiState.err = '';
     } catch (e) { aiState.busy = false; aiState.err = e.message || '生成确认卡失败'; }
     renderAiModal();
@@ -3137,396 +2158,7 @@ function renderAiModal() {
   if (bLBack) bLBack.onclick = () => { aiState.step = aiState.prevStep || 'pick'; renderAiModal(); };
 }
 
-/* ---------- 浏览器插件配对 / 站点规则库管理（v0.9.0） ---------- */
-let _ruleEditId = '';
-let _ruleList = [];
 
-function bindPluginSettings() {
-  _ruleEditId = '';
-  const pg = $('#pairGen');
-  if (pg) pg.onclick = () => once(pg, async () => {
-    try {
-      const d = await api('/plugin/pair-code', { method: 'POST', body: JSON.stringify({}) });
-      const box = $('#pairOut');
-      if (box) {
-        box.hidden = false;
-        box.innerHTML = `<div class="pair-code" id="pairCodeVal">${esc(String(d.code).split('').join(' '))}</div>
-          <div class="muted" style="margin:0">5 分钟内有效（至 ${esc(fmtTime(d.expires_at))}）· 只显示这一次；在插件弹窗里配对成功后立即失效</div>`;
-      }
-      toast('已生成配对码：' + d.code + '（6 位数字，5 分钟内有效）');
-    } catch (e) { toast(e.message); }
-  });
-}
-
-async function loadPluginDevices() {
-  const box = $('#devList');
-  if (!box) return;
-  try { renderPluginDevices(await api('/plugin/devices')); }
-  catch (e) { box.innerHTML = `<div class="muted" style="margin:4px 0">${esc(e.message)}</div>`; }
-}
-function renderPluginDevices(d) {
-  const box = $('#devList'), cnt = $('#devCount');
-  const rows = (d && d.devices) || [];
-  if (cnt) cnt.textContent = ` ${rows.length} 个`;
-  if (!box) return;
-  if (!rows.length) {
-    box.innerHTML = '<div class="muted" style="margin:4px 0">还没有配对设备：先生成配对码，在插件弹窗里填一次即可长期使用（可随时在这里撤销）。</div>';
-    return;
-  }
-  box.innerHTML = rows.map(x => `<div class="plug-dev">
-      <div class="plug-dev-main">
-        <div class="plug-dev-name">${esc(x.name || '浏览器插件')} <span class="muted">${esc(x.token_hint || '')}</span></div>
-        <div class="plug-dev-meta">配对于 ${esc(fmtTime(x.created_at))} · 最近使用 ${esc(fmtTime(x.last_seen_at))} · <code>${esc(x.device_id || '')}</code></div>
-      </div>
-      <button class="btn small danger" type="button" data-revoke="${esc(x.device_id || '')}">撤销</button>
-    </div>`).join('');
-  box.querySelectorAll('[data-revoke]').forEach(b => b.onclick = () => {
-    if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = '再点一次撤销'; return; }
-    once(b, async () => {
-      try {
-        await api('/plugin/devices/' + encodeURIComponent(b.dataset.revoke), { method: 'DELETE' });
-        toast('已撤销该设备：其插件令牌立即失效');
-        await loadPluginDevices();
-      } catch (e) { toast(e.message); b.dataset.arm = ''; b.textContent = '撤销'; }
-    });
-  });
-}
-
-function bindRuleManager() {
-  const box = $('#ruleMgr');
-  if (!box) return;
-  box.onclick = e => {
-    const b = e.target.closest('[data-ract]');
-    if (!b) return;
-    const row = b.closest('[data-rid]');
-    const rid = row ? row.dataset.rid : '';
-    const rule = _ruleList.find(x => x.rule_id === rid) || {};
-    const act = b.dataset.ract;
-    if (act === 'edit') {
-      _ruleEditId = rid;
-      renderWebRules({ rules: _ruleList });
-      const inp = $('#ruleEditIn');
-      if (inp) { inp.focus(); inp.select(); }
-      return;
-    }
-    if (act === 'cancel-edit') { _ruleEditId = ''; renderWebRules({ rules: _ruleList }); return; }
-    if (act === 'save-edit') {
-      const inp = $('#ruleEditIn');
-      const name = ((inp && inp.value) || '').trim();
-      if (!name) { toast('规则名称不能为空'); if (inp) inp.focus(); return; }
-      once(b, async () => {
-        try {
-          await api('/sniff/rules/' + encodeURIComponent(rid), { method: 'PATCH', body: JSON.stringify({ name }) });
-          _ruleEditId = '';
-          toast('站点规则已改名');
-          await loadWebRules();
-        } catch (e2) { toast(e2.message); }
-      });
-      return;
-    }
-    if (act === 'toggle') {
-      once(b, async () => {
-        try {
-          const d = await api('/sniff/rules/' + encodeURIComponent(rid), { method: 'PATCH', body: JSON.stringify({ enabled: !(rule.enabled !== false) }) });
-          toast(d.rule.enabled ? '规则已启用' : '规则已停用（不参与命中，规则保留）');
-          await loadWebRules();
-        } catch (e2) { toast(e2.message); }
-      });
-      return;
-    }
-    if (act === 'del') {
-      if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = '再点一次删除'; return; }
-      once(b, async () => {
-        try {
-          await api('/sniff/rules/' + encodeURIComponent(rid), { method: 'DELETE' });
-          if (_ruleEditId === rid) _ruleEditId = '';
-          toast('站点规则已删除');
-          await loadWebRules();
-        } catch (e2) { toast(e2.message); b.dataset.arm = ''; b.textContent = '删除'; }
-      });
-    }
-  };
-  box.onkeydown = e => {
-    if (!e.target || e.target.id !== 'ruleEditIn') return;
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const save = box.querySelector('[data-ract="save-edit"]');
-      if (save) save.click();
-    } else if (e.key === 'Escape') {
-      e.preventDefault(); e.stopPropagation();
-      _ruleEditId = ''; renderWebRules({ rules: _ruleList });
-    }
-  };
-}
-
-async function loadWebRules() {
-  const box = $('#ruleMgr');
-  if (!box) return;
-  try { renderWebRules(await api('/sniff/rules')); }
-  catch (e) { box.innerHTML = `<div class="muted" style="margin:4px 0">${esc(e.message)}</div>`; }
-}
-function renderWebRules(d) {
-  const box = $('#ruleMgr'), cnt = $('#ruleCount');
-  if (!box) return;
-  _ruleList = (d && d.rules) || [];
-  if (cnt) cnt.textContent = ` ${_ruleList.length} 条`;
-  if (!_ruleList.length) {
-    box.innerHTML = '<div class="muted" style="margin:4px 0">规则库为空：在「导入网页 → 嗅探页面结构」或浏览器插件弹窗里勾选模块时可保存为站点规则。</div>';
-    return;
-  }
-  box.innerHTML = _ruleList.map(r => {
-    if (_ruleEditId === r.rule_id) {
-      return `<div class="rule-row editing" data-rid="${esc(r.rule_id)}">
-        <input type="text" class="rule-edit-in" id="ruleEditIn" maxlength="80" value="${esc(r.name || '')}" autocomplete="off">
-        <button class="btn small primary" type="button" data-ract="save-edit">保存</button>
-        <button class="btn small" type="button" data-ract="cancel-edit">取消</button>
-      </div>`;
-    }
-    const off = r.enabled === false;
-    const meta = `站点 ${esc(r.site || '')} · 指纹 ${esc(r.structure_key || '—')} · 采用 ${r.adopted_count || 0}/${r.module_count || 0} · 用过 ${r.used_count || 0} 次${off ? ' · 已停用' : ''} · 更新 ${esc(fmtTime(r.updated_at))}`;
-    return `<div class="rule-row ${off ? 'off' : ''}" data-rid="${esc(r.rule_id)}">
-      <div class="rule-main">
-        <div class="rule-name">${esc(r.name || '')}${off ? ' <span class="type-chip">已停用</span>' : ''}${r.key_version === 1 ? ' <span class="type-chip" title="旧版指纹，不再命中；重新录入即可升级为 v2">旧版指纹</span>' : ''}</div>
-        <div class="rule-meta">${meta}</div>
-      </div>
-      <div class="rule-acts">
-        <button class="btn small" type="button" data-ract="edit">改名</button>
-        <button class="btn small" type="button" data-ract="toggle">${off ? '启用' : '停用'}</button>
-        <button class="btn small danger" type="button" data-ract="del">删除</button>
-      </div>
-    </div>`;
-  }).join('');
-}
-
-/* ---------- 设置 ---------- */
-function openSettingsModal() {
-  const cur = state.libs.find(l => l.library_id === state.curLib) || {};
-  const zoom = localStorage.getItem('gx_zoom') || '100';
-  const eff = cur.mode === 'sensitive' ? '敏感库（禁止一切出网）' : '通用库';
-  const outbound = !!(state.settings && state.settings.outbound_enabled);
-  const ai = Object.assign({ ai_enabled: false, ai_provider: 'deepseek', ai_base_url: 'https://api.deepseek.com', ai_model: 'deepseek-chat', ai_api_key_set: false, ai_api_key_masked: '' }, state.settings || {});
-  modal(`<h2>设置</h2>
-    <div class="field"><label class="lb" for="setZoom">界面缩放（决策 51-B：四档）</label>
-      <select id="setZoom">${['90', '100', '110', '125'].map(z => `<option value="${z}" ${z === zoom ? 'selected' : ''}>${z}%</option>`).join('')}</select></div>
-    <hr>
-    <h3>出站网络请求（总开关）</h3>
-    <div class="hint" style="margin-bottom:6px">当前：<b>${outbound ? '已开启' : '已关闭（默认）'}</b>。开启后外部请求（网页抓取 / AI 分析）才会出站；敏感库始终禁止出站；开关变更写软件日志。</div>
-    <button class="btn small ${outbound ? 'danger' : ''}" id="swOutbound" type="button">${outbound ? '关闭出站网络请求' : '开启出站网络请求'}</button>
-    <hr>
-    <h3>AI 智能分析（唯一出站口）</h3>
-    <div class="hint" style="margin-bottom:6px">仅在你生成确认卡并点「确认发送」后，才会把所选资料的节选发往以下服务；敏感库、受保护（白名单）、私密 / 机密级资料永不被选中；关闭出站总开关时零请求。API Key 仅保存在本机设置文件，界面只显示脱敏值；配置变更写入软件日志（不含密钥）。</div>
-    <div class="field"><label class="chk"><input type="checkbox" id="aiEnabled" ${ai.ai_enabled ? 'checked' : ''}> 启用 AI 智能分析</label></div>
-    <div class="grid2">
-      <div class="field"><label class="lb" for="aiProvider">服务商</label>
-        <select id="aiProvider">${Object.keys(AI_PROVIDER).map(k => `<option value="${k}" ${k === ai.ai_provider ? 'selected' : ''}>${esc(AI_PROVIDER[k])}</option>`).join('')}</select></div>
-      <div class="field"><label class="lb" for="aiModel">模型</label><input type="text" id="aiModel" maxlength="80" value="${esc(ai.ai_model || '')}" placeholder="如 deepseek-chat"></div>
-    </div>
-    <div class="field"><label class="lb" for="aiBase">接口地址（OpenAI 兼容，https）</label><input type="text" id="aiBase" maxlength="500" value="${esc(ai.ai_base_url || '')}" placeholder="https://api.deepseek.com"></div>
-    <div class="field"><label class="lb" for="aiKey">API Key ${ai.ai_api_key_set ? '（已配置，留空不修改）' : '（未配置）'}</label>
-      <input type="password" id="aiKey" maxlength="300" autocomplete="off" placeholder="${ai.ai_api_key_set ? '已保存：' + esc(ai.ai_api_key_masked || '') + '（留空不改）' : 'sk-…'}"></div>
-    <button class="btn small" id="aiSave" type="button">保存 AI 服务配置</button>
-    <hr>
-    <h3>浏览器插件 <span class="muted" style="font-weight:400">Chrome / Edge MV3 · 本机轻量采集入口</span></h3>
-    <div class="hint" style="margin-bottom:6px">安装：Chrome / Edge 打开扩展管理页 → 开启「开发者模式」→「加载已解压的扩展程序」→ 选择 <code>app/extension</code> 文件夹。插件只在本机通信（<code>127.0.0.1:8765</code>），点图标才读取当前页、不后台运行；出站总开关仍需在上方手动开启，插件不会自动开启。</div>
-    <div class="plug-pair">
-      <button class="btn small primary" id="pairGen" type="button">生成配对码</button>
-      <span class="muted" style="margin:0">6 位数字 · 5 分钟内有效 · 一次有效；在插件弹窗里填入即可配对</span>
-    </div>
-    <div id="pairOut" class="plug-pair-out" hidden></div>
-    <div class="plug-dev-head"><span>已配对设备</span><span class="muted" id="devCount"></span></div>
-    <div id="devList" class="plug-devs"><div class="muted" style="margin:4px 0">正在读取…</div></div>
-    <hr>
-    <h3>站点规则库 <span class="muted" style="font-weight:400" id="ruleCount"></span></h3>
-    <div class="hint" style="margin-bottom:6px">与导入弹窗「录入规则库」、浏览器插件共用同一份 <code>设置/嗅探规则库.json</code>；可改名 / 启停 / 删除。删除后下次遇到同结构页面会回到「嗅探 → 勾选」流程；停用后不参与命中（规则保留）。</div>
-    <div id="ruleMgr" class="rule-mgr"><div class="muted" style="margin:4px 0">正在读取规则…</div></div>
-    <hr>
-    <h3>备份中心（本地版本化备份）</h3>
-    <div class="hint" style="margin-bottom:6px">备份写入数据目录 <code>备份/&lt;日期&gt;_vNNNN/</code>：<code>项目文件/</code> + <code>备份清单.json</code> + <code>校验清单.sha256</code> + <code>已校验.ok</code>（排除 备份/、临时/、索引/）。校验会回读复算每个文件的 sha256 与清单指纹。</div>
-    <div class="bk-acts"><button class="btn small" id="bkRun" type="button">运行备份</button><button class="btn small" id="bkVerify" type="button">校验最新备份</button></div>
-    <div id="bkOut" class="bk-out"><div class="muted" style="margin:4px 0">正在读取备份列表…</div></div>
-    <hr>
-    <h3>知识包（.kbpack 导出 / 导入）</h3>
-    <div class="hint" style="margin-bottom:6px">导出为 zip 格式的 <code>.kbpack</code>（manifest + 条目 JSON，带条目 sha256 与 items_root 哈希链）。默认跳过受保护白名单 / 敏感库 / 私密·机密条目；导入时校验哈希链，并按冲突策略处理同名或同内容条目。</div>
-    <div class="grid2">
-      <div class="field"><label class="lb" for="kpScope">导出范围</label>
-        <select id="kpScope"><option value="">全部知识库</option>${(state.libs || []).map(l => `<option value="${esc(l.library_id)}">仅「${esc(l.name)}」</option>`).join('')}</select></div>
-      <div class="field"><label class="lb" for="kpConflict">导入冲突策略</label>
-        <select id="kpConflict"><option value="skip">跳过（skip，默认）</option><option value="rename">改名保留两份（rename）</option><option value="overwrite">覆盖已有条目（overwrite）</option></select></div>
-    </div>
-    <div class="field"><label class="chk"><input type="checkbox" id="kpSens"> 导出时包含敏感 / 受保护条目（保留密级与保护语义）</label></div>
-    <button class="btn small" id="kpExport" type="button">导出 .kbpack</button>
-    <div class="kp-import">
-      <div class="field"><label class="lb" for="kpFile">选择 .kbpack 文件导入</label><input type="file" id="kpFile" accept=".kbpack,application/zip"></div>
-      <div class="field"><label class="chk"><input type="checkbox" id="kpDry"> 仅预览（dry_run，不写入）</label></div>
-      <button class="btn small" id="kpImport" type="button">导入 .kbpack</button>
-    </div>
-    <hr>
-    <h3>当前知识库 · 出站策略</h3>
-    <div class="hint" style="margin-bottom:6px">${esc(cur.name || '')}：<b>${esc(eff)}</b>（代次 ${esc(cur.generation || 1)}，校验${cur.verified ? '通过' : '未通过：' + esc(cur.reason)}）</div>
-    ${cur.mode === 'sensitive'
-      ? `<div class="hint">敏感库禁止该库内容触发任何出网请求（智能分析、总结页外部引擎、网页抓取等），且库内全部条目禁止导出。切回通用库需要输入库名确认。</div>
-         <div class="field" style="margin-top:6px"><input type="text" id="egConfirm" placeholder="输入库名以确认：${esc(cur.name || '')}"></div>
-         <button class="btn small" id="egToStd" type="button">改为通用库</button>`
-      : `<div class="hint">通用库下：网页抓取已可用（仍需开启上方「出站网络请求」总开关）。白名单已对齐为「受软件保护」（禁止导出、不被外部 AI 引用）；导出拦截与密级已生效。</div>
-         <div class="field" style="margin-top:6px"><input type="text" id="egReason" maxlength="100" placeholder="改为敏感库的原因（可选）"></div>
-         <button class="btn small danger" id="egToSens" type="button">改为敏感库</button>`}
-    <hr>
-    <h3>新建知识库</h3>
-    <div class="field"><label class="lb" for="nlName">库名</label><input type="text" id="nlName" maxlength="40" placeholder="如 项目资料库"></div>
-    <div class="field"><label class="lb" for="nlDesc">说明（可选）</label><input type="text" id="nlDesc" maxlength="80"></div>
-    <div class="field"><label class="lb" for="nlMode">初始出站策略</label><select id="nlMode"><option value="standard">通用库（standard）</option><option value="sensitive">敏感库（sensitive，禁止出网）</option></select></div>
-    <button class="btn small" id="nlSave" type="button">创建知识库</button>
-    <div class="foot"><button class="btn primary" type="button" data-close>完成</button></div>`);
-  $('#setZoom').onchange = e => { localStorage.setItem('gx_zoom', e.target.value); applyZoom(); };
-  if ($('#aiSave')) $('#aiSave').onclick = () => once($('#aiSave'), async () => {
-    const patch = {
-      ai_enabled: $('#aiEnabled').checked,
-      ai_provider: $('#aiProvider').value,
-      ai_base_url: ($('#aiBase').value || '').trim(),
-      ai_model: ($('#aiModel').value || '').trim()
-    };
-    const key = ($('#aiKey').value || '').trim();
-    if (key) patch.ai_api_key = key;
-    try {
-      const s = await api('/settings', { method: 'PATCH', body: JSON.stringify(patch) });
-      state.settings = Object.assign({}, state.settings, s.settings || {});
-      toast('AI 服务配置已保存' + (key ? '（API Key 已更新）' : ''));
-      openSettingsModal();
-    } catch (e) { toast(e.message); }
-  });
-  loadBackupList();
-  bindPluginSettings();
-  bindRuleManager();
-  loadPluginDevices();
-  loadWebRules();
-  if ($('#bkRun')) $('#bkRun').onclick = () => runBackupNow($('#bkRun'));
-  if ($('#bkVerify')) $('#bkVerify').onclick = () => verifyBackupVersion('');
-  if ($('#bkOut')) $('#bkOut').onclick = e => { const b = e.target.closest('[data-bk-verify]'); if (b) verifyBackupVersion(b.dataset.bkVerify); };
-  if ($('#kpExport')) $('#kpExport').onclick = () => exportKbpack($('#kpExport'));
-  if ($('#kpImport')) $('#kpImport').onclick = () => importKbpack($('#kpImport'));
-  if ($('#swOutbound')) $('#swOutbound').onclick = () => once($('#swOutbound'), async () => {
-    const want = !state.settings.outbound_enabled;
-    try {
-      const s = await api('/settings', { method: 'PATCH', body: JSON.stringify({ outbound_enabled: want }) });
-      state.settings = Object.assign({}, state.settings, s.settings || {});
-      toast(want ? '已开启出站网络请求总开关' : '已关闭出站网络请求总开关');
-      openSettingsModal();
-    } catch (e) { toast(e.message); }
-  });
-  if ($('#egToSens')) $('#egToSens').onclick = async () => {
-    try {
-      await api('/libraries/' + encodeURIComponent(cur.library_id) + '/egress', { method: 'POST', body: JSON.stringify({ mode: 'sensitive', reason: ($('#egReason').value || '').trim() }) });
-      closeModal(); await loadLibs(); await loadItems(); if (state.item) openItem(state.item.id); toast('已改为敏感库（即刻生效）');
-    } catch (e) { toast(e.message); }
-  };
-  if ($('#egToStd')) $('#egToStd').onclick = async () => {
-    try {
-      await api('/libraries/' + encodeURIComponent(cur.library_id) + '/egress', { method: 'POST', body: JSON.stringify({ mode: 'standard', confirm_name: $('#egConfirm').value }) });
-      closeModal(); await loadLibs(); await loadItems(); if (state.item) openItem(state.item.id); toast('已改为通用库');
-    } catch (e) { toast(e.message); }
-  };
-  $('#nlSave').onclick = async () => {
-    try {
-      await api('/libraries', { method: 'POST', body: JSON.stringify({ name: $('#nlName').value.trim(), description: $('#nlDesc').value.trim(), mode: $('#nlMode').value }) });
-      closeModal(); await loadLibs(); await loadItems(); toast('已创建知识库');
-    } catch (e) { toast(e.message); }
-  };
-}
-/* ---------- 备份中心 / 知识包（M6） ---------- */
-async function loadBackupList() {
-  const box = $('#bkOut'); if (!box) return;
-  try {
-    const d = await api('/backup/list');
-    if (!d.backups || !d.backups.length) { box.innerHTML = '<div class="muted" style="margin:4px 0">尚无备份版本，点「运行备份」生成第一个版本</div>'; return; }
-    box.innerHTML = d.backups.map(b => `<div class="bk-row">
-      <span class="bk-ver">${esc(b.backup_version)}</span>
-      ${b.is_latest ? '<span class="badge ok">最新</span>' : ''}
-      ${!b.valid ? '<span class="badge warn">清单损坏</span>' : b.failed ? '<span class="badge warn">校验失败</span>' : b.verified ? '<span class="badge neutral">已校验</span>' : '<span class="badge neutral">未校验</span>'}
-      <span class="bk-meta">${esc(fmtTime(b.created_at))} · ${esc(b.reason || '')}${b.label ? ' · ' + esc(b.label) : ''} · ${esc(b.file_count)} 个文件 / ${esc(b.total_bytes)} B</span>
-      <button class="btn small" type="button" data-bk-verify="${esc(b.backup_version)}">校验</button>
-    </div>`).join('');
-  } catch (e) { box.innerHTML = `<div class="muted" style="margin:4px 0">${esc(e.message)}</div>`; }
-}
-async function runBackupNow(btn) {
-  await once(btn, async () => {
-    try {
-      const d = await api('/backup/run', { method: 'POST', body: JSON.stringify({ reason: 'manual' }) });
-      toast(`已生成备份：${d.backup_version}（${d.backup.file_count} 个文件，${d.backup.total_bytes} B）`);
-      await loadBackupList();
-      if (state.view === 'workbench') loadWorkbench(true);
-    } catch (e) { toast(e.message); }
-  });
-}
-async function verifyBackupVersion(version) {
-  try {
-    const d = await api('/backup/verify', { method: 'POST', body: JSON.stringify(version ? { backup_version: version } : {}) });
-    if (d.ok) toast(`备份校验通过：${d.backup_version}（${d.files_checked} 个文件）`);
-    else toast(`备份校验未通过：${d.backup_version}（${d.files_bad.length} 项异常${d.missing.length ? '，' + d.missing.length + ' 个缺失' : ''}）`);
-    await loadBackupList();
-  } catch (e) { toast(e.message); }
-}
-function b64ToBlob(b64, type) {
-  const bin = atob(b64); const len = bin.length; const buf = new Uint8Array(len);
-  for (let i = 0; i < len; i++) buf[i] = bin.charCodeAt(i);
-  return new Blob([buf], { type });
-}
-async function exportKbpack(btn) {
-  await once(btn, async () => {
-    const scope = $('#kpScope') ? $('#kpScope').value : '';
-    const sens = !!($('#kpSens') && $('#kpSens').checked);
-    try {
-      const d = await api('/kbpack/export', { method: 'POST', body: JSON.stringify({ library_id: scope || undefined, include_sensitive: sens, confirm_sensitive: sens }) });
-      const blob = b64ToBlob(d.content_b64, 'application/zip');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = d.filename;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      const st = (d.manifest && d.manifest.stats) || {};
-      toast(`已导出知识包：${d.filename}（${st.items || 0} 条，跳过 ${st.excluded || 0} 条敏感/受保护）`);
-    } catch (e) { toast(e.message); }
-  });
-}
-function handleKbpackResult(d, dry) {
-  const st = d.stats || {};
-  toast((dry ? '预览完成：' : '导入完成：') + `入库 ${st.imported || 0}、跳过 ${st.skipped || 0}、改名 ${st.renamed || 0}、覆盖 ${st.overwritten || 0}、失败 ${st.failed || 0}`);
-  if (!dry && (st.imported || st.overwritten)) {
-    loadLibs().then(() => { if (state.view === 'workbench') loadWorkbench(true); else return loadItems(); }).catch(() => {});
-  }
-}
-async function sendKbpackImport(b64, conflict, dry, confSens) {
-  try {
-    const d = await api('/kbpack/import', { method: 'POST', body: JSON.stringify({ content_b64: b64, conflict, dry_run: dry, confirm_sensitive: !!confSens }) });
-    handleKbpackResult(d, dry);
-  } catch (e) { toast(e.message); }
-}
-async function importKbpack(btn) {
-  await once(btn, async () => {
-    const fi = $('#kpFile');
-    const file = fi && fi.files && fi.files[0];
-    if (!file) { toast('请先选择一个 .kbpack 文件'); return; }
-    const conflict = ($('#kpConflict') && $('#kpConflict').value) || 'skip';
-    const dry = !!($('#kpDry') && $('#kpDry').checked);
-    let b64 = '';
-    try {
-      b64 = await new Promise((resolve, reject) => {
-        const fr = new FileReader();
-        fr.onload = () => { const s = String(fr.result || ''); resolve(s.includes(',') ? s.split(',')[1] : s); };
-        fr.onerror = () => reject(new Error('读取文件失败'));
-        fr.readAsDataURL(file);
-      });
-    } catch (e) { toast(e.message); return; }
-    try {
-      const d = await api('/kbpack/import', { method: 'POST', body: JSON.stringify({ content_b64: b64, conflict, dry_run: dry, confirm_sensitive: false }) });
-      handleKbpackResult(d, dry);
-    } catch (e) {
-      if (e.code === 'confirm_required') {
-        confirmBox('知识包含有敏感条目', '该知识包包含受保护 / 敏感库 / 私密·机密条目。导入后这些条目仍按密级归入敏感库并保持受保护语义。确认导入？', '确认导入', () => { sendKbpackImport(b64, conflict, dry, true); });
-        return;
-      }
-      toast(e.message);
-    }
-  });
-}
 function applyZoom() {
   const z = parseInt(localStorage.getItem('gx_zoom') || '100', 10);
   document.body.style.zoom = (z / 100).toString();
@@ -3554,23 +2186,327 @@ function renderSideStore() {
   const nc = $('#navCount'); if (nc) nc.textContent = String(total);
   const inbox = all.filter(it => !it.category || it.category === '未分类').length;
   const ic = $('#inboxCount'); if (ic) { ic.textContent = String(inbox); ic.hidden = !inbox; }
+  const tc = $('#trashCount'); if (tc) { const tn = state.trashCount || 0; tc.textContent = String(tn); tc.hidden = !tn; }
   const aiLock = $('#aiLock'); if (aiLock) aiLock.hidden = !sens;
-  renderSideCats();
 }
-function renderSideCats() {
-  const sep = $('#catSep'), box = $('#sideCats'); if (!sep || !box) return;
-  const show = state.view === 'library' && !state.q && !state.onlyWl;
-  if (!show) { sep.hidden = true; box.hidden = true; box.innerHTML = ''; return; }
-  const all = state.allItems || [];
-  const counts = {};
-  all.forEach(it => { const c = it.category || '未分类'; counts[c] = (counts[c] || 0) + 1; });
-  const cats = CATS.filter(c => counts[c]);
-  if (!cats.length) { sep.hidden = true; box.hidden = true; box.innerHTML = ''; return; }
+/* ---------- v0.20.4：目录与条目融合（目录树从左侧栏移入列表栏，与条目同一棵树；分类 = 目录层级） ---------- */
+function dirClosedKey() { return 'gx_dir_closed_' + (state.curLib || 'default'); }
+function loadDirClosed() {
+  state.dirClosed = {};
+  try {
+    const a = JSON.parse(localStorage.getItem(dirClosedKey()) || '[]');
+    if (Array.isArray(a)) a.forEach(p => { state.dirClosed[String(p)] = 1; });
+  } catch (e) { /* 本地存储损坏当作全部展开 */ }
+}
+function saveDirClosed() {
+  try { localStorage.setItem(dirClosedKey(), JSON.stringify(Object.keys(state.dirClosed || {}))); } catch (e) { /* 忽略 */ }
+}
+function dirToggle(path) {
+  /* v0.27.1：点目录行 / 箭头都只展开、折叠该目录的结构（不再是「进入目录只显示自己」） */
+  if (!path) return;
+  state.dirClosed = state.dirClosed || {};
+  if (state.dirClosed[path]) delete state.dirClosed[path]; else state.dirClosed[path] = 1;
+  saveDirClosed(); renderList();
+}
+function dirFilterOn() { return !!(state.onlyWl || state.secFilter || state.tag); }
+/* 目录树模型：state.dirs（含空目录）+ 当前可见条目 state.items → {root, uncat}；目录 count 含子目录。
+   用 state.items（已按目录 / 标签 / 白名单 / 保密级别过滤过）建树，计数与列表里实际看到的条目一致。 */
+function dirTree() {
+  const root = { path: '', name: '全部', items: [], children: [], count: 0 };
+  const map = { '': root };
+  const ensure = p => {
+    if (map[p]) return map[p];
+    const parts = p.split('/');
+    const parent = ensure(parts.slice(0, -1).join('/'));
+    const node = { path: p, name: parts[parts.length - 1], items: [], children: [], count: 0 };
+    parent.children.push(node); map[p] = node; return node;
+  };
+  (state.dirs || []).slice().sort((a, b) => String(a).split('/').length - String(b).split('/').length).forEach(p => { if (p) ensure(String(p)); });
+  const uncat = [];
+  (state.items || []).forEach(it => {
+    const c = dirNormCat(it.category);
+    if (!c) { uncat.push(it); return; }
+    ensure(c).items.push(it);
+  });
+  const calc = n => { n.count = n.items.length; n.children.forEach(ch => { n.count += calc(ch); }); return n.count; };
+  let total = 0;
+  root.children.forEach(ch => { total += calc(ch); });
+  root.count = total + uncat.length;
+  return { root, uncat };
+}
+function dirFindNode(root, path) {
+  for (const ch of root.children) {
+    if (ch.path === path) return ch;
+    if (ch.path && path.indexOf(ch.path + '/') === 0) { const hit = dirFindNode(ch, path); if (hit) return hit; }
+  }
+  return null;
+}
+/* 目录行：折叠箭头 + 文件夹图标 + 名称 + 计数（含子目录）+ 悬停「+」新建子目录；展开时先列本目录条目（单行列表行），再列子目录 */
+function dirNodeHtml(n, depth) {
+  const closed = !!state.dirClosed[n.path];
+  const on = state.cat === n.path;
+  const isUncat = n.path === '未分类';
+  const noKids = !n.items.length && !n.children.length;
+  const pad = 4 + depth * 12;
+  const tip = `${n.path}（${n.count} 条）${noKids ? (isUncat ? '' : ' · 空目录') : ` · 点击${closed ? '展开' : '折叠'}`}`;
+  const caret = noKids
+    ? '<span class="dir-caret is-empty" aria-hidden="true"></span>'
+    : `<button class="dir-caret${closed ? ' is-closed' : ''}" type="button" data-dir-toggle="${esc(n.path)}" title="${closed ? '展开' : '折叠'}" aria-label="${closed ? '展开目录' : '折叠目录'}" aria-expanded="${closed ? 'false' : 'true'}"><svg class="ic"><use href="#i-chevron-down"></use></svg></button>`;
+  let h = `<div class="dir-node" data-dir-node="${esc(n.path)}"><div class="dir-row${on ? ' on' : ''}${closed ? ' is-closed' : ''}" data-dir-path="${esc(n.path)}" style="padding-left:${pad}px" title="${esc(tip)}">${caret}<svg class="ic dir-folder-ic"><use href="#${closed ? 'i-folder' : 'i-folder-open'}"></use></svg><span class="dir-name">${esc(n.name)}</span><span class="dir-count">${n.count}</span>${isUncat ? '' : `<button class="dir-add" type="button" data-dir-new-sub="${esc(n.path)}" title="新建子目录" aria-label="新建子目录"><svg class="ic"><use href="#i-plus"></use></svg></button>`}</div>`;
+  if (!closed) {
+    h += '<div class="dir-kids">';
+    h += n.items.map(it => itemRowHtml(it, depth)).join('');
+    h += n.children.map(ch => dirNodeHtml(ch, depth + 1)).join('');
+    h += '</div>';
+  }
+  h += '</div>';
+  return h;
+}
+/* v0.20.7：多选后的上方编辑工具图标（显示在列表栏「目录」细行右侧、＋ 左边）：
+   删除（选中几个删几个）/ 导出（在安全级别内导出）/ 移动（弹出选择位置） */
+function checkedItemIds() { return (state.checked || []).filter(id => !!itemById(id)); }
+function dirSelToolsHtml() {
+  const n = checkedItemIds().length;
+  if (!n) return '';
+  return `<span class="dir-sel-tools" id="dirSelTools"><span class="dir-sel-n">已选 ${n}</span>` +
+    `<button class="dir-tool danger" type="button" data-dir-sel="delete" title="删除选中的 ${n} 篇（移入回收站）" aria-label="删除选中的 ${n} 篇"><svg class="ic"><use href="#i-trash"></use></svg></button>` +
+    `<button class="dir-tool" type="button" data-dir-sel="export" title="导出选中的 ${n} 篇（在安全级别内导出）" aria-label="导出选中的 ${n} 篇"><svg class="ic"><use href="#i-download"></use></svg></button>` +
+    `<button class="dir-tool" type="button" data-dir-sel="move" title="移动选中的 ${n} 篇到目录…" aria-label="移动选中的 ${n} 篇到目录"><svg class="ic"><use href="#i-move"></use></svg></button>` +
+    `</span>`;
+}
+/* 渲染到列表栏 #list：顶部「目录 + 新建根目录」细行 → 根行「全部」→ 目录分组（含条目）/ 未分类。
+   v0.27.1：用户批注「点击目录是展开目录结构，不是进入目录后只显示当前目录内容；点击标题是展开目录结构，其它目录要同时显示」——
+   默认始终展示全部目录（点目录行 / 箭头只做展开、折叠）；state.cat 只保留给收件箱与右键「只看未分类 / 只看这个目录」的显式聚焦。 */
+function renderDirTreeHtml() {
+  if (state._dirClosedFor !== state.curLib) { state._dirClosedFor = state.curLib; loadDirClosed(); }
+  const { root, uncat } = dirTree();
+  const filterOn = dirFilterOn();
+  const cat = state.cat || '';
   const allOn = !state.cat && !state.tag && !state.secFilter;
-  let h = '<div class="v5n-grp">分类</div>';
-  h += `<button class="v5n-cat${allOn ? ' on' : ''}" type="button" data-cat="" title="全部资料"><span class="v5n-cat-tx">全部</span><span class="v5n-count">${all.length}</span></button>`;
-  h += cats.map(c => `<button class="v5n-cat${state.cat === c ? ' on' : ''}" type="button" data-cat="${esc(c)}" title="分类：${esc(c)}"><span class="v5n-cat-tx">${esc(c)}</span><span class="v5n-count">${counts[c]}</span></button>`).join('');
-  sep.hidden = false; box.hidden = false; box.innerHTML = h;
+  let h = `<div class="dir-grp list-dir-grp"><span>目录</span>${dirSelToolsHtml()}<button class="dir-new" type="button" data-dir-new="" title="新建目录" aria-label="新建目录"><svg class="ic"><use href="#i-plus"></use></svg></button></div>`;
+  h += '<div class="dir-tree dir-fused" id="dirTree" role="tree" aria-label="知识库目录与条目">';
+  h += `<div class="dir-row dir-root${allOn ? ' on' : ''}" data-dir-all="1" style="padding-left:6px" title="全部知识（${root.count} 条）· 点击展开全部目录并清空筛选"><span class="dir-caret is-empty" aria-hidden="true"></span><svg class="ic dir-folder-ic"><use href="#i-book"></use></svg><span class="dir-name">全部</span><span class="dir-count">${root.count}</span></div>`;
+  if (cat === '未分类') {
+    if (uncat.length) h += dirNodeHtml({ path: '未分类', name: '未分类', items: uncat, children: [], count: uncat.length }, 1);
+  } else if (cat) {
+    const node = dirFindNode(root, cat);
+    if (node) h += dirNodeHtml(node, 1);
+  } else {
+    h += root.children.filter(ch => !filterOn || ch.count > 0).map(ch => dirNodeHtml(ch, 1)).join('');
+    if (uncat.length) h += dirNodeHtml({ path: '未分类', name: '未分类', items: uncat, children: [], count: uncat.length }, 1);
+  }
+  h += '</div>';
+  return h;
+}
+function clearListSearch() { state.q = ''; const qi = $('#qInput'); if (qi) qi.value = ''; const gc = $('#gclear'); if (gc) gc.hidden = true; }
+function selectDir(path, force) {
+  const p = path || '';
+  state.cat = force ? p : (state.cat === p ? '' : p);
+  state.tag = ''; clearListSearch();
+  if (state.view === 'inbox') { state.view = 'library'; setWorkspaceMode(); }
+  applyItemFilter(); renderListFilters(); renderList(); updateShell();
+}
+function openDirCreateModal(parent) {
+  parent = parent || '';
+  modal(`<h2>新建${parent ? '子目录' : '目录'}</h2>
+    <p class="hint">${parent ? '上级目录：<b>' + esc(parent) + '</b>' : '目录显示在列表栏里（和条目同一棵树），用来给条目分层归类；条目可在列表里直接拖到目录上，也能在详情里改分类。'}</p>
+    <div class="field"><label class="lb" for="dirName">目录名（1–20 字，最多 4 层）</label><input id="dirName" maxlength="20" placeholder="如：包装规范" autocomplete="off"></div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="dirOk" type="button">新建目录</button></div>`);
+  const inp = $('#dirName'); setTimeout(() => { if (inp) inp.focus(); }, 30);
+  const ok = async () => {
+    const name = (inp.value || '').trim(); if (!name) { toast('请填写目录名'); return; }
+    try {
+      const d = await api('/categories', { method: 'POST', body: JSON.stringify({ name, parent, library_id: state.curLib || '' }) });
+      state.dirs = d.folders || []; closeModal(); renderList(); renderSideStore(); toast('已新建目录「' + (d.path || name) + '」');
+    } catch (e) { toast(e.message); }
+  };
+  $('#dirOk').onclick = ok;
+  if (inp) inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+}
+function openDirRenameModal(path) {
+  const cur = String(path).split('/').pop();
+  modal(`<h2>重命名目录</h2>
+    <p class="hint">目录 <b>${esc(path)}</b> 改名后，其下条目（含子目录）会一起移动；目录内有已锁定条目时需先解锁。</p>
+    <div class="field"><label class="lb" for="dirNewName">新名称（1–20 字）</label><input id="dirNewName" maxlength="20" value="${esc(cur)}" autocomplete="off"></div>
+    <div class="foot"><button class="btn" type="button" data-close>取消</button><button class="btn primary" id="dirRenOk" type="button">保存</button></div>`);
+  const inp = $('#dirNewName'); setTimeout(() => { if (inp) { inp.focus(); inp.select(); } }, 30);
+  const ok = async () => {
+    const name = (inp.value || '').trim(); if (!name) { toast('请填写新名称'); return; }
+    try {
+      const d = await api('/categories', { method: 'PATCH', body: JSON.stringify({ path, new_name: name, library_id: state.curLib || '' }) });
+      state.dirs = d.folders || [];
+      if (state.cat === path) state.cat = d.to;
+      else if (state.cat && state.cat.indexOf(path + '/') === 0) state.cat = d.to + state.cat.slice(path.length);
+      closeModal();
+      await refreshItems(); updateShell();
+      toast('已改名为「' + d.to + '」' + (d.moved ? '，移动 ' + d.moved + ' 个条目' : ''));
+    } catch (e) { toast(e.message); }
+  };
+  $('#dirRenOk').onclick = ok;
+  if (inp) inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+}
+function confirmDeleteDir(path) {
+  confirmBox('删除目录', '删除目录「' + path + '」及其子目录后，目录里的条目会移到「未分类」，条目本身不会被删除。若目录内有已锁定条目，需先解锁才能删除。', '删除目录', async () => {
+    try {
+      const d = await api('/categories?path=' + encodeURIComponent(path) + '&library_id=' + encodeURIComponent(state.curLib || ''), { method: 'DELETE' });
+      state.dirs = d.folders || [];
+      if (state.cat === path || (state.cat && state.cat.indexOf(path + '/') === 0)) state.cat = '';
+      await refreshItems(); updateShell();
+      toast('已删除目录「' + path + '」' + (d.moved_to_uncat ? '，' + d.moved_to_uncat + ' 个条目移到未分类' : ''));
+    } catch (e) { toast(e.message); }
+  });
+}
+async function moveItemToDir(id, target) {
+  const it = itemById(id); if (!it) return;
+  const cur = dirNormCat(it.category);
+  const to = dirNormCat(target);
+  if (cur === to) { toast(to ? '条目已经在目录「' + to + '」里' : '条目已经在「未分类」里'); return; }
+  if (it.locked) { toast('条目已锁定：请先解锁后再移动（右键 → 解锁条目）'); return; }
+  try {
+    const d = await api('/items/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ category: to }) });
+    if (state.item && state.item.id === id) {
+      state.item = d.item || state.item;
+      if (!(window.BodyEdit && BodyEdit.isActive()) && !(window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen())) renderDetail();
+    }
+    await refreshItems(); updateShell();
+    toast(to ? '已移到目录「' + to + '」' : '已移到「未分类」');
+  } catch (e) { toast(e.message); }
+}
+function openDirPicker(itemId) {
+  const it = itemById(itemId); if (!it) return;
+  const cur = dirNormCat(it.category);
+  const { root } = dirTree();
+  const rows = [];
+  const walk = (n, d) => { n.children.forEach(ch => { rows.push([ch.path, d]); walk(ch, d + 1); }); };
+  walk(root, 0);
+  let h = `<h2>移动条目到目录</h2><p class="hint"><b>${esc(it.title)}</b> 目前在：${cur ? '「' + esc(cur) + '」' : '「未分类」'}（也可以直接把它在列表里拖到目标目录上）。</p><div class="dir-pick">`;
+  h += `<button class="dir-pick-row${!cur ? ' on' : ''}" type="button" data-dir-pick=""><svg class="ic"><use href="#i-inbox"></use></svg><span>未分类</span></button>`;
+  rows.forEach(([p, d]) => { h += `<button class="dir-pick-row${cur === p ? ' on' : ''}" type="button" data-dir-pick="${esc(p)}" style="padding-left:${10 + d * 16}px"><svg class="ic"><use href="#i-folder"></use></svg><span>${esc(p.split('/').pop())}</span><span class="dir-pick-path">${esc(p)}</span></button>`; });
+  h += '</div><div class="foot"><button class="btn" type="button" data-close>取消</button></div>';
+  modal(h);
+  document.querySelectorAll('#modalRoot [data-dir-pick]').forEach(b => { b.onclick = () => { const t = b.dataset.dirPick || ''; closeModal(); moveItemToDir(itemId, t); }; });
+}
+/* ---------- v0.20.7：多选工具图标（删除 / 导出 / 移动） ---------- */
+function handleDirSelAct(act) {
+  if (act === 'delete') batchDeleteSelected();
+  else if (act === 'export') batchExportSelected();
+  else if (act === 'move') openDirPickerBatch();
+}
+/* 删除：选中几个删除几个（逐个移入回收站；锁定条目跳过；列表 / 检索 / 角标 / 选择状态即时更新） */
+function batchDeleteSelected() {
+  const its = checkedItemIds().map(itemById).filter(Boolean);
+  if (!its.length) { toast('请先在列表里勾选条目'); return; }
+  const unlocked = its.filter(it => !it.locked), lockedN = its.length - unlocked.length;
+  if (!unlocked.length) { toast('选中的条目都已锁定：请先解锁后再删除'); return; }
+  confirmBox('移入回收站', `将把选中的 ${unlocked.length} 个条目文件夹移到本库的 99_回收站/（同时从列表与检索中移除，可在左侧「回收站」还原）${lockedN ? `；另有 ${lockedN} 个已锁定条目会被跳过` : ''}。确定继续？`, `移入回收站（${unlocked.length}）`, async () => {
+    let ok = 0, fail = 0;
+    for (const it of unlocked) {
+      try {
+        await api('/items/' + encodeURIComponent(it.id), { method: 'DELETE' });
+        ok++;
+        state.checked = (state.checked || []).filter(x => x !== it.id);
+      } catch (e) { fail++; }
+    }
+    if (state.selected && !itemById(state.selected)) { state.selected = null; state.item = null; }
+    if (state.item && !itemById(state.item.id)) { state.selected = null; state.item = null; }
+    if (!(window.BodyEdit && BodyEdit.isActive()) && !(window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen())) renderDetail();
+    await refreshItems(); updateShell(); renderTabBar(); renderBatchBar();
+    toast(`已移入回收站 ${ok} 篇` + (lockedN ? `，跳过锁定 ${lockedN} 篇` : '') + (fail ? `，失败 ${fail} 篇` : ''));
+  });
+}
+/* 移动：弹出目录选择位置，选中条目一起移到目标目录（锁定条目跳过） */
+function openDirPickerBatch() {
+  const its = checkedItemIds().map(itemById).filter(Boolean);
+  if (!its.length) { toast('请先在列表里勾选条目'); return; }
+  const { root } = dirTree();
+  const rows = [];
+  const walk = (n, d) => { n.children.forEach(ch => { rows.push([ch.path, d]); walk(ch, d + 1); }); };
+  walk(root, 0);
+  const names = its.slice(0, 3).map(it => '「' + esc(it.title) + '」').join('、') + (its.length > 3 ? ` 等 ${its.length} 篇` : '');
+  let h = `<h2>移动 ${its.length} 篇条目到目录</h2><p class="hint">选中：${names}。锁定条目会被跳过（右键 → 解锁后再移动）。</p><div class="dir-pick">`;
+  h += `<button class="dir-pick-row" type="button" data-dir-pick=""><svg class="ic"><use href="#i-inbox"></use></svg><span>未分类</span></button>`;
+  rows.forEach(([p, d]) => { h += `<button class="dir-pick-row" type="button" data-dir-pick="${esc(p)}" style="padding-left:${10 + d * 16}px"><svg class="ic"><use href="#i-folder"></use></svg><span>${esc(p.split('/').pop())}</span><span class="dir-pick-path">${esc(p)}</span></button>`; });
+  h += '</div><div class="foot"><button class="btn" type="button" data-close>取消</button></div>';
+  modal(h);
+  document.querySelectorAll('#modalRoot [data-dir-pick]').forEach(b => { b.onclick = () => { const t = b.dataset.dirPick || ''; closeModal(); batchMoveSelected(t); }; });
+}
+async function batchMoveSelected(target) {
+  const its = checkedItemIds().map(itemById).filter(Boolean);
+  const to = dirNormCat(target);
+  let moved = 0, same = 0, lockedN = 0, fail = 0;
+  for (const it of its) {
+    if (it.locked) { lockedN++; continue; }
+    if (dirNormCat(it.category) === to) { same++; continue; }
+    try {
+      const d = await api('/items/' + encodeURIComponent(it.id), { method: 'PATCH', body: JSON.stringify({ category: to }) });
+      if (state.item && state.item.id === it.id) state.item = d.item || state.item;
+      moved++;
+    } catch (e) { fail++; }
+  }
+  await refreshItems(); updateShell();
+  if (state.item && !(window.BodyEdit && BodyEdit.isActive()) && !(window.OfficeUI && OfficeUI.isEmbedOpen && OfficeUI.isEmbedOpen())) renderDetail();
+  toast(`已移动 ${moved} 篇到` + (to ? `目录「${to}」` : '「未分类」') + (same ? `，${same} 篇已在目标位置` : '') + (lockedN ? `，跳过锁定 ${lockedN} 篇` : '') + (fail ? `，失败 ${fail} 篇` : ''));
+}
+/* 导出：在安全级别内导出 —— 逐条走同一导出规则（白名单 / 敏感库 / 密级受限的跳过），可导出的合并为一个 Markdown 下载 */
+async function batchExportSelected() {
+  const its = checkedItemIds().map(itemById).filter(Boolean);
+  if (!its.length) { toast('请先在列表里勾选条目'); return; }
+  const got = [], skipped = [];
+  for (const it of its) {
+    try {
+      const d = await api('/items/' + encodeURIComponent(it.id) + '/export?format=md');
+      got.push({ it, d });
+    } catch (e) { skipped.push({ it, msg: e.message || '受安全级别 / 保护限制，不可导出' }); }
+  }
+  if (!got.length) {
+    const reasons = Array.from(new Set(skipped.map(s => s.msg)));
+    modal(`<h2>没有可导出的条目</h2><p class="hint">选中的 ${its.length} 篇均受安全级别 / 受保护白名单 / 敏感库限制，未导出：</p><div class="warn-box">${reasons.map(esc).join('<br>')}</div><div class="foot"><button class="btn primary" type="button" data-close>知道了</button></div>`);
+    return;
+  }
+  const now = new Date(); const p2 = n => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}_${p2(now.getHours())}${p2(now.getMinutes())}`;
+  const content = got.map(({ it, d }) => `<!-- 归墟批量导出 · ${it.title} -->\n${d.content}`).join('\n\n---\n\n');
+  downloadBlob(content, 'text/markdown;charset=utf-8', `批量导出_${got.length}篇_${stamp}.md`);
+  toast(`已导出 ${got.length} 篇（安全级别内）` + (skipped.length ? `，跳过 ${skipped.length} 篇（受保护 / 敏感库 / 密级限制）` : ''));
+}
+function closeDirMenu() { const m = $('#dirMenu'); if (m) m.remove(); }
+function openDirMenu(kind, key, x, y) {
+  closeDirMenu(); closeItemMenu();
+  let acts = [];
+  if (kind === 'dir') {
+    acts = key === '未分类' ? [['filter', '只看未分类', 'i-filter']]
+      : [['filter-dir', '只看这个目录', 'i-filter'], ['new-sub', '新建子目录', 'i-folder-plus'], ['rename', '重命名目录', 'i-pencil'], ['sep', '', ''], ['delete', '删除目录（条目移到未分类）', 'i-trash', 'danger']];
+  } else if (kind === 'item') {
+    acts = [['open', '打开', 'i-book'], ['sep', '', ''], ['move', '移动到目录…', 'i-folder']];
+    const it = itemById(key);
+    if (it && dirNormCat(it.category)) acts.push(['to-uncat', '移到「未分类」', 'i-inbox']);
+  } else if (kind === 'root') {
+    acts = [['new-root', '新建目录', 'i-folder-plus'], ['filter-all', '只看全部知识', 'i-filter']];
+  }
+  const el = document.createElement('div');
+  el.id = 'dirMenu'; el.className = 'ctx-menu'; el.setAttribute('role', 'menu');
+  el.innerHTML = acts.map(a => {
+    if (a[0] === 'sep') return '<div class="ctx-sep" role="separator"></div>';
+    return `<button class="ctx-item${a[3] ? ' ' + a[3] : ''}" type="button" role="menuitem" data-dact="${a[0]}"><svg class="ic"><use href="#${a[2]}"></use></svg><span class="ctx-tx">${esc(a[1])}</span></button>`;
+  }).join('');
+  document.body.appendChild(el);
+  const w = 238, hgt = acts.length * 34 + 14;
+  el.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+  el.style.top = Math.max(8, Math.min(y, window.innerHeight - hgt - 8)) + 'px';
+  el.onclick = e => {
+    const b = e.target.closest('[data-dact]'); if (!b) return;
+    const act = b.dataset.dact; closeDirMenu();
+    if (act === 'new-sub') openDirCreateModal(key);
+    else if (act === 'rename') openDirRenameModal(key);
+    else if (act === 'delete') confirmDeleteDir(key);
+    else if (act === 'open') openItem(key);
+    else if (act === 'move') openDirPicker(key);
+    else if (act === 'to-uncat') moveItemToDir(key, '');
+    else if (act === 'new-root') openDirCreateModal('');
+    else if (act === 'filter') selectDir('未分类', true);
+    else if (act === 'filter-dir') selectDir(key, true);
+    else if (act === 'filter-all') { state.cat = ''; state.tag = ''; clearListSearch(); applyItemFilter(); renderListFilters(); renderList(); updateShell(); }
+  };
 }
 function updateShell() {
   const v = state.view;
@@ -3581,11 +2517,37 @@ function updateShell() {
   if (v === 'home') {
     if (t) t.textContent = '工作台';
     if (sub) sub.textContent = (wb && wb.greeting) ? `${wb.greeting}，${pend > 0 ? '今天有 ' + pend + ' 条总结待确认' : '今天还没有待确认的总结'}` : '本地知识库 · 全部在你这台电脑上';
+  } else if (v === 'mind') {
+    if (t) t.textContent = '活知识';
+    if (sub) sub.textContent = '让知识自己生长 · 证据可回溯，决定由你做';
   } else if (v === 'graph') {
     if (t) t.textContent = '关键词图谱';
     if (sub) sub.textContent = '以关键词为中心，看它关联了哪些条目';
+  } else if (v === 'ask') {
+    if (t) t.textContent = '总归墟';
+    if (sub) sub.textContent = '向整个知识库提问 · 条目检索 / 原子精答 · 回答带可点引用，可存为新条目 / 追加 / 转任务 / 存思想卡';
+  } else if (v === 'tasks') {
+    if (t) t.textContent = '任务看板';
+    if (sub) sub.textContent = '草案 → 待办 → 进行中 → 待验收 → 完成 · 来源原句可回跳';
+  } else if (v === 'cron') {
+    if (t) t.textContent = '定时巡检';
+    if (sub) sub.textContent = '跟随服务启动的调度线程 · 每日备份校验 / 每周体检 / 批量总结 · 错过补跑一次';
+  } else if (v === 'skills') {
+    if (t) t.textContent = '技能中心';
+    if (sub) sub.textContent = '归墟能力 启停 / 试跑 · 学习技能草稿 → 试跑 → 登记 · 只读列出 WorkBuddy 自建技能';
+  } else if (v === 'reader') {
+    if (t) t.textContent = '阅读室';
+    if (sub) sub.textContent = '上传电子书 → 本地解析 · 三层阅读 → 带引用的读后草稿 → 审阅后确认入库「阅读心得」';
+  } else if (v === 'assist') {
+    if (t) t.textContent = '外部协助';
+    if (sub) sub.textContent = '选一个 MCP 引擎，把难题交出去，把经过核验的结果留在归墟';
+  } else if (v === 'ai') {
+    if (t) t.textContent = '智能分析';
+    if (sub) sub.textContent = '候选筛选 → 确认卡 → 确认发送 → 台账 · 唯一出站口';
   } else {
-    if (t) t.textContent = state.q ? '搜索结果' : state.view === 'inbox' ? '收件箱' : state.tag ? '标签筛选' : state.cat ? state.cat : '全部知识';
+    if (t) t.textContent = state.q ? '搜索结果' : state.view === 'inbox' ? '收件箱' : state.tag ? '标签筛选' : state.cat ? (state.cat === '未分类' ? '未分类' : state.cat.split('/').join(' / ')) : '全部知识';
+    const lt = $('#listTitle');
+    if (lt && !state.q && !state.tag && (v === 'library' || v === 'inbox')) lt.textContent = v === 'inbox' ? '收件箱' : state.cat ? (state.cat === '未分类' ? '未分类' : state.cat.split('/').join(' / ')) : '全部知识';
     if (sub) sub.textContent = `${cur.name || '知识库'} · ${(state.items || []).length} 条${state.q ? ' · 搜索「' + state.q + '」' : state.tag ? ' · 标签「' + state.tag + '」' : ' · 本地存储'}`;
   }
   const mark = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle('on', !!on); };
@@ -3593,22 +2555,50 @@ function updateShell() {
   mark('btnAll', v === 'library');
   mark('btnInbox', v === 'inbox');
   mark('btnGraph', v === 'graph');
+  mark('btnMind', v === 'mind');
+  mark('btnTasks', v === 'tasks');
+  mark('btnCron', v === 'cron');
+  mark('btnSkills', v === 'skills');
+  mark('btnReader', v === 'reader');
+  mark('btnAssist', v === 'assist');
+  mark('btnAskNav', v === 'ask');
+  mark('btnAiNav', v === 'ai');
   document.querySelectorAll('#sideNav .v5n-item[data-view]').forEach(b => {
-    if (['btnHome', 'btnAll', 'btnInbox', 'btnGraph'].includes(b.id)) return;
+    if (['btnHome', 'btnAll', 'btnInbox', 'btnGraph', 'btnMind', 'btnTasks', 'btnCron', 'btnSkills', 'btnReader', 'btnAssist', 'btnAskNav', 'btnAiNav'].includes(b.id)) return;
     b.classList.remove('on');
   });
   renderSideStore();
+  updateBackTop();
 }
 function setWorkspaceMode() {
   const ws = $('#workspace'); if (!ws) return;
+  const appWin = $('#appWin'); if (appWin) appWin.classList.toggle('mind-layout', state.view === 'mind');
+  document.body.classList.toggle('assist-active', state.view === 'assist');
   ws.classList.toggle('home-mode', state.view === 'home');
   ws.classList.toggle('graph-mode', state.view === 'graph');
+  ws.classList.toggle('mind-mode', state.view === 'mind');
+  ws.classList.toggle('tasks-mode', state.view === 'tasks');
+  ws.classList.toggle('cron-mode', state.view === 'cron');
+  ws.classList.toggle('skills-mode', state.view === 'skills');
+  ws.classList.toggle('reader-mode', state.view === 'reader');
+  ws.classList.toggle('assist-mode', state.view === 'assist');
+  ws.classList.toggle('askpage-mode', state.view === 'ask');
+  ws.classList.toggle('ai-mode', state.view === 'ai');
   const showList = state.view === 'library' || state.view === 'inbox';
-  const lp = $('#listPane'), dp = $('#detailPane'), hw = $('#homeWrap'), gw = $('#graphWrap');
+  const lp = $('#listPane'), dp = $('#detailPane'), hw = $('#homeWrap'), gw = $('#graphWrap'), mw = $('#mindWrap');
   if (lp) lp.hidden = !showList;
   if (dp) dp.hidden = !showList;
   if (hw) hw.hidden = state.view !== 'home';
   if (gw) gw.hidden = state.view !== 'graph';
+  if (mw) mw.hidden = state.view !== 'mind';
+  const tw = $('#tasksWrap'), cw = $('#cronWrap'), sw = $('#skillsWrap'), rw = $('#readerWrap'), asw = $('#assistWrap'), aw = $('#askWrap'), aiw = $('#aiWrap');
+  if (tw) tw.hidden = state.view !== 'tasks';
+  if (cw) cw.hidden = state.view !== 'cron';
+  if (sw) sw.hidden = state.view !== 'skills';
+  if (rw) rw.hidden = state.view !== 'reader';
+  if (asw) asw.hidden = state.view !== 'assist';
+  if (aw) aw.hidden = state.view !== 'ask';
+  if (aiw) aiw.hidden = state.view !== 'ai';
 }
 function ensureLibraryView() {
   if (state.view === 'library' || state.view === 'inbox') return;
@@ -3622,6 +2612,14 @@ function switchView(v) {
   updateShell();
   if (v === 'home') loadWorkbench();
   if (v === 'graph') loadGraphView();
+  if (v === 'mind' && window.GxMind) window.GxMind.open();
+  if (v === 'tasks' && window.GxTasks) window.GxTasks.open();
+  if (v === 'cron' && window.GxCron) window.GxCron.open();
+  if (v === 'skills' && window.GxSkills) window.GxSkills.open();
+  if (v === 'reader' && window.GxReader) window.GxReader.open();
+  if (v === 'assist' && window.GxAssist) window.GxAssist.open();
+  if (v === 'ask' && window.GxAsk) window.GxAsk.enter();
+  if (v === 'ai') enterAiPage(false);
 }
 async function loadWorkbench(silent) {
   const libQ = 'library_id=' + encodeURIComponent(state.curLib || '');
@@ -3665,7 +2663,7 @@ function renderWorkbench(wb, gp) {
     <div class="hm-ai-note">当前为敏感库「${esc(lib.name || '')}」：本地搜索、阅读、E0/E1 总结、图谱与备份不受影响。</div>` : `
     <div class="hm-ai-box"><svg class="ic"><use href="#i-search"></use></svg><input id="homeAiInput" type="text" autocomplete="off" spellcheck="false" placeholder="问问你的知识库，或粘贴链接…"><span class="hm-chip-tag">深度</span></div>
     <div class="hm-ai-sugs"><button class="hm-sug" type="button" data-ai-q="Seedream 还是 Midjourney？">Seedream 还是 Midjourney？</button><button class="hm-sug" type="button" data-ai-q="精修验收标准有哪些">精修验收标准有哪些</button></div>
-    <button class="btn-black hm-ai-go" type="button" id="hmAiGo"><svg class="ic"><use href="#i-sparkle"></use></svg>开始分析</button>
+    <button class="btn-black hm-ai-go" type="button" id="hmAiGo"><svg class="ic"><use href="#i-sparkle"></use></svg>问归墟</button>
     ${aiReady ? `<div class="hm-ai-note">${esc(prov)} 已连接 · 仅白名单可出网</div>` : `<div class="hm-ai-note link" id="hmAiNote" title="打开设置 → AI 大模型接入">${esc(prov)} 未连接 · 点击去设置 / 连接测试</div>`}`;
   box.innerHTML = `<div class="hm-grid">
     <div class="hm-main">
@@ -3721,7 +2719,11 @@ function renderWorkbench(wb, gp) {
     } catch (e) { toast(e.message); }
   });
   box.querySelectorAll('[data-wb-item]').forEach(b => b.onclick = async () => { switchView('library'); await openItem(b.dataset.wbItem); });
-  const aiGo = () => openAiModal().catch(e => toast(e.message));
+  const aiGo = () => {
+    const q = (($('#homeAiInput') || {}).value || '').trim();
+    if (window.GxAsk) { window.GxAsk.open(q); return; }
+    state.homeAiQ = q; openAiModal().catch(e => toast(e.message));
+  };
   if ($('#hmAiGo')) $('#hmAiGo').onclick = () => { const q = ($('#homeAiInput') || {}).value; if (q) state.homeAiQ = q; aiGo(); };
   if ($('#hmAiNote')) $('#hmAiNote').onclick = openSettingsModal;
   box.querySelectorAll('.hm-sug').forEach(b => b.onclick = () => { const inp = $('#homeAiInput'); if (inp) inp.value = b.dataset.aiQ || ''; state.homeAiQ = b.dataset.aiQ || ''; aiGo(); });
@@ -4357,7 +3359,7 @@ function renderTabBar() {
   const bar = $('#v5TabBar'); if (!bar) return;
   const ids = state.checked || [];
   const dp = $('#detailPane');
-  if (!ids.length) { bar.hidden = true; bar.innerHTML = ''; if (dp) dp.classList.remove('has-v5tabbar'); return; }
+  if (!ids.length) { bar.hidden = true; bar.innerHTML = ''; if (dp) dp.classList.remove('has-v5tabbar'); renderBatchBar(); return; }
   const items = ids.map(id => (state.allItems || []).find(x => x.id === id)).filter(Boolean);
   bar.hidden = false;
   bar.innerHTML = `<div class="v5-tablist">${items.map(it => { const T = typeOf(it.type); return `<button class="v5-ptab${it.id === state.selected ? ' on' : ''}" type="button" data-tab-id="${esc(it.id)}" role="tab"><span class="v5-ptab-ic"><svg class="ic"><use href="#${T.icon}"></use></svg></span><span class="v5-ptab-tx">${esc(it.title)}</span><span class="v5-ptab-x" data-tab-x="${esc(it.id)}" title="取消选择"><svg class="ic"><use href="#i-close"></use></svg></span></button>`; }).join('')}</div>${items.length >= 2 ? '<button class="v5-tab-ai" type="button" id="tabAiBtn"><svg class="ic"><use href="#i-sparkle"></use></svg>智能分析</button>' : ''}`;
@@ -4369,7 +3371,7 @@ function renderBatchBar() {
   const n = (state.checked || []).length;
   if (!n) { bar.hidden = true; bar.innerHTML = ''; return; }
   bar.hidden = false;
-  bar.innerHTML = `<span class="bb-tx">已选 ${n} 篇 · 多选后可点右侧「智能分析」汇总，或在详情页加入白名单</span><button class="btn btn-ghost sm" type="button" data-batch="clear">清空选择</button>${n >= 2 ? '<button class="btn btn-primary sm" type="button" data-batch="ai">智能分析</button>' : ''}`;
+  bar.innerHTML = `<span class="bb-tx">已选 ${n} 篇 · 上方图标可删除 / 导出 / 移动，${n >= 2 ? '也可点右侧「智能分析」汇总' : '或在详情页加入白名单'}</span><button class="btn btn-ghost sm" type="button" data-batch="clear">清空选择</button>${n >= 2 ? '<button class="btn btn-primary sm" type="button" data-batch="ai">智能分析</button>' : ''}`;
 }
 /* 数据格式说明（原型「数据格式」导航项对应的本地格式说明） */
 function openSpecModal() {
@@ -4404,6 +3406,72 @@ async function openLogsModal() {
     <div class="foot"><button class="btn primary" type="button" data-close>关闭</button></div>`);
 }
 
+/* ---------- 回收站（v0.20.5）：侧栏「回收站」入口 → 列出本库 99_回收站/ 条目，可还原 / 彻底删除 / 清空 ---------- */
+async function reloadAfterTrash() {
+  await refreshItems();
+  if (state.view === 'home') loadWorkbench(true);
+  updateShell();
+}
+async function openTrashModal() {
+  const libQ = 'library_id=' + encodeURIComponent(state.curLib || '');
+  const d = await api('/trash?' + libQ);
+  const entries = Array.isArray(d.entries) ? d.entries : [];
+  state.trash = entries; state.trashCount = entries.length;
+  renderSideStore();
+  const totalSize = entries.reduce((sum, e) => sum + (Number(e.size) || 0), 0);
+  const rows = entries.length ? entries.map(e => {
+    const T = typeOf(e.type || '');
+    const meta = [T.label, e.category || '未分类', e.topic || '', e.deleted ? fmtTime(e.deleted) + ' 移入' : '移入时间未知', fmtSize(e.size || 0)].filter(Boolean).join(' · ');
+    return `<div class="trash-row" data-trash-row="${esc(e.name)}">
+      <span class="type-ic"><svg class="ic"><use href="#${T.icon}"></use></svg></span>
+      <span class="trash-main"><span class="trash-title" title="${esc(e.title)}">${esc(e.title || '（无标题）')}</span><span class="trash-meta">${esc(meta)}</span></span>
+      <button class="btn-line trash-act" type="button" data-trash-act="restore" data-trash-name="${esc(e.name)}" title="还原回原分类"><svg class="ic"><use href="#i-restore"></use></svg>还原</button>
+      <button class="btn-line trash-act danger" type="button" data-trash-act="purge" data-trash-name="${esc(e.name)}" title="彻底删除（不可恢复）"><svg class="ic"><use href="#i-trash"></use></svg>彻底删除</button>
+    </div>`;
+  }).join('') : `<div class="empty"><div class="em-ic"><svg class="ic"><use href="#i-trash"></use></svg></div><h3>回收站是空的</h3><p>在列表里右键条目「删除（移入回收站）」后会先放到这里，可随时还原</p></div>`;
+  modal(`<h2>回收站 <span class="muted" style="margin-left:0">${entries.length} 条${entries.length ? ' · 共 ' + fmtSize(totalSize) : ''} · 当前库「${esc(curLibObj().name || '')}」</span></h2>
+    <p class="hint">移入回收站的条目不会出现在列表与搜索里；<b>还原</b>会按原分类 / 主题放回知识库，<b>彻底删除</b>后无法恢复。</p>
+    <div class="trash-list" id="trashList">${rows}</div>
+    <div class="foot"><button class="btn" type="button" data-close>关闭</button>${entries.length ? '<button class="btn trash-empty" type="button" id="trashEmptyBtn" title="彻底删除回收站里的全部条目"><svg class="ic"><use href="#i-trash"></use></svg>清空回收站</button>' : ''}</div>`, 'lg');
+  const list = $('#trashList');
+  if (list) list.addEventListener('click', async ev2 => {
+    const b = ev2.target.closest('[data-trash-act]'); if (!b) return;
+    const name = b.dataset.trashName || '';
+    const entry = entries.find(x => x.name === name) || { title: name, name };
+    if (b.dataset.trashAct === 'restore') {
+      b.disabled = true;
+      try {
+        const r = await api('/trash/restore', { method: 'POST', body: JSON.stringify({ name, library_id: state.curLib || '' }) });
+        toast(`已还原「${r.title || entry.title}」` + (r.category ? `到目录「${r.category}」` : '到「未分类」'));
+        await reloadAfterTrash();
+        await openTrashModal();
+      } catch (e) { b.disabled = false; toast(e.message); }
+      return;
+    }
+    if (b.dataset.trashAct === 'purge') {
+      confirmBox('彻底删除条目', `将彻底删除「${entry.title || name}」整个文件夹（含附件 / 版本），删除后无法恢复。确定继续？`, '彻底删除', async () => {
+        try {
+          const r = await api('/trash/purge', { method: 'POST', body: JSON.stringify({ name, library_id: state.curLib || '' }) });
+          toast(`已彻底删除「${r.title || name}」`);
+          await reloadAfterTrash();
+          await openTrashModal();
+        } catch (e) { toast(e.message); }
+      });
+    }
+  });
+  const emptyBtn = $('#trashEmptyBtn');
+  if (emptyBtn) emptyBtn.onclick = () => {
+    confirmBox('清空回收站', `将彻底删除当前库回收站里的 ${entries.length} 个条目（${fmtSize(totalSize)}，含附件 / 版本），清空后无法恢复。确定继续？`, '清空回收站', async () => {
+      try {
+        const r = await api('/trash/empty', { method: 'POST', body: JSON.stringify({ library_id: state.curLib || '' }) });
+        toast(`已清空回收站（${r.removed || 0} 个条目）`);
+        await reloadAfterTrash();
+        await openTrashModal();
+      } catch (e) { toast(e.message); }
+    });
+  };
+}
+
 /* ---------- 弹窗基础 ---------- */
 function modal(inner, cls) {
   const root = $('#modalRoot');
@@ -4419,12 +3487,99 @@ function confirmBox(title, text, okText, onOk) {
   $('#cfOk').onclick = () => { const cb = onOk; closeModal(); if (cb) cb(); };
 }
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { closeItemMenu(); closeModal(); }
+  /* 右键菜单用捕获阶段：详情里的正文编辑器 / 浮层在 Esc 时会 stopPropagation，不能让它把菜单的 Esc 吞掉 */
+  if (e.key === 'Escape') { closeItemMenu(); closeDirMenu(); closeAttMenu(); }
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeItemMenu(); closeDirMenu(); closeAttMenu(); closeModal(); }
   if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); const q = $('#qInput'); if (q) { q.focus(); q.select(); } }
 });
 
 /* ---------- 事件绑定与启动 ---------- */
+/* ---------- v0.20.8：详情栏「回到顶部」悬浮图标 ----------
+   浏览超过一页（#detailPane 滚动距离 scrollTop > 可视高度 clientHeight）时在详情栏右下角显示；
+   点击后平滑回到顶部并立即隐藏（回顶动画期间用 backTopJump 抑制 scroll 事件再次把它显示出来）。
+   按钮在详情栏外（fixed 定位），位置按 #detailPane 的实测矩形写 right / bottom；首页 / 日志 / 图谱等不显示详情栏的视图里自动隐藏。 */
+let backTopJump = false;
+function updateBackTop() {
+  const btn = $('#backTop'), pane = $('#detailPane');
+  if (!btn || !pane) return;
+  if (backTopJump && pane.scrollTop <= 0) backTopJump = false;
+  const rect = pane.getBoundingClientRect();
+  const paneVisible = !pane.hidden && rect.width > 0 && rect.height > 0;
+  const overPage = paneVisible && pane.scrollTop > pane.clientHeight && !backTopJump;
+  if (!overPage) { btn.hidden = true; return; }
+  btn.style.right = (Math.max(12, Math.round(window.innerWidth - rect.right) + 22)) + 'px';
+  btn.style.bottom = (Math.max(12, Math.round(window.innerHeight - rect.bottom) + 26)) + 'px';
+  btn.hidden = false;
+}
+function backTopClick() {
+  const pane = $('#detailPane'), btn = $('#backTop');
+  if (!pane) return;
+  backTopJump = true;
+  if (btn) btn.hidden = true;
+  try { pane.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { pane.scrollTop = 0; }
+  if (pane.scrollTop <= 0) backTopJump = false;
+  updateBackTop();
+}
+function bindBackTop() {
+  if (bindBackTop._bound) return;
+  const btn = $('#backTop'), pane = $('#detailPane');
+  if (!btn || !pane) return;
+  bindBackTop._bound = true;
+  btn.addEventListener('click', backTopClick);
+  pane.addEventListener('scroll', updateBackTop, { passive: true });
+  window.addEventListener('resize', updateBackTop);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(updateBackTop);
+    ro.observe(pane);
+    const detail = $('#detail'); if (detail) ro.observe(detail);
+  }
+}
+/* ---------- 2026-12-29：三栏折叠开关 ----------
+   ① 左侧导航 #btnSideMini：精简图标模式（不是隐藏：隐藏名称、宽度收窄到只放得下图标）→ #appWin.side-mini
+   ② 列表栏 #btnListFold / #btnListUnfold：收起列表（留窄条展开按钮，把宽度让给阅读区）→ #workspace.list-collapsed
+   ③ 右侧边栏 #btnSideHide：只隐藏 / 展开大纲、附件等侧栏模块（批注栏不在此列，由工具栏「显示/隐藏批注」独立控制）→ #detail.side-hidden
+   三个偏好都记在 localStorage，刷新与切换条目后保持；批注显隐偏好由 reading-annotations.js 记在 gx_annot_shown（默认不显示）。 */
+function _gxLsGet(k) { try { return localStorage.getItem(k) === '1'; } catch (e) { return false; } }
+function _gxLsSet(k, v) { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) { /* 存储不可用时仅本次生效 */ } }
+function sideMiniState() { if (typeof state.sideMini !== 'boolean') state.sideMini = _gxLsGet('gx_side_mini'); return state.sideMini; }
+function syncSideMini() {
+  const app = $('#appWin'), btn = $('#btnSideMini'), on = sideMiniState();
+  if (app) app.classList.toggle('side-mini', on);
+  if (!btn) return;
+  btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+  btn.title = on ? '展开侧栏（恢复文字导航）' : '折叠侧栏（精简为图标）';
+  btn.setAttribute('aria-label', btn.title);
+  const tx = btn.querySelector('.smb-tx'); if (tx) tx.textContent = on ? '展开' : '收起';
+}
+function toggleSideMini() { state.sideMini = !sideMiniState(); _gxLsSet('gx_side_mini', state.sideMini); syncSideMini(); }
+function listFoldState() { if (typeof state.listFolded !== 'boolean') state.listFolded = _gxLsGet('gx_list_folded'); return state.listFolded; }
+function syncListFold() {
+  const ws = $('#workspace'), btn = $('#btnListFold'), on = listFoldState();
+  if (ws) ws.classList.toggle('list-collapsed', on);
+  if (!btn) return;
+  btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+  btn.title = on ? '展开列表栏' : '折叠列表栏（收起，把宽度让给阅读区）';
+}
+function toggleListFold() { state.listFolded = !listFoldState(); _gxLsSet('gx_list_folded', state.listFolded); syncListFold(); }
+function rightHideState() { if (typeof state.rightHidden !== 'boolean') state.rightHidden = _gxLsGet('gx_right_hidden'); return state.rightHidden; }
+function syncRightHide() {
+  const det = $('#detail'), btn = $('#btnSideHide'), on = rightHideState();
+  if (det) det.classList.toggle('side-hidden', on);
+  if (!btn) return;
+  btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+  btn.title = on ? '展开右侧边栏（大纲、附件等侧栏模块）' : '隐藏右侧边栏（只收起大纲、附件等侧栏模块，不影响批注）';
+  const tx = btn.querySelector('.tf-tx'); if (tx) tx.textContent = on ? '展开侧边' : '隐藏侧边';
+  const use = btn.querySelector('use'); if (use) use.setAttribute('href', on ? '#i-eye' : '#i-eye-off');
+}
+function toggleRightHide() { state.rightHidden = !rightHideState(); _gxLsSet('gx_right_hidden', state.rightHidden); syncRightHide(); }
+
 function bind() {
+  bindBackTop();
+  if ($('#btnSideMini')) $('#btnSideMini').onclick = toggleSideMini;
+  if ($('#btnListFold')) $('#btnListFold').onclick = toggleListFold;
+  if ($('#btnListUnfold')) $('#btnListUnfold').onclick = toggleListFold;
   /* 顶栏：知识库切换 */
   $('#libSelect').onchange = e => {
     /* v0.15.0（P0-2）：切换知识库同样走未保存守卫 —— 办公嵌入编辑器 / 图文编辑有未保存修改时先三选一；
@@ -4463,16 +3618,12 @@ function bind() {
   if (qInput) qInput.oninput = () => { if (gclear) gclear.hidden = !qInput.value; };
   if (gclear) gclear.onclick = async () => { if (qInput) qInput.value = ''; gclear.hidden = true; try { await loadItems(); if (qInput) qInput.focus(); } catch (e) { toast(e.message); } };
   $('#btnAi').onclick = () => openAiModal().catch(e => toast(e.message));
-  /* 侧栏导航（原型 v5：导入 + 导航项 + 设置 + 分类入口 + 底部存储卡） */
+  /* 侧栏导航（原型 v5：导入 + 导航项 + 设置 + 底部存储卡；v0.20.4 起目录树已移入右侧列表栏，侧栏不再出现目录） */
   $('#btnImport').onclick = openImportModal;
   $('#sideNav').addEventListener('click', async e => {
-    const cat = e.target.closest('.v5n-cat[data-cat]');
-    if (cat) {
-      const c = cat.dataset.cat || '';
-      state.cat = (state.cat === c && !!c) ? '' : c; state.tag = ''; state.q = '';
-      applyItemFilter(); renderListFilters(); renderList(); renderSideCats(); updateShell();
-      return;
-    }
+    /* v0.39.0：快捷启动（自定义添加的软件入口） */
+    const scBtn = e.target.closest('[data-shortcut-id]');
+    if (scBtn) { await launchNavShortcut({ id: scBtn.dataset.shortcutId }, scBtn); return; }
     const nav = e.target.closest('.v5n-item[data-view]');
     if (nav) {
       const v0 = nav.dataset.view;
@@ -4482,6 +3633,7 @@ function bind() {
         else if (v === 'inbox') { switchView('inbox'); await loadItems(); }
         else if (v === 'ai') await openAiModal();
         else if (v === 'log') await openLogsModal();
+        else if (v === 'trash') await openTrashModal();
         else if (v === 'spec') openSpecModal();
         else switchView(v);
       } catch (err) { toast(err.message); }
@@ -4505,13 +3657,34 @@ function bind() {
   $('#listFilters').addEventListener('click', e => {
     const b = e.target.closest('[data-action]'); if (!b) return;
     const act = b.dataset.action;
-    if (act === 'onlywl') { state.onlyWl = !state.onlyWl; applyItemFilter(); renderListFilters(); renderList(); renderSideCats(); updateShell(); }
+    if (act === 'onlywl') { state.onlyWl = !state.onlyWl; applyItemFilter(); renderListFilters(); renderList(); updateShell(); }
     else if (act === 'tag') { const t = b.dataset.tag || ''; filterByTag(state.tag && state.tag.toLowerCase() === t.toLowerCase() ? '' : t).catch(err => toast(err.message)); }
-    else if (act === 'clearFilter') { state.tag = ''; state.cat = ''; state.secFilter = ''; state.onlyWl = false; applyItemFilter(); renderListFilters(); renderList(); renderSideCats(); updateShell(); }
+    else if (act === 'clearFilter') { state.tag = ''; state.cat = ''; state.secFilter = ''; state.onlyWl = false; applyItemFilter(); renderListFilters(); renderList(); updateShell(); }
   });
-  /* 列表（勾选 / 打开 / 右键菜单） */
+  /* 列表栏 = 目录树 + 条目（v0.20.4）：目录展开 / 折叠 / 新建子目录 / 新建目录 / 根行「全部」展开全部 */
   const listBox = $('#list');
   listBox.addEventListener('click', e => {
+    const dsel = e.target.closest('[data-dir-sel]');
+    if (dsel) { e.stopPropagation(); handleDirSelAct(dsel.dataset.dirSel); return; }
+    const dtog = e.target.closest('[data-dir-toggle]');
+    if (dtog) { e.stopPropagation(); dirToggle(dtog.dataset.dirToggle); return; }
+    const dnewSub = e.target.closest('[data-dir-new-sub]');
+    if (dnewSub) { openDirCreateModal(dnewSub.dataset.dirNewSub); return; }
+    const dnew = e.target.closest('[data-dir-new]');
+    if (dnew) { openDirCreateModal(''); return; }
+    const dfolder = e.target.closest('.dir-row[data-dir-path]');
+    if (dfolder) {
+      /* v0.27.1：点目录标题 = 展开 / 折叠它的下级结构（其它目录照常显示，不进入、不筛选）；空目录点了不动作 */
+      if (!dfolder.querySelector('.dir-caret.is-empty')) dirToggle(dfolder.dataset.dirPath || '');
+      return;
+    }
+    const dall = e.target.closest('.dir-row[data-dir-all]');
+    if (dall) {
+      /* v0.27.1：「全部」= 展开全部目录 + 清空筛选 / 搜索（收件箱里点它回到全部知识） */
+      if (state.view === 'inbox') { state.view = 'library'; setWorkspaceMode(); }
+      state.cat = ''; state.tag = ''; state.dirClosed = {}; saveDirClosed(); clearListSearch();
+      applyItemFilter(); renderListFilters(); renderList(); updateShell(); return;
+    }
     const sel = e.target.closest('[data-action="sel"]');
     if (sel) { toggleCheck(sel.dataset.id); return; }
     /* v0.16.0：列表星标（只改本机收藏，不打开条目） */
@@ -4526,18 +3699,65 @@ function bind() {
     const op = e.target.closest('[data-action="open"]');
     if (op) openItem(op.dataset.id);
   });
+  /* 右键：目录行 → 新建子目录 / 重命名 / 删除；根行 → 新建目录 / 只看全部；条目行 → 条目菜单（含移动到目录 / 移到未分类） */
   listBox.addEventListener('contextmenu', e => {
+    const drow = e.target.closest('.dir-row[data-dir-path]');
+    if (drow) { e.preventDefault(); openDirMenu('dir', drow.dataset.dirPath, e.clientX, e.clientY); return; }
+    const droot = e.target.closest('.dir-row[data-dir-all]');
+    if (droot) { e.preventDefault(); openDirMenu('root', '', e.clientX, e.clientY); return; }
     const row = e.target.closest('.list-row[data-id]');
     if (!row) return;
     e.preventDefault();
     openItemMenu(row.dataset.id, e.clientX, e.clientY);
   });
+  /* 拖拽：把列表里的条目拖到目录行 / 根行「全部」（= 移出目录回未分类）；锁定条目不可拖 */
+  listBox.addEventListener('dragstart', e => {
+    const row = e.target.closest && e.target.closest('.list-row[data-id]');
+    if (!row) return;
+    const it = itemById(row.dataset.id);
+    if (!it || it.locked) { e.preventDefault(); return; }
+    state._dragItem = row.dataset.id;
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', state._dragItem); } catch (err) { /* 兼容 */ }
+    row.classList.add('is-dragging');
+  });
+  listBox.addEventListener('dragend', () => {
+    state._dragItem = null;
+    listBox.querySelectorAll('.is-dragging, .drop-hover').forEach(x => x.classList.remove('is-dragging', 'drop-hover'));
+  });
+  listBox.addEventListener('dragover', e => {
+    if (!state._dragItem) return;
+    const row = e.target.closest && e.target.closest('.dir-row[data-dir-path], .dir-row[data-dir-all]');
+    if (!row) return;
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = 'move'; } catch (err) { /* 兼容 */ }
+    listBox.querySelectorAll('.drop-hover').forEach(x => { if (x !== row) x.classList.remove('drop-hover'); });
+    row.classList.add('drop-hover');
+  });
+  listBox.addEventListener('dragleave', e => {
+    const row = e.target.closest && e.target.closest('.dir-row');
+    if (row && !(e.relatedTarget && row.contains(e.relatedTarget))) row.classList.remove('drop-hover');
+  });
+  listBox.addEventListener('drop', e => {
+    const row = e.target.closest && e.target.closest('.dir-row[data-dir-path], .dir-row[data-dir-all]');
+    const id = state._dragItem;
+    listBox.querySelectorAll('.is-dragging, .drop-hover').forEach(x => x.classList.remove('is-dragging', 'drop-hover'));
+    state._dragItem = null;
+    if (!row || !id) return;
+    e.preventDefault();
+    let tp = row.hasAttribute('data-dir-path') ? (row.dataset.dirPath || '') : '';
+    if (tp === '未分类') tp = '';
+    moveItemToDir(id, tp);
+  });
   document.addEventListener('mousedown', e => {
     const m = $('#ctxMenu');
     if (m && !m.contains(e.target)) closeItemMenu();
+    const dm = $('#dirMenu');
+    if (dm && !dm.contains(e.target)) closeDirMenu();
+    const am = $('#attCtxMenu');
+    if (am && !am.contains(e.target)) closeAttMenu();
   }, true);
-  window.addEventListener('resize', closeItemMenu);
-  window.addEventListener('blur', closeItemMenu);
+  window.addEventListener('resize', closeDirMenu);
+  window.addEventListener('blur', closeDirMenu);
   if ($('#listScroll')) $('#listScroll').addEventListener('scroll', closeItemMenu, { passive: true });
   /* 多选：浏览器式页签栏 + 批量条 */
   $('#v5TabBar').addEventListener('click', e => {
@@ -4579,10 +3799,131 @@ function bind() {
     if (e.key === 'Escape' && findSt.open) closeFindBar();
   });
 }
+/* 独立脚本（如 fault-panel.js）与本文件分属不同作用域；v0.30.0 起交给 modules/faults.js 统一登记 UI 底座。 */
+installFaultBridge({ api, modal, closeModal, toast, state });
+
+/* v0.35.0：正文工具栏「提取问答」完成回调（v0.40.0：启动插件不再隐藏主界面）
+   - 页面轮询 launch-status（body-edit.js），插件窗口关闭（提取完成）后派发 gx:qa-extract-done；
+   - 桌面端 onExtractDone 只作为旧版 hideForExtract 流程的兼容入口，同样转成 gx:qa-extract-done。
+   刷新条目列表（保留当前筛选）与正在看的条目（提取可能新增条目或回填附件），再给一句反馈。 */
+async function onQaExtractDone(d) {
+  try { await refreshItems(); } catch (e) { /* 列表刷新失败不影响其它刷新 */ }
+  try { if (state.item && state.item.id) await reloadLatestItem(state.item.id); } catch (e) { /* 当前条目刷新失败忽略 */ }
+  toast('提取问答已完成，已刷新列表与当前正文');
+}
+window.addEventListener('gx:qa-extract-done', (e) => { onQaExtractDone((e && e.detail) || {}); });
+if (window.guixuDesktop && typeof window.guixuDesktop.onExtractDone === 'function') {
+  window.guixuDesktop.onExtractDone((d) => {
+    window.dispatchEvent(new CustomEvent('gx:qa-extract-done', { detail: Object.assign({ via: 'desktop' }, d || {}) }));
+  });
+}
+/* ═══ MCP 桥接状态：顶栏三灯 + 点开明细；只读状态，不接触令牌或配置 ═══ */
+const MCP_BRIDGE_UI = { open: false, busy: false, updatedAt: 0, data: null, error: null };
+const MCP_BRIDGE_META = [
+  { id: 'stdio', name: '本地 stdio' },
+  { id: 'remote', name: '远程 HTTP' },
+  { id: 'agent', name: '智能体任务桥' },
+];
+const MCP_BRIDGE_STATE = { ready: '就绪', idle: '待命', active: '执行中', off: '未启用', degraded: '未运行', unknown: '状态未知' };
+function mcpBridgeDetail(b) {
+  const n = v => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0; };
+  if (b.id === 'stdio') return b.state === 'ready' ? `已注册 ${n(b.tools)} 个工具 · 等待本机宿主接入` : b.state === 'degraded' ? '私有网关未就绪，请检查服务状态' : '本机 stdio 桥接状态未知';
+  if (b.id === 'remote') return b.state === 'ready' ? '已挂载到 /mcp · Streamable HTTP + OAuth 2.1' : b.state === 'off' ? '未挂载 · 可通过 GUIXU_MCP_REMOTE_ENABLED=1 启用' : '远程桥接状态未知';
+  if (b.id === 'agent') return b.state === 'active' ? `正在处理 ${n(b.active_tasks)} 个任务 · 已启用 ${n(b.enabled_agents)} 个智能体` : b.state === 'idle' ? `任务队列空闲 · 已启用 ${n(b.enabled_agents)} 个智能体` : b.state === 'degraded' ? '后台任务线程未运行，请检查服务日志' : '智能体任务桥状态未知';
+  return MCP_BRIDGE_STATE[b.state] || '状态未知';
+}
+function renderMcpBridges(data) {
+  const box = $('#mcpBridges'), chip = $('#mcpChip'), rows = $('#mcpRows'), foot = $('#mcpPopFoot');
+  if (!box || !chip || !rows) return;
+  const src = data && Array.isArray(data.bridges) ? data.bridges : [];
+  const items = MCP_BRIDGE_META.map(meta => {
+    const raw = src.find(b => b && b.id === meta.id) || {};
+    return Object.assign({}, raw, { id: meta.id, name: meta.name, state: MCP_BRIDGE_STATE[raw.state] ? raw.state : 'unknown' });
+  });
+  const by = Object.fromEntries(items.map(b => [b.id, b]));
+  let level = 'ready', sum = '就绪';
+  if (items.some(b => b.state === 'degraded')) { level = 'degraded'; sum = '需检查'; }
+  else if (by.agent.state === 'active') { level = 'active'; sum = '执行中'; }
+  else if (items.every(b => b.state === 'unknown')) { level = 'unknown'; sum = '状态未知'; }
+  box.dataset.level = level;
+  $('#mcpSum').textContent = sum;
+  box.querySelectorAll('#mcpLights i').forEach(light => { light.dataset.state = by[light.dataset.bridge] ? by[light.dataset.bridge].state : 'unknown'; });
+  rows.innerHTML = items.map(b => `<div class="mcp-row" data-state="${esc(b.state)}"><i class="mcp-dot" data-state="${esc(b.state)}"></i><div class="mcp-row-tx"><div class="mcp-row-title"><b>${esc(b.name)}</b><span class="mcp-row-state">${esc(MCP_BRIDGE_STATE[b.state])}</span></div><span class="mcp-row-desc">${esc(mcpBridgeDetail(b))}</span></div></div>`).join('');
+  const summary = items.map(b => `${b.name}：${MCP_BRIDGE_STATE[b.state]}`).join('；');
+  chip.title = `MCP 桥接状态 — ${summary}。点击查看明细`;
+  chip.setAttribute('aria-label', `MCP 桥接状态：${summary}。点击查看明细`);
+  const d = new Date(MCP_BRIDGE_UI.updatedAt); const p = v => String(v).padStart(2, '0');
+  foot.textContent = `更新于 ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())} · 仅显示桥接能力与任务计数，不含令牌或账号凭据。`;
+}
+function renderMcpBridgeError(err) {
+  const box = $('#mcpBridges'), chip = $('#mcpChip'), rows = $('#mcpRows'), foot = $('#mcpPopFoot');
+  if (!box || !chip || !rows) return;
+  const notLoaded = err && (err.status === 404 || err.code === 'not_loaded'), noBridge = err && err.code === 'no_bridges';
+  let reason = '无法连接本地服务，请确认服务正在运行后重试。';
+  if (notLoaded) reason = '当前服务尚未加载 MCP 桥接接口，请更新并重启服务。';
+  else if (noBridge) reason = '当前服务未提供 MCP 桥接信息，请更新服务后重试。';
+  else if (err && err.message && err.message !== '请求超时：本地服务未响应') reason = err.message;
+  box.dataset.level = notLoaded || noBridge ? 'unknown' : 'degraded';
+  $('#mcpSum').textContent = notLoaded ? '未加载' : noBridge ? '待确认' : '不可用';
+  box.querySelectorAll('#mcpLights i').forEach(light => { light.dataset.state = 'unknown'; });
+  rows.innerHTML = `<div class="mcp-row is-error"><b>无法获取桥接状态</b><p>${esc(reason)}</p></div>`;
+  chip.title = `MCP 桥接状态读取失败：${reason}`;
+  chip.setAttribute('aria-label', chip.title);
+  foot.textContent = '无法确认状态不代表桥接已关闭；请确认本地服务后点击右上角刷新。';
+}
+async function loadMcpBridges() {
+  if (MCP_BRIDGE_UI.busy) return;
+  const box = $('#mcpBridges'), refresh = $('#mcpRefresh');
+  if (!box) return;
+  MCP_BRIDGE_UI.busy = true;
+  box.classList.add('is-loading'); box.setAttribute('aria-busy', 'true');
+  if (refresh) refresh.disabled = true;
+  try {
+    const d = await api('/mcp/status', { timeout: 5000 });
+    if (!d || !d.data || !Array.isArray(d.data.bridges)) { const e = new Error('当前服务未提供 MCP 桥接信息'); e.code = 'no_bridges'; throw e; }
+    MCP_BRIDGE_UI.data = d.data; MCP_BRIDGE_UI.error = null; MCP_BRIDGE_UI.updatedAt = Date.now();
+    renderMcpBridges(d.data);
+  } catch (e) {
+    MCP_BRIDGE_UI.data = null; MCP_BRIDGE_UI.error = e;
+    renderMcpBridgeError(e);
+  } finally {
+    MCP_BRIDGE_UI.busy = false;
+    box.classList.remove('is-loading'); box.removeAttribute('aria-busy');
+    if (refresh) refresh.disabled = false;
+  }
+}
+function setMcpBridgesOpen(open) {
+  const box = $('#mcpBridges'), chip = $('#mcpChip'), pop = $('#mcpPopover');
+  if (!box || !chip || !pop) return;
+  MCP_BRIDGE_UI.open = !!open;
+  pop.hidden = !open; box.classList.toggle('open', !!open);
+  chip.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function initMcpBridges() {
+  const box = $('#mcpBridges'), chip = $('#mcpChip'), refresh = $('#mcpRefresh'), rows = $('#mcpRows');
+  if (!box || !chip || !refresh) return;
+  if (rows) rows.setAttribute('aria-live', 'polite');
+  chip.addEventListener('click', () => { setMcpBridgesOpen(!MCP_BRIDGE_UI.open); if (MCP_BRIDGE_UI.open) loadMcpBridges(); });
+  refresh.addEventListener('click', e => { e.stopPropagation(); loadMcpBridges(); });
+  document.addEventListener('click', e => { if (MCP_BRIDGE_UI.open && !box.contains(e.target)) setMcpBridgesOpen(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && MCP_BRIDGE_UI.open) { setMcpBridgesOpen(false); chip.focus(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadMcpBridges(); });
+  loadMcpBridges();
+  setInterval(() => { if (!document.hidden) loadMcpBridges(); }, 20000);
+}
+/* v0.30.0：ES Module 拆分后，把原先「全局脚本」时代挂在全局作用域的名字统一挂回 window，
+   供仍按经典脚本加载的模块（office-*.js / body-edit.js / fault-panel.js / reader.js 等）按原名使用。 */
+(function gxBridgeGlobals() {
+  const own = { state: state, TYPES: TYPES, CATS: CATS, SEC_DESC: SEC_DESC, EV_LABEL: EV_LABEL, ACTIONS: ACTIONS, WL_TEXT: WL_TEXT, SEC: SEC, EL_TYPE: EL_TYPE, $: $, reqToken: reqToken, reqStale: reqStale, invalidateDetailRequests: invalidateDetailRequests, favKey: favKey, favList: favList, isFav: isFav, toggleFav: toggleFav, esc: esc, fmtTime: fmtTime, toast: toast, api: api, once: once, wlDot: wlDot, secBadge: secBadge, shortDate: shortDate, typeOf: typeOf, typeIc: typeIc, curLibObj: curLibObj, plainChars: plainChars, chunkCount: chunkCount, hl: hl, loadLibs: loadLibs, loadSettings: loadSettings, NAV_ENTRIES: NAV_ENTRIES, navHiddenSet: navHiddenSet, loadNavSettings: loadNavSettings, applyNavSettings: applyNavSettings, renderSideShortcuts: renderSideShortcuts, launchNavShortcut: launchNavShortcut, hasExePick: hasExePick, pickExeInto: pickExeInto, patchNavSettings: patchNavSettings, navPaneHtml: navPaneHtml, bindNavPane: bindNavPane, loadItems: loadItems, sortItemsForList: sortItemsForList, dirNormCat: dirNormCat, inDirCat: inDirCat, applyItemFilter: applyItemFilter, renderListFilters: renderListFilters, filterByTag: filterByTag, doSearch: doSearch, itemRowHtml: itemRowHtml, emptyListHtml: emptyListHtml, renderList: renderList, openItem: openItem, reloadLatestItem: reloadLatestItem, itemById: itemById, fmtSize: fmtSize, downloadBlob: downloadBlob, closeItemMenu: closeItemMenu, openItemMenu: openItemMenu, exportItemById: exportItemById, runItemAction: runItemAction, NEWFILE_KINDS: NEWFILE_KINDS, openNewDocModal: openNewDocModal, openNewFileModal: openNewFileModal, buildNewFilePop: buildNewFilePop, closeNewFilePop: closeNewFilePop, openNewFilePop: openNewFilePop, toggleNewFilePop: toggleNewFilePop, onNewFilePick: onNewFilePick, leaveBodyEditForEmbed: leaveBodyEditForEmbed, mountBodyEdit: mountBodyEdit, revealStage: revealStage, openBlockEditor: openBlockEditor, openOfficeItem: openOfficeItem, insertOfficeBlock: insertOfficeBlock, onBodyMenu: onBodyMenu, onOfficeEmbedClosed: onOfficeEmbedClosed, bindBodyOfficeActs: bindBodyOfficeActs, SUM_ST: SUM_ST, REL_TEXT: REL_TEXT, itemJson: itemJson, copyText: copyText, fallbackCopy: fallbackCopy, refreshItems: refreshItems, patchItem: patchItem, changeSec: changeSec, exportItem: exportItem, exportNoteHtml: exportNoteHtml, openNoteModal: openNoteModal, openWlModal: openWlModal, openUnprotectModal: openUnprotectModal, runEgressCheck: runEgressCheck, renderReport: renderReport, openNewModal: openNewModal, openEditModal: openEditModal, openImportModal: openImportModal, AI_BLOCK: AI_BLOCK, AI_REASON: AI_REASON, AI_PROVIDER: AI_PROVIDER, aiState: aiState, AIP_COLS: AIP_COLS, AIP_EXT_KIND: AIP_EXT_KIND, AIP_KIND_LB: AIP_KIND_LB, AIP_KIND_CLS: AIP_KIND_CLS, AIP_ACCEPT: AIP_ACCEPT, aipKindOf: aipKindOf, aipFmtSize: aipFmtSize, aipKbExt: aipKbExt, aipPoolEntries: aipPoolEntries, aipSlotTotal: aipSlotTotal, aipSlotHtml: aipSlotHtml, aipPoolHtml: aipPoolHtml, aiRerender: aiRerender, aipAddFiles: aipAddFiles, aiBackView: aiBackView, aiNewState: aiNewState, enterAiPage: enterAiPage, openAiModal: openAiModal, closeAiPage: closeAiPage, aiRefresh: aiRefresh, renderAiModal: renderAiModal, applyZoom: applyZoom, renderSideStore: renderSideStore, dirClosedKey: dirClosedKey, loadDirClosed: loadDirClosed, saveDirClosed: saveDirClosed, dirToggle: dirToggle, dirFilterOn: dirFilterOn, dirTree: dirTree, dirFindNode: dirFindNode, dirNodeHtml: dirNodeHtml, checkedItemIds: checkedItemIds, dirSelToolsHtml: dirSelToolsHtml, renderDirTreeHtml: renderDirTreeHtml, clearListSearch: clearListSearch, selectDir: selectDir, openDirCreateModal: openDirCreateModal, openDirRenameModal: openDirRenameModal, confirmDeleteDir: confirmDeleteDir, moveItemToDir: moveItemToDir, openDirPicker: openDirPicker, handleDirSelAct: handleDirSelAct, batchDeleteSelected: batchDeleteSelected, openDirPickerBatch: openDirPickerBatch, batchMoveSelected: batchMoveSelected, batchExportSelected: batchExportSelected, closeDirMenu: closeDirMenu, openDirMenu: openDirMenu, updateShell: updateShell, setWorkspaceMode: setWorkspaceMode, ensureLibraryView: ensureLibraryView, switchView: switchView, loadWorkbench: loadWorkbench, renderWorkbench: renderWorkbench, GX: GX, GX_DEFAULT_KW: GX_DEFAULT_KW, GX_NS: GX_NS, GX_SCOPE_TEXT: GX_SCOPE_TEXT, GX_SAMPLE_WORDS: GX_SAMPLE_WORDS, gxScopeText: gxScopeText, gxTruncate: gxTruncate, gxResolveLocal: gxResolveLocal, gxUrl: gxUrl, gxSvgEl: gxSvgEl, gxMatchText: gxMatchText, graphLayout: graphLayout, graphLabelPos: graphLabelPos, graphEdgeXY: graphEdgeXY, graphTipHide: graphTipHide, graphShowTip: graphShowTip, graphSetHover: graphSetHover, graphApplyView: graphApplyView, graphZoomBy: graphZoomBy, graphFit: graphFit, graphUpdateNode: graphUpdateNode, graphDraw: graphDraw, graphChipsList: graphChipsList, renderGraphChips: renderGraphChips, updateGraphMatch: updateGraphMatch, graphSkeleton: graphSkeleton, renderGraphView: renderGraphView, loadGraphView: loadGraphView, graphRun: graphRun, graphSubmit: graphSubmit, graphOpenFile: graphOpenFile, graphMoveTick: graphMoveTick, graphEndDrag: graphEndDrag, bindGraphStage: bindGraphStage, bindGraphWrap: bindGraphWrap, graphSvgString: graphSvgString, gxDownloadBlob: gxDownloadBlob, graphExport: graphExport, toggleCheck: toggleCheck, renderTabBar: renderTabBar, renderBatchBar: renderBatchBar, openSpecModal: openSpecModal, openLogsModal: openLogsModal, reloadAfterTrash: reloadAfterTrash, openTrashModal: openTrashModal, modal: modal, closeModal: closeModal, confirmBox: confirmBox, backTopJump: backTopJump, updateBackTop: updateBackTop, backTopClick: backTopClick, bindBackTop: bindBackTop, _gxLsGet: _gxLsGet, _gxLsSet: _gxLsSet, sideMiniState: sideMiniState, syncSideMini: syncSideMini, toggleSideMini: toggleSideMini, listFoldState: listFoldState, syncListFold: syncListFold, toggleListFold: toggleListFold, rightHideState: rightHideState, syncRightHide: syncRightHide, toggleRightHide: toggleRightHide, bind: bind, onQaExtractDone: onQaExtractDone, MCP_BRIDGE_UI: MCP_BRIDGE_UI, MCP_BRIDGE_META: MCP_BRIDGE_META, MCP_BRIDGE_STATE: MCP_BRIDGE_STATE, mcpBridgeDetail: mcpBridgeDetail, renderMcpBridges: renderMcpBridges, renderMcpBridgeError: renderMcpBridgeError, loadMcpBridges: loadMcpBridges, setMcpBridgesOpen: setMcpBridgesOpen, initMcpBridges: initMcpBridges };
+  Object.assign(window, own, __gxDetail, __gxAttachments, __gxSettings, __gxFaults);
+})();
+
 (async function boot() {
   applyZoom(); bind();
+  initMcpBridges();
+  syncSideMini(); syncListFold(); syncRightHide();
   try {
-    await loadSettings(); await loadLibs();
+    await loadSettings(); await loadNavSettings(); await loadLibs();
     const qs = new URLSearchParams(location.search || '');
     const wantLib = qs.get('lib');
     if (wantLib && wantLib !== state.curLib) {
@@ -4594,7 +3935,19 @@ function bind() {
     await loadWorkbench();
     updateShell();
     const wantItem = qs.get('item');
-    if (wantItem) { switchView('library'); await loadItems(); await openItem(wantItem); }
+    if (wantItem) { switchView('library'); await loadItems(); await openItem(wantItem, { highlight: qs.get('highlight') || '' }); }
+    /* 深链参数：?item=ID&tab=summary 可直接落在总结页签（默认打开正文） */
+    const wantTab = qs.get('tab');
+    if (wantItem && state.item && (wantTab === 'summary' || wantTab === 'body') && state.detailTab !== wantTab) switchDetailTab(wantTab);
+    const wantView = qs.get('view');
+    if (wantView && ['tasks', 'cron', 'skills', 'reader', 'assist', 'ask', 'ai'].includes(wantView)) switchView(wantView);
+    if (window.GxAsk) window.GxAsk.init();
+    if (window.GxTasks) window.GxTasks.refreshBadge();
+    if (window.GxCron) window.GxCron.watch();
+    if (window.GxReader) window.GxReader.init();
     if (qs.get('settings')) openSettingsModal();
   } catch (e) { toast(e.message); }
 })();
+
+
+export { state, TYPES, CATS, SEC_DESC, EV_LABEL, ACTIONS, WL_TEXT, SEC, EL_TYPE, $, reqToken, reqStale, invalidateDetailRequests, favKey, favList, isFav, toggleFav, esc, fmtTime, toast, api, once, wlDot, secBadge, shortDate, typeOf, typeIc, curLibObj, plainChars, chunkCount, hl, loadLibs, loadSettings, NAV_ENTRIES, navHiddenSet, loadNavSettings, applyNavSettings, renderSideShortcuts, launchNavShortcut, hasExePick, pickExeInto, patchNavSettings, navPaneHtml, bindNavPane, loadItems, sortItemsForList, dirNormCat, inDirCat, applyItemFilter, renderListFilters, filterByTag, doSearch, itemRowHtml, emptyListHtml, renderList, openItem, reloadLatestItem, itemById, fmtSize, downloadBlob, closeItemMenu, openItemMenu, exportItemById, runItemAction, NEWFILE_KINDS, openNewDocModal, openNewFileModal, buildNewFilePop, closeNewFilePop, openNewFilePop, toggleNewFilePop, onNewFilePick, leaveBodyEditForEmbed, mountBodyEdit, revealStage, openBlockEditor, openOfficeItem, insertOfficeBlock, onBodyMenu, onOfficeEmbedClosed, bindBodyOfficeActs, SUM_ST, REL_TEXT, itemJson, copyText, fallbackCopy, refreshItems, patchItem, changeSec, exportItem, exportNoteHtml, openNoteModal, openWlModal, openUnprotectModal, runEgressCheck, renderReport, openNewModal, openEditModal, openImportModal, AI_BLOCK, AI_REASON, AI_PROVIDER, aiState, AIP_COLS, AIP_EXT_KIND, AIP_KIND_LB, AIP_KIND_CLS, AIP_ACCEPT, aipKindOf, aipFmtSize, aipKbExt, aipPoolEntries, aipSlotTotal, aipSlotHtml, aipPoolHtml, aiRerender, aipAddFiles, aiBackView, aiNewState, enterAiPage, openAiModal, closeAiPage, aiRefresh, renderAiModal, applyZoom, renderSideStore, dirClosedKey, loadDirClosed, saveDirClosed, dirToggle, dirFilterOn, dirTree, dirFindNode, dirNodeHtml, checkedItemIds, dirSelToolsHtml, renderDirTreeHtml, clearListSearch, selectDir, openDirCreateModal, openDirRenameModal, confirmDeleteDir, moveItemToDir, openDirPicker, handleDirSelAct, batchDeleteSelected, openDirPickerBatch, batchMoveSelected, batchExportSelected, closeDirMenu, openDirMenu, updateShell, setWorkspaceMode, ensureLibraryView, switchView, loadWorkbench, renderWorkbench, GX, GX_DEFAULT_KW, GX_NS, GX_SCOPE_TEXT, GX_SAMPLE_WORDS, gxScopeText, gxTruncate, gxResolveLocal, gxUrl, gxSvgEl, gxMatchText, graphLayout, graphLabelPos, graphEdgeXY, graphTipHide, graphShowTip, graphSetHover, graphApplyView, graphZoomBy, graphFit, graphUpdateNode, graphDraw, graphChipsList, renderGraphChips, updateGraphMatch, graphSkeleton, renderGraphView, loadGraphView, graphRun, graphSubmit, graphOpenFile, graphMoveTick, graphEndDrag, bindGraphStage, bindGraphWrap, graphSvgString, gxDownloadBlob, graphExport, toggleCheck, renderTabBar, renderBatchBar, openSpecModal, openLogsModal, reloadAfterTrash, openTrashModal, modal, closeModal, confirmBox, backTopJump, updateBackTop, backTopClick, bindBackTop, _gxLsGet, _gxLsSet, sideMiniState, syncSideMini, toggleSideMini, listFoldState, syncListFold, toggleListFold, rightHideState, syncRightHide, toggleRightHide, bind, onQaExtractDone, MCP_BRIDGE_UI, MCP_BRIDGE_META, MCP_BRIDGE_STATE, mcpBridgeDetail, renderMcpBridges, renderMcpBridgeError, loadMcpBridges, setMcpBridgesOpen, initMcpBridges };

@@ -1,0 +1,194 @@
+{
+  "status": "approximate_bitmap_reconstruction_B",
+  "warning": "This is not a certified 1:1 original vector reconstruction. No original control points, exact radii, angles, line widths or source layers are available.",
+  "source_size_px": [
+    1536,
+    1536
+  ],
+  "coordinate_system": {
+    "canvas_u": [
+      100,
+      100
+    ],
+    "origin": "top-left",
+    "center_u": [
+      50,
+      50
+    ],
+    "scale_rule": "outer black bbox max dimension normalized to 100u"
+  },
+  "outer_ring_approx": {
+    "center_px": [
+      783.0,
+      783.75
+    ],
+    "outer_bbox_px": [
+      92,
+      108,
+      1383,
+      1349
+    ],
+    "fit_axes_px": [
+      1344.97,
+      1381.73
+    ],
+    "fit_angle_deg": 90.34,
+    "normalized_outer_diameter_u": 100.0,
+    "note": "The bitmap bbox is not perfectly square; exact outer circle must be verified from source."
+  },
+  "black_ratio": 0.3431629604763455,
+  "safe_area_u": {
+    "logo_height_u": 100,
+    "minimum_clearance_u": 25,
+    "canvas_with_safe_area_u": 150
+  },
+  "contours": [
+    {
+      "id": "P06",
+      "bbox_px": [
+        92,
+        108,
+        1383,
+        1349
+      ],
+      "area_px2": 1459415.5,
+      "ellipse_center_px": [
+        782.851,
+        783.755
+      ],
+      "axes_px": [
+        1344.965,
+        1381.733
+      ],
+      "angle_deg": 90.336,
+      "point_count": 3853,
+      "simplified_count": 312
+    },
+    {
+      "id": "P07",
+      "bbox_px": [
+        148,
+        165,
+        1271,
+        1236
+      ],
+      "area_px2": 1229905.0,
+      "ellipse_center_px": [
+        782.712,
+        783.658
+      ],
+      "axes_px": [
+        1233.615,
+        1269.475
+      ],
+      "angle_deg": 90.027,
+      "point_count": 3540,
+      "simplified_count": 293
+    },
+    {
+      "id": "P03",
+      "bbox_px": [
+        281,
+        279,
+        956,
+        822
+      ],
+      "area_px2": 492529.0,
+      "ellipse_center_px": [
+        729.062,
+        663.186
+      ],
+      "axes_px": [
+        691.53,
+        900.401
+      ],
+      "angle_deg": 68.766,
+      "point_count": 5062,
+      "simplified_count": 464
+    },
+    {
+      "id": "P01",
+      "bbox_px": [
+        273,
+        455,
+        1029,
+        835
+      ],
+      "area_px2": 219282.0,
+      "ellipse_center_px": [
+        768.878,
+        819.925
+      ],
+      "axes_px": [
+        863.872,
+        1003.22
+      ],
+      "angle_deg": 101.865,
+      "point_count": 3282,
+      "simplified_count": 252
+    },
+    {
+      "id": "P05",
+      "bbox_px": [
+        340,
+        329,
+        664,
+        727
+      ],
+      "area_px2": 107506.5,
+      "ellipse_center_px": [
+        644.662,
+        719.158
+      ],
+      "axes_px": [
+        544.447,
+        651.227
+      ],
+      "angle_deg": 170.05,
+      "point_count": 6533,
+      "simplified_count": 604
+    },
+    {
+      "id": "P02",
+      "bbox_px": [
+        504,
+        693,
+        734,
+        525
+      ],
+      "area_px2": 27262.0,
+      "ellipse_center_px": [
+        860.521,
+        802.611
+      ],
+      "axes_px": [
+        563.63,
+        997.446
+      ],
+      "angle_deg": 45.593,
+      "point_count": 1736,
+      "simplified_count": 142
+    },
+    {
+      "id": "P04",
+      "bbox_px": [
+        638,
+        627,
+        219,
+        230
+      ],
+      "area_px2": 9396.0,
+      "ellipse_center_px": [
+        755.05,
+        736.034
+      ],
+      "axes_px": [
+        188.175,
+        244.228
+      ],
+      "angle_deg": 45.938,
+      "point_count": 926,
+      "simplified_count": 90
+    }
+  ]
+}

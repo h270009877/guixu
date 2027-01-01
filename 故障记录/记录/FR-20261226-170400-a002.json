@@ -1,0 +1,42 @@
+{
+  "id": "FR-20261226-170400-a002",
+  "at": "2026-12-26T17:04:00+08:00",
+  "last_seen": "2026-12-26T17:04:00+08:00",
+  "source": "seed",
+  "category": "bat_encoding",
+  "signature": "bat_encoding_broken",
+  "title": "启动归墟.bat 中文乱码，cmd 把提示文字当命令执行",
+  "symptom": "双击 启动归墟.bat 后窗口报“'环境' 不是内部或外部命令”“'3' 不是内部或外部命令”等错误，脚本在 [1/3] 之前就退出，软件无法启动。",
+  "error_log": "'环境' is not recognized as an internal or external command,\noperable program or batch file.\n'3' is not recognized as an internal or external command,\noperable program or batch file.\n（cmd 以 cp936 解析 UTF-8 字节，换行/括号错位，把中文提示的碎片当成命令）",
+  "evidence": {
+    "file": "启动归墟.bat",
+    "wrong_encoding": "UTF-8 + chcp 65001",
+    "sys_codepage": 936,
+    "symptom_fragment": "'环境' is not recognized"
+  },
+  "resolution": {
+    "type": "seed",
+    "action": "convert_bat_to_gbk_crlf",
+    "steps": [
+      "把 启动归墟.bat 另存为 GBK（cp936）编码、CRLF 行尾，去掉 UTF-8 BOM",
+      "脚本首行用 chcp 936 >nul（不要用 chcp 65001 配 UTF-8 正文）",
+      "cmd /c 启动归墟.bat 实测输出中文正常、无解析错误"
+    ],
+    "result": "ok",
+    "notes": "Windows 中文系统 cmd 默认按 cp936 解析批处理；批处理文件应保持 GBK + CRLF。",
+    "verified_at": "2026-12-26T17:04:00+08:00"
+  },
+  "status": "resolved",
+  "occurrences": 1,
+  "attempts": 1,
+  "hits": 1,
+  "tags": [
+    "启动",
+    "BAT",
+    "乱码",
+    "编码",
+    "GBK"
+  ],
+  "related": [],
+  "app_version": "0.9.0"
+}

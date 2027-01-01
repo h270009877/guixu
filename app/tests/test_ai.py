@@ -80,6 +80,8 @@ class ChatHandler(BaseHTTPRequestHandler):
             return self._json(401, {"error": {"message": "invalid api key"}})
         if model == "plain-model":
             content = "这不是 JSON，只是一段普通文字结论。"
+        elif model == "huge-model":
+            content = "x" * 8192
         else:
             content = json.dumps({
                 "summary": "夹具模型分析结果",
@@ -176,8 +178,10 @@ def main():
               and s1.get("ai_model") == "test-model" and s1.get("ai_api_key_set") is True
               and s1.get("ai_api_key_masked") == "sk-****abcd" and SECRET_KEY not in r.text, (r.status_code, s1))
         cfg_file = os.path.join(data, "设置", "设置.json")
-        check("设置落盘含原始密钥（仅本地文件，不回传/不入日志）",
-              SECRET_KEY in read_text(cfg_file) and "ai_enabled" in read_text(cfg_file))
+        cfg_raw = read_text(cfg_file)
+        check("设置落盘：密钥不再以明文保存（v0.30.0 起为 DPAPI 密文 ai_api_key_enc，配置项仍在）",
+              SECRET_KEY not in cfg_raw and "ai_enabled" in cfg_raw
+              and ('"ai_api_key_enc": "dpapi:' in cfg_raw or '"ai_api_key_enc": "plain:' in cfg_raw))
         logs = c.get("/api/v1/logs?limit=200").json()["logs"]
         check("配置变更写入 ai_config_update 且日志不含密钥",
               any(x["action"] == "ai_config_update" for x in logs)
@@ -375,6 +379,25 @@ def main():
         tok = c.post("/api/v1/ai/confirm", json={"library_id": std_id, "item_ids": [A["id"]], "direction": "单条分析"}).json()["confirm_token"]
         r = c.post("/api/v1/ai/send", json={"confirm_token": tok, "confirm": True})
         check("认证失败 401 → 502 ai_auth_failed", r.status_code == 502 and r.json()["error"]["code"] == "ai_auth_failed", r.text[:140])
+
+        old_limit = gw.MAX_AI_RESPONSE_BYTES
+        gw.MAX_AI_RESPONSE_BYTES = 1024
+        try:
+            c.patch("/api/v1/settings", json={"ai_model": "huge-model"})
+            tok = c.post("/api/v1/ai/confirm", json={"library_id": std_id, "item_ids": [A["id"]],
+                                                      "direction": "单条分析"}).json()["confirm_token"]
+            n0 = chat_count()
+            r = c.post("/api/v1/ai/send", json={"confirm_token": tok, "confirm": True})
+            led_huge = c.get("/api/v1/ai/ledger?limit=3").json()
+            check("AI 响应体超过硬上限 → 502 ai_response_too_large，台账记 error，确认文件保留可重试",
+                  r.status_code == 502 and r.json()["error"]["code"] == "ai_response_too_large"
+                  and chat_count() == n0 + 1
+                  and (led_huge.get("entries") or [{}])[0].get("reason") == "ai_response_too_large"
+                  and os.path.exists(os.path.join(data, "AI", "待确认", tok + ".json")),
+                  (r.status_code, r.text[:160], chat_count()))
+        finally:
+            gw.MAX_AI_RESPONSE_BYTES = old_limit
+            c.patch("/api/v1/settings", json={"ai_model": "test-model"})
 
         # ---------- 8) mock provider（零网络） ----------
         r = c.patch("/api/v1/settings", json={"ai_provider": "mock", "ai_model": "mock-model"})

@@ -36,6 +36,16 @@ from core import Core                                  # noqa: E402
 PASS, FAIL = [], []
 
 
+
+def _gx_web_js(web_dir):
+    """v0.30.0：前端拆为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
+    paths = [os.path.join(web_dir, "app.js")]
+    mdir = os.path.join(web_dir, "modules")
+    if os.path.isdir(mdir):
+        paths += [os.path.join(mdir, _f) for _f in sorted(os.listdir(mdir)) if _f.endswith(".js")]
+    return "\n".join(open(_p, encoding="utf-8").read() for _p in paths)
+
+
 def check(name, cond, extra=""):
     (PASS if cond else FAIL).append(name)
     print(("PASS " if cond else "FAIL ") + name + (("  -> " + str(extra)[:300]) if (extra and not cond) else ""))
@@ -100,18 +110,18 @@ def main():
 
         # ================= 0) 静态断言 =================
         idx = rd_text(os.path.join(WEB, "index.html"))
-        js = rd_text(os.path.join(WEB, "app.js"))
+        js = _gx_web_js(WEB)
         ocs = rd_text(os.path.join(WEB, "office-core.js"))
         ocss = rd_text(os.path.join(WEB, "office.css"))
         router_src = rd_text(os.path.join(SERVER, "routers", "items.py"))
-        check("首页：v0.19.0 + 八份脚本 / 样式带版本参数（v0.13 新增 body-edit.js 图文编辑模式，v0.19 新增 office-board.js 画板）",
-              all(k in idx for k in ('v=0.19.0', 'href="/app.css?v=0.19.0"', 'src="/app.js?v=0.19.0"',
-                                     'href="/office.css?v=0.19.0"', 'src="/office-core.js?v=0.19.0"',
-                                     'src="/office-grid.js?v=0.19.0"', 'src="/office-canvas.js?v=0.19.0"',
-                                     'src="/office-chart.js?v=0.19.0"', 'src="/office-mind.js?v=0.19.0"',
-                                     'src="/office-board.js?v=0.19.0"', 'src="/body-edit.js?v=0.19.0"',
+        check("首页：v0.20.0 + 八份脚本 / 样式带版本参数（v0.13 新增 body-edit.js 图文编辑模式，v0.19 新增 office-board.js 画板）",
+              all(k in idx for k in ('v=0.20.0', 'href="/app.css?v=0.30.0"', 'src="/app.js?v=0.30.0"',
+                                     'href="/office.css?v=0.20.0"', 'src="/office-core.js?v=0.20.0"',
+                                     'src="/office-grid.js?v=0.20.0"', 'src="/office-canvas.js?v=0.20.0"',
+                                     'src="/office-chart.js?v=0.20.0"', 'src="/office-mind.js?v=0.20.0"',
+                                     'src="/office-board.js?v=0.20.0"', 'src="/body-edit.js?v=0.20.0"',
                                      'id="newFileDd"', 'id="newFilePop"',
-                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.19.0"'))
+                                     'href="/vendor/simple-mind-map/simpleMindMap.esm.min.css?v=0.20.0"'))
               and idx.index("/office-mind.js") < idx.index("/office-board.js") < idx.index("/body-edit.js"), "")
         check("app.js：列表栏「＋」弹出菜单（第一项新建知识文档 + 八类独立办公文件 /items/new-file）+ 新建知识文档弹窗 + 正文插入办公块（/office-blocks）+ 卡片渲染与事件绑定（v0.14.0 改走嵌入工作台）",
               all(k in js for k in ("openNewDocModal", "openNewFileModal(kind, forItemId)", "插入并开始编辑", "创建并打开",
@@ -393,6 +403,31 @@ def main():
         check("块保存：model 非对象 → 400 bad_model", r.status_code == 400 and ecode(r) == "bad_model", (r.status_code, r.text[:120]))
         r = c.put(f"/api/v1/items/{doc_id}/office-blocks/blk_nosuch99", json={"model": Ld["model"]})
         check("保存不存在的块 → 404 office_block_missing", r.status_code == 404 and ecode(r) == "office_block_missing", (r.status_code, r.text[:120]))
+
+        # 内联块保存可选携带保存动作开始时的条目版本。先校验，失败不得写入任何文件/提升版本；
+        # 不携带时保持旧客户端行为（上面的用例已覆盖）。
+        Ls0 = c.get(f"/api/v1/items/{doc_id}/office-blocks/{blocks['sheet']['id']}").json()
+        it0 = c.get(f"/api/v1/items/{doc_id}").json()["item"]
+        sig0 = Ls0["file_sig"]
+        r = c.put(f"/api/v1/items/{doc_id}/office-blocks/{blocks['sheet']['id']}",
+                  json={"model": Ls0["model"], "expected_version": Ls0["version"], "file_sig": sig0,
+                        "expected_item_version": it0["version"] - 1})
+        it_after_stale = c.get(f"/api/v1/items/{doc_id}").json()["item"]
+        Ls_after_stale = c.get(f"/api/v1/items/{doc_id}/office-blocks/{blocks['sheet']['id']}").json()
+        check("内联块保存：旧 expected_item_version → 409 version_conflict，条目/块版本与原件均不变（不能先 bump 再覆盖正文）",
+              r.status_code == 409 and ecode(r) == "version_conflict"
+              and it_after_stale["version"] == it0["version"]
+              and Ls_after_stale["version"] == Ls0["version"] and Ls_after_stale["file_sig"] == sig0,
+              (r.status_code, r.text[:120], it0["version"], it_after_stale["version"]))
+        r = c.put(f"/api/v1/items/{doc_id}/office-blocks/{blocks['sheet']['id']}",
+                  json={"model": Ls0["model"], "expected_version": Ls0["version"], "file_sig": sig0,
+                        "expected_item_version": "abc"})
+        check("内联块保存：expected_item_version 非整数 → 400 bad_request", r.status_code == 400 and ecode(r) == "bad_request", (r.status_code, r.text[:120]))
+        r = c.put(f"/api/v1/items/{doc_id}/office-blocks/{blocks['sheet']['id']}",
+                  json={"model": Ls0["model"], "expected_version": Ls0["version"], "file_sig": sig0,
+                        "expected_item_version": it0["version"]})
+        check("内联块保存：版本匹配 expected_item_version → 200 且 item_version 仅 +1（后续正文可使用本轮新版本）",
+              r.status_code == 200 and r.json().get("item_version") == it0["version"] + 1, (r.status_code, r.text[:120]))
 
         # 损坏原件 → 422；恢复
         doc_file = os.path.join(folder, "附件", (c.get(f"/api/v1/items/{doc_id}/office-blocks/{blocks['doc']['id']}").json()["office"] or {})["filename"])

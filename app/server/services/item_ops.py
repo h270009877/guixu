@@ -21,19 +21,23 @@ TRASH_DIR = "99_回收站"
 
 
 # ---------- 锁定 ----------
-def lock_info(core, item_id):
-    folder = core._path_of(item_id)
-    mf = read_json(os.path.join(folder, "清单.json"), {})
-    if not isinstance(mf, dict):
-        mf = {}
+def lock_info(core, item_id, manifest=None):
+    """manifest（清单.json 已读内容）可由调用方传入，避免同一请求里重复定位目录、重复读清单。"""
+    if isinstance(manifest, dict):
+        mf = manifest
+    else:
+        folder = core._path_of(item_id)
+        mf = read_json(os.path.join(folder, "清单.json"), {})
+        if not isinstance(mf, dict):
+            mf = {}
     return {"locked": bool(mf.get("locked")), "locked_at": mf.get("locked_at") if mf.get("locked") else None}
 
 
-def attach_lock(core, item):
+def attach_lock(core, item, manifest=None):
     """给 get_item / list_items 的返回项补上 locked / locked_at。"""
     if isinstance(item, dict) and item.get("id"):
         try:
-            item.update(lock_info(core, item["id"]))
+            item.update(lock_info(core, item["id"], manifest=manifest))
         except (ApiError, OSError):
             item.setdefault("locked", False)
             item.setdefault("locked_at", None)
@@ -53,11 +57,13 @@ def ensure_unlocked(core, item_id, action="编辑"):
 
 def set_locked(core, item_id, locked):
     """锁定 / 解锁条目；返回带 locked 字段的完整条目。"""
+    if not isinstance(locked, bool):
+        raise ApiError("bad_request", "locked 必须为布尔值 true/false", 400)
     folder = core._path_of(item_id)
     fm, body, manifest = core._read_item(folder)
     if not isinstance(manifest, dict):
         manifest = {}
-    want = bool(locked)
+    want = locked
     cur = bool(manifest.get("locked"))
     if cur != want:
         manifest["locked"] = want
@@ -87,6 +93,9 @@ def duplicate_item(core, item_id):
     if not lib_id:
         raise ApiError("library_not_found", "知识库不存在", 404)
     level = src.get("security_level") or "public"
+    # 白名单是内容级保护，复制正文 / 附件不能让同一份内容变成“未受保护”的新副本。
+    # 源条目无论 active / stale / pending 都按受保护处理；副本使用新的 mark_id 重新绑定。
+    src_protected = bool(src.get("protected")) or (src.get("whitelist") or {}).get("state") != "unmarked"
     new = core.create_item(
         lib_id, _copy_title(src.get("title")), src.get("body") or "",
         category=src.get("category") or "", topic=src.get("topic") or "通用",
@@ -125,6 +134,9 @@ def duplicate_item(core, item_id):
                 write_json_atomic(dst_mf_path, nm)
         except (OSError, ValueError, ApiError):
             pass
+    copied = core.get_item(new["id"])
+    if src_protected and not copied.get("protected"):
+        core.mark_whitelist(new["id"], reason="复制自受保护条目，自动保持保护", auto=True)
     core.log("item_duplicate", f"复制条目：「{src.get('title', item_id)}」→「{new.get('title', '')}」",
              {"item_id": new["id"], "from": item_id, "library_id": lib_id})
     return attach_lock(core, core.get_item(new["id"]))
@@ -169,17 +181,39 @@ def delete_item(core, item_id):
 
 
 # ---------- 附件清单（详情页右侧「附件」模块 / 窄屏正文底部下载条） ----------
-_FILE_SUFFIXES = (
-    ".docx", ".doc", ".xlsx", ".xls", ".csv", ".pptx", ".ppt", ".xmind",
-    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf",
-    ".mp3", ".wav", ".m4a", ".ogg", ".mp4", ".mov", ".webm",
-    ".md", ".txt", ".json", ".zip", ".rar", ".7z",
-)
+# 附件后缀 → 下载 Content-Type 的唯一共享映射（附件清单与 routers/items.py 的下载白名单共用）。
+# 可执行脚本类只允许下载保存：统一 application/octet-stream，并由 /file/open 禁止默认程序启动。
+ATTACHMENT_OPEN_BLOCKED = frozenset({".bat", ".cmd", ".ps1", ".sh"})
+ATTACHMENT_MIME = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".doc": "application/msword",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".xls": "application/vnd.ms-excel",
+    ".csv": "text/csv; charset=utf-8", ".md": "text/markdown; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8", ".json": "application/json",
+    ".xmind": "application/vnd.xmind.workbook",
+    ".drawio": "application/xml; charset=utf-8",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pdf": "application/pdf", ".zip": "application/zip",
+    ".rar": "application/vnd.rar", ".7z": "application/x-7z-compressed",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg",
+    ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+    ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
+    ".epub": "application/epub+zip",
+    ".bat": "application/octet-stream", ".cmd": "application/octet-stream",
+    ".ps1": "application/octet-stream", ".sh": "application/octet-stream",
+    ".log": "text/plain; charset=utf-8", ".xml": "application/xml; charset=utf-8",
+    ".yaml": "text/plain; charset=utf-8", ".yml": "text/plain; charset=utf-8",
+    ".ini": "text/plain; charset=utf-8", ".sql": "text/plain; charset=utf-8",
+}
+_FILE_SUFFIXES = tuple(ATTACHMENT_MIME.keys())
 
 
-def attachments_of(core, item_id):
+def attachments_of(core, item_id, folder=None):
     """列出条目 附件/ 下可直接下载的文件（排除 附件/assets/ 里的正文媒体缓存）。"""
-    folder = core._path_of(item_id)
+    folder = folder or core._path_of(item_id)
     att = os.path.join(folder, "附件")
     if not os.path.isdir(att):
         return []
@@ -199,10 +233,10 @@ def attachments_of(core, item_id):
     return out
 
 
-def attach_files(core, item):
+def attach_files(core, item, folder=None):
     if isinstance(item, dict) and item.get("id"):
         try:
-            item["attachments"] = attachments_of(core, item["id"])
+            item["attachments"] = attachments_of(core, item["id"], folder=folder)
         except (ApiError, OSError):
             item["attachments"] = []
     return item

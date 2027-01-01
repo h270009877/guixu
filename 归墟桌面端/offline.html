@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>归墟 · 本地知识库</title>
+<style>
+  :root {
+    --app: #F2F2F0; --panel: #FFFFFF; --ink: #1B1B19; --ink-2: #54544E; --ink-3: #82827B;
+    --line: #E4E4DF; --accent: #2E4642; --accent-deep: #223431; --accent-soft: #ECEFEE;
+    --font-sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--app); color: var(--ink); font: 14px/1.6 var(--font-sans);
+    display: flex; align-items: center; justify-content: center;
+    -webkit-font-smoothing: antialiased; user-select: none; overflow: hidden;
+  }
+  .wrap { text-align: center; padding: 24px 32px 60px; max-width: 560px; }
+  .logo-box {
+    width: 96px; height: 96px; margin: 0 auto 22px; border-radius: 24px;
+    background: var(--panel); border: 1px solid var(--line);
+    box-shadow: 0 8px 26px rgba(20, 20, 18, 0.10), 0 1px 2px rgba(20, 20, 18, 0.06);
+    display: flex; align-items: center; justify-content: center;
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+  .logo-box img { width: 68px; height: 68px; display: block; }
+  h1 { font-size: 24px; font-weight: 700; letter-spacing: 6px; padding-left: 6px; }
+  .sub { margin-top: 4px; font-size: 12px; color: var(--ink-3); letter-spacing: 2px; }
+  .status { margin-top: 30px; }
+  .status h2 { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .status p { margin-top: 8px; font-size: 13px; color: var(--ink-2); }
+  .dots { display: inline-flex; gap: 5px; margin-top: 16px; height: 8px; align-items: center; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: #B9BCB6; animation: blink 1.2s infinite ease-in-out; }
+  .dots i:nth-child(2) { animation-delay: 0.18s; }
+  .dots i:nth-child(3) { animation-delay: 0.36s; }
+  .offline .dots i { background: #C9A98A; }
+  .actions { margin-top: 22px; display: flex; gap: 10px; justify-content: center; }
+  button {
+    font: inherit; font-size: 13px; padding: 7px 20px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: #F7F7F3;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  button:hover { background: var(--accent-deep); }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: 0.6; cursor: default; }
+  button.ghost { background: transparent; color: var(--accent); border-color: #C9D0CE; }
+  button.ghost:hover { background: var(--accent-soft); }
+  .meta { margin-top: 30px; font-size: 12px; color: var(--ink-3); line-height: 1.9; }
+  .meta code {
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--ink-2);
+    background: #E9E9E5; padding: 1px 6px; border-radius: 4px;
+  }
+  .foot { position: fixed; left: 0; right: 0; bottom: 16px; text-align: center; font-size: 11px; color: #A0A39C; }
+  @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+  @keyframes blink { 0%, 80%, 100% { opacity: 0.28; transform: scale(0.9); } 40% { opacity: 1; transform: scale(1); } }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="logo-box"><img src="icon.png" alt="归墟"></div>
+    <h1>归墟</h1>
+    <div class="sub">本地知识库 · 桌面窗口</div>
+    <div class="status" id="status">
+      <h2 id="stTitle">正在打开归墟…</h2>
+      <p id="stDesc">正在连接归墟本地服务，马上就绪。</p>
+      <div class="dots"><i></i><i></i><i></i></div>
+    </div>
+    <div class="actions">
+      <button id="btnRetry" type="button">立即重试</button>
+    </div>
+    <div class="meta">
+      服务地址：<code id="stBase">http://127.0.0.1:8765</code><br>
+      <span id="stHint">本地服务就绪后，此窗口会自动进入归墟。</span>
+    </div>
+  </div>
+  <div class="foot">数据只保存在这台电脑上 · 不联网 · 不经过浏览器</div>
+<script>
+(function () {
+  'use strict';
+  var base = '', initPhase = 'boot';
+  try {
+    var q = new URLSearchParams(location.search);
+    base = q.get('base') || '';
+    initPhase = q.get('s') === 'offline' ? 'offline' : 'boot';
+  } catch (_) {}
+
+  var stBase = document.getElementById('stBase');
+  if (base) stBase.textContent = base;
+
+  window.__gxSetPhase = function (phase) {
+    var offline = phase === 'offline';
+    document.body.classList.toggle('offline', offline);
+    document.getElementById('stTitle').textContent = offline ? '归墟本地服务没有响应' : '正在打开归墟…';
+    document.getElementById('stDesc').textContent = offline
+      ? '请确认归墟已经启动（双击归墟目录里的「启动归墟.bat」）。'
+      : '正在连接归墟本地服务，马上就绪。';
+    document.getElementById('stHint').textContent = offline
+      ? '服务恢复后，这个窗口会自动连上，不用手动刷新。'
+      : '本地服务就绪后，此窗口会自动进入归墟。';
+    resetBtn();
+  };
+
+  var btn = document.getElementById('btnRetry');
+  var btnTimer = null;
+  function resetBtn() {
+    if (btnTimer) { clearTimeout(btnTimer); btnTimer = null; }
+    btn.disabled = false;
+    btn.textContent = '立即重试';
+  }
+  btn.addEventListener('click', function () {
+    if (window.guixuDesktop && typeof window.guixuDesktop.retry === 'function') {
+      btn.disabled = true;
+      btn.textContent = '正在重试…';
+      window.guixuDesktop.retry();
+      if (btnTimer) clearTimeout(btnTimer);
+      btnTimer = setTimeout(resetBtn, 2500);
+    } else {
+      location.reload();
+    }
+  });
+  if (window.guixuDesktop && typeof window.guixuDesktop.onRetrying === 'function') {
+    window.guixuDesktop.onRetrying(function () {
+      btn.disabled = true;
+      btn.textContent = '正在重试…';
+    });
+  }
+  // 同步真实服务地址（以主进程给的为准）
+  if (window.guixuDesktop && typeof window.guixuDesktop.getInfo === 'function') {
+    window.guixuDesktop.getInfo().then(function (info) {
+      if (info && info.base) stBase.textContent = info.base;
+    }).catch(function () {});
+  }
+  window.__gxSetPhase(initPhase);
+})();
+</script>
+</body>
+</html>

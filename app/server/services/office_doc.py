@@ -63,10 +63,6 @@ def _style_props(style_text):
     return out
 
 
-def _style_color(style_text):
-    return _style_props(style_text).get("color")
-
-
 class _InlineParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)

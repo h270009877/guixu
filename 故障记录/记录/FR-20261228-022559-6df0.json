@@ -1,0 +1,41 @@
+{
+  "id": "FR-20261228-022559-6df0",
+  "at": "2026-12-28T02:25:59+08:00",
+  "last_seen": "2026-12-28T02:25:59+08:00",
+  "source": "runtime",
+  "category": "runtime_exception",
+  "signature": "runtime_typeerror_69ec5f77",
+  "title": "服务内部错误：TypeError（POST /api/v1/tasks）",
+  "symptom": "处理 POST /api/v1/tasks 时抛出未捕获异常 TypeError，接口返回 500 internal_error。",
+  "error_log": "Traceback (most recent call last):\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\middleware\\errors.py\", line 164, in __call__\n    await self.app(scope, receive, _send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\telemetry\\_asgi.py\", line 164, in __call__\n    await self.app(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\_body_limit.py\", line 80, in __call__\n    await self.app(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\middleware\\base.py\", line 203, in __call__\n    response = await self.dispatch_func(request, call_next)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\tests\\..\\server\\app.py\", line 136, in guard\n    response = await call_next(request)\n               ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\middleware\\base.py\", line 179, in call_next\n    raise app_exc from app_exc.__cause__ or app_exc.__context__\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\middleware\\base.py\", line 149, in coro\n    await self.app(scope, receive_or_disconnect, send_no_error)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\middleware\\exceptions.py\", line 63, in __call__\n    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\_exception_handler.py\", line 53, in wrapped_app\n    raise exc\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\_exception_handler.py\", line 42, in wrapped_app\n    await app(scope, receive, sender)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\middleware\\asyncexitstack.py\", line 18, in __call__\n    await self.app(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\routing.py\", line 697, in __call__\n    await self.middleware_stack(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 2969, in app\n    await route.handle(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 1926, in handle\n    await self.original_router.handle(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 3055, in handle\n    await included_router._handle_selected(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 1955, in _handle_selected\n    await original_route.handle(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 1379, in handle\n    await effective_context.app(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 179, in app\n    await wrap_app_handling_exceptions(app, request)(scope, receive, send)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\_exception_handler.py\", line 53, in wrapped_app\n    raise exc\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\_exception_handler.py\", line 42, in wrapped_app\n    await app(scope, receive, sender)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 165, in app\n    response = await f(request)\n               ^^^^^^^^^^^^^^^^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 769, in app\n    raw_response = await run_endpoint_function(\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\routing.py\", line 390, in run_endpoint_function\n    return await run_in_threadpool(\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n        _run_sync_endpoint, function=dependant.call, arguments=values\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\starlette\\concurrency.py\", line 34, in run_in_threadpool\n    return await anyio.to_thread.run_sync(func)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\anyio\\to_thread.py\", line 65, in run_sync\n    return await get_async_backend().run_sync_in_worker_thread(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\anyio\\_backends\\_asyncio.py\", line 2779, in run_sync_in_worker_thread\n    return await future\n           ^^^^^^^^^^^^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\anyio\\_backends\\_asyncio.py\", line 1124, in run\n    result = context.run(func, *args)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\.venv\\Lib\\site-packages\\fastapi\\telemetry\\_api.py\", line 251, in _run_sync_endpoint\n    return function(**arguments)\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\tests\\..\\server\\routers\\tasks.py\", line 26, in create_task\n    return tk.create_task(core, payload or {})\n           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\tests\\..\\server\\services\\tasks.py\", line 240, in create_task\n    task = {\"id\": _new_id(core, data), \"title\": title, \"goal\": goal, \"deliverable\": deliverable,\n                  ~~~~~~~^^^^^^^^^^^^\n  File \"F:\\WORK\\2026-12-23-15-06-31\\归墟\\app\\tests\\..\\server\\services\\tasks.py\", line 142, in _new_id\n    return \"t_\" + datetime.now().strftime(\"%Y%m%d\") + \"_\" + data[\"seq\"] + \"_\" + secrets.token_hex(2)\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~\nTypeError: can only concatenate str (not \"int\") to str\n",
+  "evidence": {
+    "method": "POST",
+    "path": "/api/v1/tasks",
+    "norm_path": "/api/v1/tasks",
+    "exception": "TypeError",
+    "history_matches": [
+      "FR-20261227-225842-21da"
+    ]
+  },
+  "resolution": {
+    "type": "manual",
+    "action": "fix_code",
+    "steps": [
+      "services/tasks.py _new_id：把任务序号 seq 转成字符串再拼任务 ID"
+    ],
+    "result": "ok",
+    "notes": "开发联调期试建任务触发：任务序号为整数与字符串拼接报 TypeError。已修复 _new_id，并通过任务接口回归（创建 / 流转 / 评论 / 清单 / 删除）。",
+    "verified_at": "2026-12-28T02:50:02+08:00"
+  },
+  "status": "resolved",
+  "occurrences": 1,
+  "attempts": 1,
+  "hits": 8,
+  "tags": [
+    "运行时",
+    "500",
+    "异常"
+  ],
+  "related": [],
+  "app_version": "0.9.0"
+}

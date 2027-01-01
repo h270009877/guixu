@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from fastapi import APIRouter, Body, Depends, Response
+from fastapi import APIRouter, Body, Depends, Request, Response
 
 from config import RuntimeConfig
 from core import Core
@@ -24,12 +24,17 @@ def _opts(b):
 
 
 @router.post("/web")
-def capture_web_endpoint(response: Response, payload: dict | None = Body(default=None),
+def capture_web_endpoint(request: Request, response: Response, payload: dict | None = Body(default=None),
                          core: Core = Depends(get_core), cfg: RuntimeConfig = Depends(get_cfg)):
     """M3：真实抓取一个地址（HTML / PDF / Office / TXT）→ 抽取转 Markdown → 入库。
     新建返回 201 created；同 URL 已入库且 on_duplicate=skip 返回 200 skipped（不联网）。"""
+    from core import ApiError
+    from services import skills as _skills
+    if _skills.is_disabled(core, "web_capture"):
+        raise ApiError("skill_disabled", "技能「网页 / 文档抓取入库」已停用，请到技能中心启用", 409)
     b = payload or {}
-    r = capture_web(core, cfg, url=b.get("url"), sniff_id=b.get("sniff_id"), **_opts(b))
+    r = capture_web(core, cfg, url=b.get("url"), sniff_id=b.get("sniff_id"),
+                    fault_store=request.app.state.fault_store, **_opts(b))
     response.status_code = 201 if r.get("status") == "created" else 200
     return r
 
@@ -42,8 +47,9 @@ def capture_note_endpoint(payload: dict | None = Body(default=None), core: Core 
 
 
 @router.post("/web/batch")
-def capture_web_batch_endpoint(payload: dict | None = Body(default=None),
+def capture_web_batch_endpoint(request: Request, payload: dict | None = Body(default=None),
                                core: Core = Depends(get_core), cfg: RuntimeConfig = Depends(get_cfg)):
     """M3：批量抓取队列（顺序执行，单条失败不影响其余；返回逐条结果与汇总计数）。"""
     b = payload or {}
-    return capture_web_batch(core, cfg, urls=b.get("urls"), **_opts(b))
+    return capture_web_batch(core, cfg, urls=b.get("urls"),
+                             fault_store=request.app.state.fault_store, **_opts(b))

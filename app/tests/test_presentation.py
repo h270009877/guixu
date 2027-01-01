@@ -15,7 +15,7 @@ sys.path.insert(0, SERVER)
 from fastapi.testclient import TestClient              # noqa: E402
 
 from app import create_app                             # noqa: E402
-from config import RuntimeConfig                       # noqa: E402
+from config import RuntimeConfig, APP_VERSION          # noqa: E402
 from core import Core                                  # noqa: E402
 from seed import seed_if_empty                         # noqa: E402
 
@@ -46,7 +46,7 @@ def main():
 
         # ---------- 版本 ----------
         h = c.get("/api/v1/health").json()
-        check("health 版本 0.9.0", h["version"] == "0.9.0", h)
+        check("health 版本与 config.APP_VERSION 一致", h["version"] == APP_VERSION, h)
 
         # ---------- 工作台 ----------
         wb = c.get("/api/v1/workbench").json()
