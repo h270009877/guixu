@@ -59,6 +59,16 @@ jobs:
       - name: 运行全部单元与契约测试（生成汇总报告）
         run: app/.venv/Scripts/python tools/run_tests.py --report reports -j 4
 
+      - name: 测试失败明细（仅在失败时打印到日志）
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path reports/test-report.md) {
+            Get-Content -Encoding UTF8 reports/test-report.md
+          } else {
+            Write-Output "reports/test-report.md 不存在"
+          }
+
       - name: 上传测试汇总报告（Markdown + JSON）
         if: always()
         uses: actions/upload-artifact@v4
