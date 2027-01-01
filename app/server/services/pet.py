@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """卷灵桌面管家联动桥（v0.28）：给桌面宠物提供「归墟正在做什么 / 刚发生了什么」。
 
 设计目标：**零侵入业务模块**——

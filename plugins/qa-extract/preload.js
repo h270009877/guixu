@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 // 「提取问答」预加载脚本：只向页面暴露 window.qa 这一组白名单方法，不开放 Node 能力。
 'use strict';
 

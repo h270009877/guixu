@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 // 「提取问答」桌面插件主进程（Electron）
 // 职责：主窗口 / 拖拽捕捉覆盖层 / Python 助手子进程 / 调用本机归墟 8765 接口。
 // 环境变量：GX_QA_BASE 归墟地址（默认 http://127.0.0.1:8765）、GX_QA_PYTHON Python 路径、GX_QA_USERDATA 用户数据目录。

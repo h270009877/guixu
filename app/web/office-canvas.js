@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.10.0 · 画布类编辑器（画图 draw = 单页 .pptx 画布；PPT = 多页 .pptx 演示）
    依赖 office-core.js 提供的 window.OfficeUI（O）与 app.js 的全局 esc / toast。 */
 'use strict';

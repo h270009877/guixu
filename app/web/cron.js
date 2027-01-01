@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.26 定时巡检（B03）：4 个预设任务（启停 / 改时间 / 立即运行）+ 运行记录 + 导航红点提醒
    依赖 app.js 全局：api / state / esc / toast / fmtTime / modal / closeModal */
 'use strict';

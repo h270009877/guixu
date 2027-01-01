@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.10.0 · 办公文件编辑器核心（全屏外壳 + 保存/撤销 + 文档编辑器）
    依赖 app.js 的全局工具：api / toast / esc / attHref / refreshItems / state / renderDetail。 */
 'use strict';

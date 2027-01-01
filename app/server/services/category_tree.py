@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """目录层级（v0.20 增量）：把条目的分类变成可嵌套的目录树，类似语雀知识库目录。
 
 - 目录用路径字符串表示，层级用 "/" 分隔，例如 "设计规范/包装规范"（最多 4 层，每段 1–20 字）。

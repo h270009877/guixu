@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """卷灵桌面管家联动 API（v0.28）：``/api/v1/pet/state``、``/api/v1/pet/ping``。
 
 只读内存态桥接器（``app.state.pet``，见 services/pet.py），不写库、不联网。

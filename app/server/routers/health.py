@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """健康检查接口。
 
 v0.58：读取统计需要拿 core 写锁；若此时有长任务正持有 core 锁，原来的实现会把 /health 一起堵住

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """思维导图（.xmind）模型读写（v0.12.0；v0.18.0 起支持节点附加信息）。
 
 只用 Python 标准库（zipfile / json / xml.etree），零新增依赖。

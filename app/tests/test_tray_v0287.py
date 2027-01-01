@@ -20,6 +20,10 @@ DESK = ROOT / "归墟桌面端"
 checks = []
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def check(name, ok, extra=""):
     checks.append((name, bool(ok), str(extra)))
     print(("PASS " if ok else "FAIL ") + name + (f" -> {extra}" if extra and not ok else ""))
@@ -78,7 +82,7 @@ def main():
         check("A2 main.js 语法通过 node --check（跳过：未找到 node）", True)
 
     check("A3 版本号 v0.28.x（v0.28.7 托盘功能在案）",
-          str(pkg.get("version") or "").startswith(("0.28.", "0.29.", "0.30.")) and "v0.28.7" in js, pkg.get("version"))
+          str(pkg.get("version") or "") == _ver and "v0.28.7" in js, pkg.get("version"))
 
     # ---- 引入与生命周期
     check("B1 引入 Tray 与 nativeImage",

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟阅读室 · 插件引擎 books-kb（书 → 可检索知识）v0.1.0。
 
 由归墟主程序按需加载（app/server/services/reader.py 的 books_kb_module() 用 importlib 按文件路径载入），
@@ -10,7 +12,12 @@
   3. faithful-verify （上游 bookleme/bookleme，MIT）                     结论回查原文，挂不上就降级
   4. cited-qa        （上游 Jatin-Roopchandani/LORE，MIT）               引用锚定 + 防剧透
 
-上游只会用 MIT 许可证原文，见 LICENSES/；本文件是按归墟阅读室数据结构改写的适配实现
+上游均使用 MIT 许可证（版权归各自作者所有），原文见 LICENSES/：
+  · book-to-skill               Copyright (c) 2025 virgiliojr94
+  · AI-reads-books-page-by-page Copyright (c) 2025 echohive
+  · bookleme                    Copyright (c) 2026 BookLeme contributors
+  · LORE                        Copyright (c) 2026 Jatin Roopchandani
+本文件是按归墟阅读室数据结构改写的适配实现
 （不是上游源码的逐字拷贝）。对外函数（都由 reader.py 调用）：
 
   断点（第 2 步）：checkpoint_load / checkpoint_mark / checkpoint_write / checkpoint_done / locked_chapters

@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 // 卷灵桌面管家 · Electron 主进程（v0.28）
 // 职责：透明置顶悬浮窗、轮询归墟联动桥 /api/v1/pet/state、窗口拖动/鼠标穿透/右键菜单/配置。
 // 网络请求都在主进程用 Node http 发出：不受 file:// 页面的 CORS 限制，也不依赖页面 fetch。

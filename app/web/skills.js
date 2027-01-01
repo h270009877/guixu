@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.26 技能中心（B04）：归墟能力卡（启停 / 依赖 / 试跑一次）+ 学习技能草稿（试跑通过后登记）+ 只读列出 WorkBuddy 自建技能
    依赖 app.js 全局：api / state / esc / toast / modal / closeModal / openSettingsModal / fmtTime */
 'use strict';

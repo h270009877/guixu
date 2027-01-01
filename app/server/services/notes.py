@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.7 笔记服务（M6）：
   · 剪贴板 / AI 问答入库（POST /api/v1/capture/note，source.kind = clipboard | ai）
   · 外链图文知识笔记导出（GET /api/v1/items/{id}/note?format=html，自包含 HTML，图片本地化内嵌）

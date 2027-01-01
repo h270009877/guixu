@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.12.0 · 图表编辑器（.xlsx 原生 Excel 图表）
    · 左侧 SVG 实时预览（柱状图 / 条形图 / 折线图 / 面积图 / 饼图 / 环形图），右侧像填表格一样改类别与数值。
    · 保存时由后端 openpyxl（MIT）重建 .xlsx：可见工作表「图表」放数据表 + Excel 原生图表对象（Bar/Line/Area/Pie/Doughnut），

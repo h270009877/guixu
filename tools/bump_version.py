@@ -1,5 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 版本号工具（单一版本来源 = 仓库根目录 VERSION）。
 
 用法（在仓库根目录执行）：
@@ -11,7 +13,7 @@
   VERSION                                   产品版本（唯一来源）
   app/web/index.html                        核心静态资源 ?v=（app.css / app.js / fault-panel.css / fault-panel.js）
   app/server/config.py                      _FALLBACK_VERSION（VERSION 缺失时兜底）
-  归墟桌面端/package.json                    "version"
+  归墟桌面端/package.json                    "version" 与 build.win 的 fileVersion / productVersion
 
 说明：历史说明文档与旧测试里的 v0.xx 是开发迭代批次号，不由本脚本改写。
 """
@@ -57,7 +59,8 @@ def collect():
         m = re.search(r'_FALLBACK_VERSION\s*=\s*"([^"]+)"', f.read())
         fallback = m.group(1) if m else None
     with open(PKG_FILE, "r", encoding="utf-8") as f:
-        pkg = json.load(f).get("version")
+        pkg = json.load(f)
+    win = (pkg.get("build") or {}).get("win") or {}
     return {
         "VERSION": read_version(),
         "index.html:app.css": idx.get("app.css"),
@@ -65,7 +68,9 @@ def collect():
         "index.html:fault-panel.css": idx.get("fault-panel.css"),
         "index.html:fault-panel.js": idx.get("fault-panel.js"),
         "app/server/config.py:_FALLBACK_VERSION": fallback,
-        "归墟桌面端/package.json": pkg,
+        "归墟桌面端/package.json": pkg.get("version"),
+        "归墟桌面端/package.json:build.win.fileVersion": win.get("fileVersion"),
+        "归墟桌面端/package.json:build.win.productVersion": win.get("productVersion"),
     }
 
 
@@ -106,6 +111,10 @@ def write_version(new):
     with open(PKG_FILE, "r", encoding="utf-8") as f:
         pkg = json.load(f)
     pkg["version"] = new
+    win = pkg.setdefault("build", {}).setdefault("win", {})
+    for key in ("fileVersion", "productVersion"):
+        if key in win:
+            win[key] = new
     with open(PKG_FILE, "w", encoding="utf-8", newline="\n") as f:
         json.dump(pkg, f, ensure_ascii=False, indent=2)
         f.write("\n")

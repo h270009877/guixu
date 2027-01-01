@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """MCP 私有领域门面：身份、读/写投影、分析入库与持久任务台账。
 
 本模块不依赖 FastAPI 或 MCP SDK，因此协议层、HTTP 层和回归测试共享同一套安全规则。

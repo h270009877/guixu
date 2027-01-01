@@ -3,11 +3,16 @@
   "version": "0.28.5",
   "private": true,
   "description": "卷灵桌面管家（归墟知识库悬浮助手）",
+  "author": "jimmy-白石 (https://github.com/h270009877/)",
+  "copyright": "Copyright (c) 2026-2027 jimmy-白石",
+  "homepage": "https://github.com/h270009877/guixu",
   "main": "main.js",
   "scripts": {
     "start": "electron ."
   },
   "devDependencies": {
     "electron": "^45.8.2"
-  }
+  },
+  "productName": "卷灵桌面管家",
+  "license": "SEE LICENSE IN ../LICENSE"
 }

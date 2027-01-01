@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 合规校验与重构（规则包 kb-rules@1.0.0，16 条；对应《合规校验与操作日志规范 v2.0》§2–§3）。
 
 规则级别：fail（阻断）/ warn（可带警告入库）/ pass。

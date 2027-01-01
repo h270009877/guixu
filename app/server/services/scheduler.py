@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.26 定时巡检服务（B03）：内置调度线程 + 4 个预设任务 + 错过补跑一次 + 运行记录。
 
 数据落盘：`<data>/巡检/jobs.json`（任务表 + 下次运行时间 + 最近一次结果）、`<data>/巡检/runs.jsonl`（运行流水，最多保留约 400 条）。

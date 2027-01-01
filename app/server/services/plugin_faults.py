@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """插件故障经验：归类、持久化、相似历史匹配与启动扫描快照。
 
 浏览器插件只上报“出了什么错”（阶段、错误码、消息、状态码、宿主名），

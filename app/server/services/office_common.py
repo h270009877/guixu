@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """办公文件（v0.10.0）公共工具：类型映射、颜色 / 数值清洗、图片资产存取、ID 生成。
 
 八类办公块与原件格式的对应关系（v0.12.0 起加入 图表 / 思维导图；v0.19.0 起加入 画板）：

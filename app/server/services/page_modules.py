@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.9.0 · 页面结构模块化（嗅探结果 → 可勾选的「资料模块」→ 按模块抽取 Markdown；M6.6 起，v0.9.0 升结构指纹 v2）。
 
 职责：

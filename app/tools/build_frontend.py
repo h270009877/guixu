@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """Build fingerprinted, minified, precompressed browser assets.
 
 Usage:

@@ -1,8 +1,12 @@
 {
   "name": "guixu-desktop",
-  "version": "0.30.0",
+  "productName": "归墟",
+  "version": "0.31.0",
   "private": true,
   "description": "归墟 · 本地知识库 桌面窗口（独立应用窗口，不占用浏览器）",
+  "author": "jimmy-白石 (https://github.com/h270009877/)",
+  "copyright": "Copyright (c) 2026-2027 jimmy-白石",
+  "homepage": "https://github.com/h270009877/guixu",
   "main": "main.js",
   "scripts": {
     "start": "electron ."
@@ -10,5 +14,22 @@
   "devDependencies": {
     "electron": "45.8.2"
   },
-  "license": "SEE LICENSE IN LICENSE"
+  "license": "SEE LICENSE IN ../LICENSE",
+  "build": {
+    "appId": "com.guixu.desktop",
+    "productName": "归墟",
+    "copyright": "Copyright (c) 2026-2027 jimmy-白石",
+    "win": {
+      "legalCopyright": "Copyright (c) 2026-2027 jimmy-白石 · https://github.com/h270009877/",
+      "companyName": "jimmy-白石",
+      "fileVersion": "0.31.0",
+      "productVersion": "0.31.0",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ]
+  }
 }

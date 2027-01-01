@@ -26,6 +26,10 @@ if str(SRV) not in sys.path:
 checks = []
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def check(name, ok, extra=""):
     checks.append((name, bool(ok), str(extra)))
     print(("PASS " if ok else "FAIL ") + name + (f" -> {extra}" if extra and not ok else ""))
@@ -66,7 +70,7 @@ def main():
     else:
         check("A3 package.json：guixu-desktop / main.js / v0.28.x（v0.28.3 起允许小版本递增）",
               pkg.get("name") == "guixu-desktop" and pkg.get("main") == "main.js"
-              and str(pkg.get("version") or "").startswith(("0.28.", "0.29.", "0.30.")), pkg)
+              and str(pkg.get("version") or "") == _ver, pkg)
 
     node = shutil.which("node")
     if node:

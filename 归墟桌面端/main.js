@@ -1,4 +1,6 @@
-// 归墟桌面窗口 · Electron 主进程（v0.30.0）
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
+// 归墟桌面窗口 · Electron 主进程（v0.31.0）
 // 职责：把归墟主界面（http://127.0.0.1:8765/）装进一个独立应用窗口：
 //   - 正常系统窗口（标题栏、最小化/最大化/关闭、任务栏图标），没有地址栏/标签页，完全不影响浏览器；
 //   - 启动时先显示本地等待页，归墟服务就绪后自动进入；服务没开/加载失败显示等待页并在恢复后自动连上；
@@ -9,6 +11,7 @@
 //   - v0.28.9：下载文件设置（全局参数）——will-download 按同步过来的设置决定保存位置（每次询问 / 指定文件夹）、重名处理（自动重命名 / 覆盖）与完成后打开文件夹。
 //   - v0.29.0：故障处理窗口「发送给 WORKBUDDY」经 IPC gx:open-workbuddy 唤起 WorkBuddy 客户端（workbuddy:// 协议，失败回退可执行文件）。
 //   - v0.30.0：工程化版本（版本号统一到仓库根 VERSION、前端 ES Module 拆分、密钥 DPAPI 加密）；桌面端行为不变。
+//   - v0.31.0：开发者信息（关于对话框 / 应用元数据 / EXE 版权栏来源）+ 帮助菜单直达离线使用手册（同一子窗口复用）。
 'use strict';
 
 const { app, BrowserWindow, Menu, Tray, nativeImage, shell, ipcMain, screen, dialog } = require('electron');
@@ -18,6 +21,11 @@ const http = require('http');
 
 const APP_TITLE = '归墟 · 本地知识库';
 const APP_ID = 'com.guixu.desktop';
+// 开发者信息（关于对话框 / 托盘关于 / 帮助菜单；EXE 版权栏取自 package.json 的 author / copyright / homepage）
+const DEV_NAME = 'jimmy-白石';
+const DEV_URL = 'https://github.com/h270009877/';
+const HOMEPAGE = 'https://github.com/h270009877/guixu';
+const COPYRIGHT = 'Copyright (c) 2026-2027 jimmy-白石';
 const DEFAULT_BASE = 'http://127.0.0.1:8765';
 const MIN_W = 1024;
 const MIN_H = 640;
@@ -42,6 +50,7 @@ if (process.env.GX_DESKTOP_USERDATA) {
 
 let win = null;
 const childWins = new Set();
+let helpWin = null;            // v0.31.0：使用手册子窗口（重复打开只聚焦，不越开越多）
 /** boot（启动等待）→ loading（正在载入界面）→ online（已进入）；加载失败 → offline（等待重连） */
 let phase = 'boot';
 let healthTimer = null;
@@ -306,10 +315,11 @@ function openExternalSafe(u) {
   }
 }
 
-function createChildWindow(url) {
+function createChildWindow(url, opts) {
+  const o = opts || {};
   const c = new BrowserWindow({
-    width: 1060, height: 780, minWidth: 720, minHeight: 520,
-    title: APP_TITLE,
+    width: o.width || 1060, height: o.height || 780, minWidth: 720, minHeight: 520,
+    title: o.title || APP_TITLE,
     icon: iconFile(),
     backgroundColor: '#F2F2F0',
     autoHideMenuBar: true,
@@ -325,6 +335,20 @@ function createChildWindow(url) {
   childWins.add(c);
   c.on('closed', () => childWins.delete(c));
   c.loadURL(url).catch(() => {});
+  return c;
+}
+
+/** v0.31.0：打开离线使用手册（/help.html）；已打开则只还原并聚焦同一个子窗口。 */
+function openHelpWindow() {
+  if (helpWin && !helpWin.isDestroyed()) {
+    if (helpWin.isMinimized()) helpWin.restore();
+    helpWin.show();
+    helpWin.focus();
+    return;
+  }
+  helpWin = createChildWindow(BASE + '/help.html', { title: '归墟使用手册 · v' + app.getVersion(), width: 1120, height: 840 });
+  helpWin.on('closed', () => { helpWin = null; });
+  if (typeof helpWin.removeMenu === 'function') { try { helpWin.removeMenu(); } catch (_) { /* ignore */ } }
 }
 
 function attachContentsPolicy(contents) {
@@ -333,7 +357,8 @@ function attachContentsPolicy(contents) {
     const u = String(url || '');
     if (u === 'about:blank') return { action: 'allow' };
     if (isInternal(u)) {
-      createChildWindow(u);
+      if (/\/help\.html(?:[?#]|$)/.test(u)) openHelpWindow();
+      else createChildWindow(u);
       return { action: 'deny' };
     }
     openExternalSafe(u);
@@ -394,6 +419,9 @@ function showAbout() {
     message: '归墟 · 本地知识库',
     detail: '桌面窗口 v' + app.getVersion() + '\n'
       + '归墟服务：' + BASE + '\n'
+      + '开发者：' + DEV_NAME + ' · ' + DEV_URL + '\n'
+      + '项目仓库：' + HOMEPAGE + '\n'
+      + '© ' + COPYRIGHT + '\n'
       + '运行环境：Electron ' + process.versions.electron + ' · Chromium ' + process.versions.chrome + '\n'
       + '数据只保存在这台电脑上，不会上传。',
     buttons: ['好'],
@@ -450,6 +478,7 @@ function buildMenu() {
     {
       label: '帮助(&H)',
       submenu: [
+        { label: '使用手册', click: openHelpWindow },
         { label: '关于归墟', click: showAbout },
         { label: '说明文档（README）', click: () => shell.openPath(path.resolve(__dirname, 'README.md')).catch(() => {}) },
       ],
@@ -491,6 +520,7 @@ function trayMenuTemplate() {
       click: openDataFolder,
     },
     { type: 'separator' },
+    { label: '使用手册', click: openHelpWindow },
     { label: '关于归墟', click: showAbout },
     { type: 'separator' },
     {
@@ -1015,6 +1045,15 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
+    try {
+      app.setAboutPanelOptions({
+        applicationName: '归墟',
+        applicationVersion: app.getVersion(),
+        copyright: '© ' + COPYRIGHT + ' · ' + DEV_URL,
+        authors: [DEV_NAME],
+        website: HOMEPAGE,
+      });
+    } catch (_) { /* 部分平台不支持 setAboutPanelOptions，忽略 */ }
     buildMenu();
     createTray();                  // v0.28.7：通知栏托盘图标（图标 + 右键菜单）
     writeRunningMarker();          // 只有拿到单实例锁的这一个进程才写

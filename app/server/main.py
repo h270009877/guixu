@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.2 本地服务入口：FastAPI + uvicorn，仅绑定 127.0.0.1。
 
 用法：python app/server/main.py [--port 8765] [--data <data目录>] [--no-seed] [--reindex]

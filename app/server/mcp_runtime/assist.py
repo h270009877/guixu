@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """“外部协助”本机页面的领域服务。
 
 只做三件事：列出真正可由归墟调用的 MCP 智能体；用系统内部身份派发/查询任务；

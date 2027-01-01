@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.51：阅读区右键「AI 编辑」——对选中的一小段文字按指令改写 / 润色 / 精简等。
 
 要点：

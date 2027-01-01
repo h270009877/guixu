@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """「提取问答」生成文件检测与归属（v0.33.0；v0.34.0 扩展 TXT / JSON / BAT 等文本类格式）。
 
 锁定 / 重新读取问答窗口时，同步找出「问答过程中生成的文件」

@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.10.0 · 表格编辑器（xlsx，类 Excel）与数据表编辑器（xlsx，字段类型 + 下拉 + 视图） */
 'use strict';
 (function () {

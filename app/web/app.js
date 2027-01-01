@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟前端入口 app.js（v0.30.0 起改为原生 ES Module：条目详情 → modules/detail.js、设置 → modules/settings.js、附件与下载设置 → modules/attachments.js、故障面板接入 → modules/faults.js；浏览器实际加载 app/tools/build_frontend.py 打包进 dist 的单文件产物，本文件保持可读源码）。
    原说明：归墟 v0.9.0 前端（原生 JS，无构建；界面 1:1 复刻 原型 v5.0：宽侧栏 + 圆角窗口 + 胶囊搜索 + 工作台 hm-* / 列表 list-row / 详情 detail-inner + 五页签）：工作台 / 总结页 / 标签筛选 / 关系谱 / 相似推荐 / 合规 / 采集 / 页面结构嗅探 / 浏览器插件配对与站点规则库 / AI 智能分析 / 文本入库 / 图文笔记 / 备份中心 / 知识包 */
 'use strict';
@@ -3495,6 +3497,15 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); const q = $('#qInput'); if (q) { q.focus(); q.select(); } }
 });
 
+/* ---------- 帮助：离线使用手册（app/web/help.html 由 tools/build_manual.py 从 docs/manual/使用手册.md 生成） ----------
+   顶栏「?」按钮 → 独立窗口打开；固定窗口名 gxHelp：浏览器重复点击只聚焦已打开的手册窗口，
+   桌面端由主进程（归墟桌面端/main.js 的 openHelpWindow）复用同一个子窗口。 */
+function openHelp() {
+  let w = null;
+  try { w = window.open('/help.html', 'gxHelp', 'width=1180,height=860'); } catch (e) { w = null; }
+  if (w) { try { w.focus(); } catch (e) { /* 忽略：部分浏览器禁止脚本聚焦新窗口 */ } }
+}
+
 /* ---------- 事件绑定与启动 ---------- */
 /* ---------- v0.20.8：详情栏「回到顶部」悬浮图标 ----------
    浏览超过一页（#detailPane 滚动距离 scrollTop > 可视高度 clientHeight）时在详情栏右下角显示；
@@ -3641,6 +3652,7 @@ function bind() {
     }
     if (e.target.closest('[data-action="settings"]')) openSettingsModal();
   });
+  if ($('#btnHelp')) $('#btnHelp').onclick = openHelp;
   $('#btnSettingsTop').onclick = openSettingsModal;
   /* 列表栏：新建 / 文本入库 / 排序 */
   if ($('#btnNew')) $('#btnNew').onclick = openNewModal;

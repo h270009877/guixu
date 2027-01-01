@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 阅读区右键菜单（正文 / 总结）v0.51
    - 在正文或总结浏览区里选中文字后点右键：给出与 MD 正文一致的整套右键功能
      标题 H1–H6 / 加粗 / 斜体 / 删除线 / 行内代码 / 无序·有序·任务列表 / 引用 / 代码块 /

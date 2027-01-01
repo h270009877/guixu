@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 故障智能处理（v0.29.0）：把未解决的故障交给智能体「读取 → 定位 → 修复 → 验证 → 登记」。
 
 两种方式：

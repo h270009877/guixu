@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.2 FastAPI 应用工厂：本机 Host / 跨站 Origin 防护 → API 路由 → 静态资源 → 统一错误格式。
 
 接口路径、响应结构与错误格式与 v0.1.0 保持一致（原 ThreadingHTTPServer 路由已拆分到 routers/）。

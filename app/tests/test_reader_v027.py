@@ -46,6 +46,10 @@ from services import reader_parse as RP     # noqa: E402
 from services import xiao_a as xa           # noqa: E402
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def _web_js():
     """v0.30.0：app.js 拆成 ES Module（modules/*.js）后，静态契约按「入口 + 全部模块」的源码匹配。"""
     _base = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
@@ -229,7 +233,7 @@ def main():
                                  ".rd-cite", ".rd-totask", ".rd-badge", ".rd-confirm-bar", "#readerCount")), None)
     check("A4 index.html：侧栏「阅读室」入口 + 角标 + 容器 + v027.css + reader.js + 资源版本（带 ?v= 防缓存）",
           all(k in html for k in ('id="btnReader"', 'id="readerCount"', 'id="readerWrap"', "/v027.css?v=",
-                                  "/reader.js?v=", 'href="#i-book"', '/app.css?v=0.30.0', '/app.js?v=0.30.0')), None)
+                                  "/reader.js?v=", 'href="#i-book"', '/app.css?v=' + _ver, '/app.js?v=' + _ver)), None)
     check("A5 app.js：标题 / 高亮 / 整页视图切换 / boot 接入 GxReader",
           all(k in aj for k in ("reader-mode", "GxReader.open()", "GxReader.init()", "mark('btnReader'",
                                 "state.view === 'reader'", "'btnHome', 'btnAll', 'btnInbox', 'btnGraph', 'btnMind', 'btnTasks', 'btnCron', 'btnSkills', 'btnReader'")), None)

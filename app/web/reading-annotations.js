@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 阅读批注 · 正文 / 总结 划选 → 右侧批注卡；批注独立落盘，不改写原文
    - 正文模块：#mdArticle（scope=body）
    - 总结模块：提炼要点 .sum-main 与 图文总结（精读）文字版 .xa-doc（scope=summary）

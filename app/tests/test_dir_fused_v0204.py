@@ -24,6 +24,10 @@ PASS, FAIL = [], []
 
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def _gx_web_js(web_dir):
     """v0.30.0：前端拆为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
     paths = [os.path.join(web_dir, "app.js")]
@@ -68,7 +72,7 @@ def main():
     check("A3 目录树图标保留（i-folder / i-folder-open / i-folder-plus）与根行 i-book",
           all(('id="%s"' % s) in idx for s in ("i-folder", "i-folder-open", "i-folder-plus", "i-book")))
     check("A4 版本资源参数仍为 v0.20.0（与 v0.20.x 各轮一致，静态资源 no-store）",
-          'href="/app.css?v=0.30.0"' in idx and 'src="/app.js?v=0.30.0"' in idx)
+          'href="/app.css?v=' + _ver + '"' in idx and 'src="/app.js?v=' + _ver + '"' in idx)
 
     # ================= B 前端 =================
     print("== B 前端 ==")

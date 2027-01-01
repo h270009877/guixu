@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 MCP stdio 桥：由 AI 宿主拉起，stdout 只输出 MCP 协议。
 
 环境变量：GUIXU_MCP_TOKEN（必填，gxm_…）；GUIXU_MCP_URL（默认 http://127.0.0.1:8765）。

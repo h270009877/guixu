@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """合规校验与重构接口（规则包 kb-rules@1.0.0，16 条；只对传入草案做本地检查，不读写条目）。"""
 from fastapi import APIRouter, Body, Depends
 

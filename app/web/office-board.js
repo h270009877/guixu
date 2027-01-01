@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.19.0 · 画板编辑器（board = .drawio 画板：架构图 / 流程图 / 自由布局）
    依赖 office-core.js 的挂载约定：window.OfficeEditors.board = { mount(root, ctx) }；
    撤销 / 脏标记 / 提示通过 ctx.O（OfficeUI）的 snap / undo / redo / afterChange / setTitle 完成。

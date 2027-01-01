@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.9.0 · 浏览器插件配对与设备令牌（仅本机）。
 
 为什么需要配对：归墟服务端只接受同源网页的写请求（Origin 校验）；浏览器扩展页面的

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.21.0 · 图文总结（精读）（总结页引擎之二，本地 Ollama 视觉模型；只连本机，不出网）
 
 流程（后台线程跑，前端轮询 GET /api/v1/items/{id}/summary 的 xiao_a.job）：

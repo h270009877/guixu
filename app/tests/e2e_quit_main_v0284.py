@@ -33,6 +33,10 @@ TITLE = "归墟 · 本地知识库"
 checks = []
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def check(name, ok, extra=""):
     checks.append((name, bool(ok), str(extra)))
     print(("PASS " if ok else "FAIL ") + name + (f" -> {extra}" if extra and not ok else ""))
@@ -240,7 +244,7 @@ def main():
         pid1 = int(marker["pid"]) if marker and marker.get("pid") else 0
         desk_pid = pid1
         check("E2 主程序写出运行标记 running.json（pid / version=0.28.x）",
-              bool(pid1) and str(marker.get("version") or "").startswith(("0.28.", "0.29.", "0.30.")), marker)
+              bool(pid1) and str(marker.get("version") or "") == _ver, marker)
 
         wins = []
         deadline = time.time() + 15

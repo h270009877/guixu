@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 服务端常量与运行时配置。
 
 版本号唯一来源 = 仓库根目录的 VERSION 文件（改版本只走 tools/bump_version.py）。
@@ -14,7 +16,7 @@ WEB_DIR = os.path.normpath(os.path.join(HERE, "..", "web"))
 REPO_DIR = os.path.normpath(os.path.join(HERE, "..", ".."))
 DATA_DIR = os.path.join(REPO_DIR, "data")
 
-_FALLBACK_VERSION = "0.30.0"   # 仅在 VERSION 文件缺失时兜底（便携版打包须带上 VERSION）
+_FALLBACK_VERSION = "0.31.0"   # 仅在 VERSION 文件缺失时兜底（便携版打包须带上 VERSION）
 
 
 def _read_version():

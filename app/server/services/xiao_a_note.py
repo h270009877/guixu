@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """图文总结笔记 HTML 模板（v2.0 · 杂志式长文）。
 
 设计基线：工作区《海报风格库_知识笔记.html》——纸感底 + 金棕点缀 + 深色章节 +

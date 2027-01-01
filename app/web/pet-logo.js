@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.28.1 · 左上角 Logo = 唤起 / 重启卷灵桌面管家
  * 点击左上角程序 LOGO → POST /api/v1/pet/launch：
  *   - 卷灵开着：Electron 单实例机制把它唤到最前并招手打招呼（气泡「我在这儿呢」）

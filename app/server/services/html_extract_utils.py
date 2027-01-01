@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """网页抽取共用的轻量 DOM / 文本工具（纯函数，不读写文件、不联网）。"""
 import re
 from urllib.parse import unquote, urlsplit

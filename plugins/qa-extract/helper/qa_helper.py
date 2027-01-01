@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """「提取问答」桌面助手（常驻子进程，stdin/stdout 按行 JSON 收发）。
 
 为什么用 Python 助手：

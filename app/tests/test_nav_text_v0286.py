@@ -91,8 +91,9 @@ def main():
     # 6) HTML：导航项齐全、都带 .v5n-tx 文字
     labels = re.findall(r'<button class="v5n-item[^"]*"[^>]*>.*?<span class="v5n-tx">([^<]+)</span>', html)
     check("A9 index.html 导航 16 项齐全且文字未缺", labels == LABELS, labels)
-    check("A10 侧栏样式引用带新的缓存参数 app.css?v=0.28.x（v0.28.6 起强制旧窗口/浏览器重新取 CSS）",
-          ('href="/app.css?v=0.28.' in html or 'href="/app.css?v=0.29.' in html or 'href="/app.css?v=0.30.' in html) and 'href="/app.css?v=0.27.0"' not in html, "")
+    ver = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    check("A10 侧栏样式引用与 VERSION 一致的缓存参数 app.css?v=<version>（强制旧窗口/浏览器重新取 CSS）",
+          ('href="/app.css?v=' + ver + '"') in html and 'href="/app.css?v=0.27.0"' not in html, "")
 
     return summary()
 

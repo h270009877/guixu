@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 活知识「自动化」：按设定时间，让智能管家执行用户写下的任务提示词。
 
 它和「定时巡检」（备份 / 体检 / 批量总结等固定动作）是两件事：

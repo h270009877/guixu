@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟前端发布产物分发：为现代浏览器提供指纹化、预压缩的静态资源。
 
 app/web 下的可读源码不变；构建产物位于 app/web/dist（见 app/tools/build_frontend.py）。

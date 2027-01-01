@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 // 「提取问答」主窗口渲染层：锁定窗口 → 检索/筛选 → 勾选 → 收集进归墟 → 结果与重试
 (function () {
   'use strict';

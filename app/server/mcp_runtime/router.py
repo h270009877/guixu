@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """MCP 私有 HTTP 门面与本机管理 API（不直接充当对外 MCP 协议端点）。"""
 from __future__ import annotations
 

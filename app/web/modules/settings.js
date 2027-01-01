@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 设置中心（ES Module；v0.30.0 从 app.js 拆出）
    拆分约定：本文件只放本模块的顶层函数 / 常量，并在文件末尾统一 export；
    需要的兄弟模块或 app.js 绑定全部在顶部 import（ES Module 原生机制，无打包步骤）。
@@ -602,7 +604,8 @@ function openSettingsModal() {
         ${SET_TABS.map(t => `<div class="cfg-pane" role="tabpanel" data-set-pane="${t.id}"${t.id === active ? '' : ' hidden'}>${panes[t.id] || ''}</div>`).join('')}
       </div>
       <div class="cfg-foot">
-        <span class="cfg-foot-tip">各项设置单独保存、立即生效；保存后仍停在本组。</span>
+        <span class="cfg-foot-tip">各项设置单独保存、立即生效；保存后仍停在本组。<br>
+          <span class="cfg-foot-dev">归墟 · 开发者 <b>jimmy-白石</b> · <a href="https://github.com/h270009877/" target="_blank" rel="noopener">github.com/h270009877</a> · <a href="/help.html" target="_blank" rel="noopener" data-gx-help>使用手册</a></span></span>
         <button class="btn primary" type="button" data-close>完成</button>
       </div>
     </section>

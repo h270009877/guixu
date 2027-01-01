@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """v0.15.0 · 条目历史版本（只读列表 / 单版本读取 / 恢复为新版本）。
 
 数据来源：条目目录下的 `版本/vNNNN.md`（每次保存时由 core.update_item / 创建时写下的完整快照，YAML 头 + 正文）。

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """活知识服务：扫描对账、原子/证据、候选与决策、本地问答、云端问答与夜间思考。
 
 原则：原文层不改写；自动动作限于可逆的账本操作；所有"改变知识"的决定带

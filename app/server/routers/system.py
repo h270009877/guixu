@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.36 系统接口：/api/v1/system —— 安全退出（供桌面端 / 卷灵退出整套软件时调用）。
 
 POST /api/v1/system/shutdown：

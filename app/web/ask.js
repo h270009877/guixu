@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.24 问归墟（B01）+ v0.30 统一入口 + v0.52 总归墟整页导航页
    原为右侧 440px 悬浮抽屉（长回答被裁切「出画」），现改为主程序内独立导航页面「总归墟」：switchView('ask') → #askWrap。
    两种模式：条目检索（整库条目 → 摘录 → 模型作答，POST /ask）/ 原子精答（活知识活跃原子 → 证据原句，POST /mind/ask）

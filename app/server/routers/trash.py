@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """回收站接口（v0.20.5）：GET /api/v1/trash + POST /restore / /purge / /empty。
 
 名字放请求体（中文 / 时间戳文件夹名不做 URL 路径参数，避免转义差异）。

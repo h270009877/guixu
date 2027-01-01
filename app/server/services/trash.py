@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """回收站（v0.20.5）：列出 / 还原 / 彻底删除 / 清空 各库的 99_回收站/。
 
 条目「移入回收站」= 整夹移动到 <库>/99_回收站/<原文件夹名>__deleted_<时间戳>/（见 item_ops.delete_item），

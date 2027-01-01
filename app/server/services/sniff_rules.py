@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.9.0 · 嗅探规则库（站点规则记忆 + 管理）。
 
 用途：把一次嗅探的「采用 / 排除」模块选择，按「站点 + 页面结构指纹（structure_key）」记成规则；

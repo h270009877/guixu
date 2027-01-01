@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """图表（.xlsx 原生图表）模型读写（v0.12.0）：openpyxl 3.1.5（MIT 许可证，可免费商用）。
 
 原件是标准 Excel 工作簿（.xlsx）：

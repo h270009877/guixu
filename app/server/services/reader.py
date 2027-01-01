@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.27 阅读室（B05）：上传原书 → 本地解析切章 → 三层阅读 → 读后草稿 → 审阅台 → 确认入库「阅读心得」。
 
 流程（对应《阅读室》评估文档 V1–V3）：

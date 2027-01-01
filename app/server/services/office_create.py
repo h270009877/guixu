@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """新建办公文件（v0.9.1）：零依赖生成可用的 Word（.docx）/ Excel（.xlsx，含简单柱状图）/ CSV 数据表 / PNG 图表。
 
 全部用标准库实现（zipfile + struct + zlib），不引入第三方包：

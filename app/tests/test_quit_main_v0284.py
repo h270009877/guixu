@@ -24,6 +24,10 @@ TESTS = Path(__file__).resolve().parent
 checks = []
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def check(name, ok, extra=""):
     checks.append((name, bool(ok), str(extra)))
     print(("PASS " if ok else "FAIL ") + name + (f" -> {extra}" if extra and not ok else ""))
@@ -129,7 +133,7 @@ def main():
     try:
         pkg = json.loads((DESK / "package.json").read_text(encoding="utf-8"))
         check("A9 桌面端 package.json 版本 0.28.x（v0.28.4 起；后续小版本继续递增）",
-              pkg.get("name") == "guixu-desktop" and str(pkg.get("version") or "").startswith(("0.28.", "0.29.", "0.30.")), pkg.get("version"))
+              pkg.get("name") == "guixu-desktop" and str(pkg.get("version") or "") == _ver, pkg.get("version"))
     except Exception as e:
         check("A9 桌面端 package.json 可解析", False, e)
 

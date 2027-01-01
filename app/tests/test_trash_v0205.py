@@ -37,6 +37,10 @@ PASS, FAIL = [], []
 
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def _gx_web_js(web_dir):
     """v0.30.0：前端拆为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
     paths = [os.path.join(web_dir, "app.js")]
@@ -103,7 +107,7 @@ def section_a():
           all(k in seg for k in (".trash-list{", ".trash-row{", ".trash-title{", ".trash-meta{",
                                  ".trash-act.danger{", ".trash-empty{")))
     check("A7 版本资源参数仍为 v0.20.0（未误改）",
-          'href="/app.css?v=0.30.0"' in idx and 'src="/app.js?v=0.30.0"' in idx)
+          'href="/app.css?v=' + _ver + '"' in idx and 'src="/app.js?v=' + _ver + '"' in idx)
 
 
 def section_b():

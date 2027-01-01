@@ -38,6 +38,10 @@ from config import RuntimeConfig            # noqa: E402
 from core import Core                       # noqa: E402
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def _web_js():
     """v0.30.0：app.js 拆成 ES Module（modules/*.js）后，静态契约按「入口 + 全部模块」的源码匹配。"""
     _base = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
@@ -76,7 +80,7 @@ def main():
 
     # ---------- A 前端静态 ----------
     check("A1 首页静态资源版本升到 v=0.28.9（app.css / app.js）",
-          'href="/app.css?v=0.30.0"' in idx and 'src="/app.js?v=0.30.0"' in idx, "")
+          'href="/app.css?v=' + _ver + '"' in idx and 'src="/app.js?v=' + _ver + '"' in idx, "")
     check("A2 附件标题行：tfHeadHtml 生成「附件：」+「全部下载」+「下载设置 ⚙」（data-att-act=all / settings；空附件不显示全部下载）",
           all(k in js for k in ("function tfHeadHtml", "tf-head", "tf-acts", "data-att-act=\"all\"", "data-att-act=\"settings\"",
                                 "全部下载", "下载文件设置（全局参数）", "hasFiles ?", "#i-settings"))
@@ -135,7 +139,7 @@ def main():
                                    "ipcMain.handle('gx:choose-folder'", "'openDirectory', 'createDirectory'",
                                    "选择下载保存文件夹")))
     check("B5 桌面端版本 v0.28.9（package.json 与文件头）",
-          str(pkg.get("version") or "").startswith(("0.28.", "0.29.", "0.30.")) and "v0.28.9" in dmain and "v0.28.9" in preload, pkg.get("version"))
+          str(pkg.get("version") or "") == _ver and "v0.28.9" in dmain and "v0.28.9" in preload, pkg.get("version"))
 
     # ---------- C 后端 ----------
     data = tempfile.mkdtemp(prefix="gx_dlset_test_")

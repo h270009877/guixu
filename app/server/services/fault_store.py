@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 故障记录仓库（故障记录/ 文件夹的读写、去重、检索与索引）。
 
 只依赖标准库：启动自愈脚本 fault_heal.py 在依赖未装好、服务还没起来时也能使用。
@@ -24,6 +26,7 @@ import os
 import re
 import sys
 import threading
+import time
 from datetime import datetime
 
 try:
@@ -98,7 +101,16 @@ def _atomic_write(path, text):
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        # Windows 上 os.replace 偶发 WinError 5（杀软/索引服务瞬时占用目标文件），
+        # 短期重试即可，不改变「先写临时文件再原子替换」的语义。
+        for attempt in range(4):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == 3:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
     finally:
         try:
             if os.path.exists(tmp):

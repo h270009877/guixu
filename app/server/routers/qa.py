@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """「提取问答」插件服务端接口（v0.32.0）。
 
   GET  /api/v1/qa/targets   可归档知识库列表 + 默认库 / 默认分类 / 默认主题

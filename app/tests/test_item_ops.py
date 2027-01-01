@@ -36,6 +36,10 @@ from core import Core                                  # noqa: E402
 from services import item_ops, office_create          # noqa: E402
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def _web_js():
     """v0.30.0：app.js 拆成 ES Module（modules/*.js）后，静态契约按「入口 + 全部模块」的源码匹配。"""
     _base = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
@@ -73,7 +77,7 @@ def main():
 
     # ---------- 0) 前端静态断言 ----------
     check("首页：静态资源版本 v=0.26.0 + 新建文件按钮 + 锁 / 解锁图标 + 办公编辑器脚本样式",
-          all(k in idx for k in ('href="/app.css?v=0.30.0"', 'src="/app.js?v=0.30.0"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
+          all(k in idx for k in ('href="/app.css?v=' + _ver + '"', 'src="/app.js?v=' + _ver + '"', 'id="btnNewFile"', 'id="newFileDd"', 'id="newFilePop"',
                                  'id="i-lock"', 'id="i-unlock"',
                                  'href="/office.css?v=0.20.0"', 'src="/office-core.js?v=0.20.0"',
                                  'src="/office-grid.js?v=0.20.0"', 'src="/office-canvas.js?v=0.20.0"',

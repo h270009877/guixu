@@ -3,6 +3,7 @@ name: page-reader
 description: "逐章（超长章自动分块）提取要点，每读完一段就把进度写进 reading-checkpoint.json；中途停止或失败后「继续读」从断点接着跑，已读段落直接用缓存不重复调用模型。归墟阅读室插件引擎 books-kb 的第 2 步。"
 upstream: https://github.com/echohive42/AI-reads-books-page-by-page
 license: MIT（原文见 LICENSES/MIT-AI-reads-books-page-by-page.txt，改编实现见 engine/books_kb.py）
+copyright: "Copyright (c) 2025 echohive · MIT License"
 ---
 
 # 逐章提取 + 断点续跑（page-reader）
@@ -55,3 +56,9 @@ license: MIT（原文见 LICENSES/MIT-AI-reads-books-page-by-page.txt，改编�
 
 - 断点只记进度，不存章节卡正文（正文在 `cards/` 里，两者各管一摊，避免同一份内容存两次）。
 - 「重读（fresh）」会清掉断点与 `cards/`，从头开始。
+
+## 版权与许可
+
+- 上游：https://github.com/echohive42/AI-reads-books-page-by-page（MIT License）
+- 版权声明：Copyright (c) 2025 echohive
+- 许可证原文：`plugins/books-kb/LICENSES/`；本文件为面向归墟阅读室的改编说明，改编部分版权归 jimmy-白石（https://github.com/h270009877/）所有。

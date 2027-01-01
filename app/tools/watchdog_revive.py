@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """看门狗的「复活助手」：等卡死的旧服务进程退出后，把归墟服务重新拉起来。
 
 由 services/watchdog.py 在触发自动重启时以独立进程（脱离进程组）拉起：

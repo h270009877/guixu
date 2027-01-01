@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """画图（单页 .pptx 画布）与 PPT（多页 .pptx）模型读写：python-pptx（MIT 许可证，可免费商用）。
 
 画布坐标系：960 × 540（16:9，单位 pt，1pt = 12700 EMU）→ 13.333in × 7.5in 的幻灯片，WPS 演示 / PowerPoint 直接打开。

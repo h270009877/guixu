@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.24「问归墟」服务（B01）：本地检索 → 拼上下文 → 云端或本地模型作答 → 带引用回答 + 一键入库辅助。
 
 流程：

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 故障记录接口（/api/v1/faults）：列表 / 详情 / 相似检索 / 只读诊断 / 人工登记 / 登记解决方法 /
 智能处理（v0.29.0：发送给 DeepSeek 自动修复、生成 WorkBuddy 任务单、查询/取消处理任务）。"""
 from fastapi import APIRouter, Body, Depends, Request

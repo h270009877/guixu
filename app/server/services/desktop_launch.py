@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟独立桌面窗口启动器（v0.28.2）。
 
 主程序（默认端口 8765）服务就绪后自动弹出「归墟」独立窗口（Electron，见 归墟桌面端/）：

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.27 阅读室 · 原书解析（全部本地离线，不联网、不调用 AI）。
 
 支持格式（均为可免费商用的开源实现）：

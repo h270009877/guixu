@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 卷灵桌面管家 · 渲染进程（v0.28）
  * 1) 把 卷灵管家/assets/*.mp4（绿幕底）实时色度抠像画到透明 canvas；
  * 2) 按归墟联动桥 /api/v1/pet/state 的 busy / events / alerts 驱动动效与气泡；

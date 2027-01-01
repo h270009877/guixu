@@ -1,4 +1,6 @@
-// 归墟桌面窗口 · 预加载脚本（v0.30.0）
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
+// 归墟桌面窗口 · 预加载脚本（v0.31.0）
 // 只向页面暴露极小的桌面端能力（信息 / 重试 / 下载文件设置），页面本身不依赖它也能正常运行。
 'use strict';
 

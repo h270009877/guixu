@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 本机密钥保险箱（Windows DPAPI 加密存储）。
 
 为什么要有它：设置里的 AI API Key（`ai_api_key` / `steward_ai_api_key`）原先明文写在

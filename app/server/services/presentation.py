@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.6 展示层服务（M5）：
   · 总结页（提炼要点 E0，本地零网络）：总结.md + 扩展/总结记录.json + 清单.json summary 登记
   · 标签索引与筛选辅助

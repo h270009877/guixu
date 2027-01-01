@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """活知识 API：/api/v1/mind/*。只做参数校验、调用服务、统一转成归墟错误格式。"""
 from fastapi import APIRouter, Body, Depends, Query, Request
 

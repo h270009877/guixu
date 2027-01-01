@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """知识文档正文内的办公块（v0.11.0）。
 
 概念：知识文档是「圈」，办公内容（文档 / 表格 / 画图 / 数据表 / PPT）只长在圈的正文里。

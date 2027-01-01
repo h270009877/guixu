@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟内核：库/条目/白名单/出站判定/全文索引/哈希链日志（文件即真源）。
 
 v0.2.0 相对 v0.1.0 的内核增量：

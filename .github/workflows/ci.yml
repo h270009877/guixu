@@ -48,6 +48,12 @@ jobs:
       - name: Ruff 静态检查
         run: app/.venv/Scripts/python -m ruff check .
 
+      - name: 使用手册同步检查（离线 help.html 与 Markdown 源一致）
+        run: app/.venv/Scripts/python tools/build_manual.py --check
+
+      - name: 源码版权头检查
+        run: app/.venv/Scripts/python tools/check_headers.py --check
+
       - name: 前端 / 桌面端 JS 语法检查（node --check）
         run: app/.venv/Scripts/python tools/check_js.py
 

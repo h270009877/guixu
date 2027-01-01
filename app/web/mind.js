@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 · 活知识系统 3.0
  * 全部推断与 AI 产物先进入待复核区；原文不改写，所有结构变化留账并可撤销。
  * 本文件是经典脚本（不是 ES module），由 index.html 在 app.js 之后加载。

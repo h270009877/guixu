@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """P4：归墟 Streamable HTTP 远程 MCP、OAuth2.1 授权码 + PKCE 与多租户令牌。
 
 默认只应部署在回环地址；公网必须由反向代理终止 TLS 并设置 GUIXU_MCP_REMOTE_URL。

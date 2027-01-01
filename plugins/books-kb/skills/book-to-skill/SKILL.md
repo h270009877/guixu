@@ -3,6 +3,7 @@ name: book-to-skill
 description: "把读完的一本书写成可检索知识包：SKILL.md 索引 + chapters/ 每章一个文件 + glossary.md 术语表 + patterns.md 做法清单 + cheatsheet.md 速查表。归墟阅读室插件引擎 books-kb 的第 1 步。"
 upstream: https://github.com/virgiliojr94/book-to-skill
 license: MIT（原文见 LICENSES/MIT-book-to-skill.txt，改编实现见 engine/books_kb.py）
+copyright: "Copyright (c) 2025 virgiliojr94 · MIT License"
 ---
 
 # 书 → 可检索知识（book-to-skill）
@@ -45,3 +46,9 @@ license: MIT（原文见 LICENSES/MIT-book-to-skill.txt，改编实现见 engine
 - 只做「整理与索引」，不产生书里没有的内容；引文逐字取自章节卡，核不上的会标「（未核验）」。
 - 不做版权文件再分发：知识包只存在你这台电脑的阅读室草稿目录里，跟着「确认入库」走你的知识库。
 - 上游 MIT 只覆盖转换器的代码与思路，不覆盖你喂进去的书本身（书的版权归原作者 / 出版社）。
+
+## 版权与许可
+
+- 上游：https://github.com/virgiliojr94/book-to-skill（MIT License）
+- 版权声明：Copyright (c) 2025 virgiliojr94
+- 许可证原文：`plugins/books-kb/LICENSES/`；本文件为面向归墟阅读室的改编说明，改编部分版权归 jimmy-白石（https://github.com/h270009877/）所有。

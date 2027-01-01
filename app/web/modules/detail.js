@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 条目详情（ES Module；v0.30.0 从 app.js 拆出）
    拆分约定：本文件只放本模块的顶层函数 / 常量，并在文件末尾统一 export；
    需要的兄弟模块或 app.js 绑定全部在顶部 import（ES Module 原生机制，无打包步骤）。

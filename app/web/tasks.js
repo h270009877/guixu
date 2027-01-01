@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.25 任务看板（B02）：四列看板 + 任务详情（编辑 / 评论 / 清单 / 阻塞 / 来源回跳）
    依赖 app.js 的全局函数与变量：api / state / esc / toast / modal / closeModal / openItem / switchView / fmtTime / refreshItems */
 'use strict';

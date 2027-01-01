@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.27 阅读室（B05）：上传原书 → 三层阅读进度 → 审阅台（预览 / 编辑全文 / 逐段重生成 / 引用回原文 / 转任务）→ 确认入库「阅读心得」
    + 主题书架 + 跨书对照 + 读者画像
    依赖 app.js 全局：api / state / esc / toast / modal / closeModal / confirmBox / switchView / fmtTime */

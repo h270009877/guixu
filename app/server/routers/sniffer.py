@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.9.0 · 页面结构嗅探与规则管理路由（采集前置环节；结果可被其他模块复用）。"""
 from fastapi import APIRouter, Body, Depends, Query
 

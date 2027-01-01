@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """阅读批注：独立保存在条目的「批注.json」，不改写正文、总结、版本或内容指纹。
 
 批注按模块分 scope：正文（body，默认）与总结（summary）。旧批注没有 scope 时按正文处理。

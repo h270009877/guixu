@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟发布包代码签名工具（Authenticode / signtool）。
 
 用途：对「发布包」里的可执行文件（归墟桌面端 exe、Electron 主程序、便携版 runtime 等）做

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.25 任务看板服务（B02）：任务对象 + 状态流转 + 评论 / 清单 + 来源回链。
 
 数据落盘：`<data>/任务/tasks.json`（独立 JSON 目录，随备份一起打包）。

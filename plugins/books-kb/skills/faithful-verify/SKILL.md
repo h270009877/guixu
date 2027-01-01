@@ -3,6 +3,7 @@ name: faithful-verify
 description: "结论回查原文：每条论点引文与金句都必须能在所属章节的原文里逐字找到；找不到就降级措辞并标「（未核验）」，不冒充原文。归墟阅读室插件引擎 books-kb 的第 3 步。"
 upstream: https://github.com/bookleme/bookleme
 license: MIT（原文见 LICENSES/MIT-bookleme.txt，改编实现见 engine/books_kb.py）
+copyright: "Copyright (c) 2026 BookLeme contributors · MIT License"
 ---
 
 # 结论回查原文（faithful-verify）
@@ -50,3 +51,9 @@ license: MIT（原文见 LICENSES/MIT-bookleme.txt，改编实现见 engine/book
 
 - 只核「引文是不是原文」，不判断「观点对不对」—— 观点是否正确仍由读者自己判断。
 - 核不上不等于模型胡编：也可能是原文换了行、加了注、OCR 认错字，所以措辞是「未核验」而不是「错误」。
+
+## 版权与许可
+
+- 上游：https://github.com/bookleme/bookleme（MIT License）
+- 版权声明：Copyright (c) 2026 BookLeme contributors
+- 许可证原文：`plugins/books-kb/LICENSES/`；本文件为面向归墟阅读室的改编说明，改编部分版权归 jimmy-白石（https://github.com/h270009877/）所有。

@@ -1,7 +1,11 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 v0.12.0 · 思维导图编辑器（.xmind）
    v0.18.0：节点鼠标操作条 + 节点附加信息（备注 / 链接 / 标记图标 / 多节点概要 / 节点与分支样式）
              + Markdown 大纲复制 / 导出；原快捷键、结构、配色、撤销重做与 .xmind 输出保持不变。
-   画布渲染与交互复用开源库 simple-mind-map 0.14.0-fix.3（MIT 许可证，可免费商用；见 vendor/simple-mind-map/NOTICE.md）。
+   画布渲染与交互复用开源库 simple-mind-map 0.14.0-fix.3（MIT 许可证，可免费商用）。
+   第三方版权声明：simple-mind-map — Copyright (c) 2021-2023 The MindMap Team
+   （https://github.com/wanglin2/mind-map，许可证原文与依赖清单见 vendor/simple-mind-map/LICENSE 与 NOTICE.md）。
    · 按需动态 import：只有打开思维导图块时才加载 1.6 MB 的画布内核，不拖慢其它页面。
    · 归墟内部模型：{ title, layout, theme, root: { id, title, children: [...], link?, note?, markers?, style?, summaries? } }
      simple-mind-map 的节点格式：{ data: { text, uid, expand, hyperlink?, note?, icon?, generalization?, ...style }, children: [...] }

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """目录层级接口（v0.20 增量）：GET / POST / PATCH / DELETE /api/v1/categories。"""
 from fastapi import APIRouter, Body, Depends, Query
 

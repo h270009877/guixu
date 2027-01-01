@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """设置页 MCP 小白向导：只在本机归墟页面内管理 WorkBuddy 的 stdio 接入。
 
 这里不保存明文令牌。只有用户点击连接时才随机生成 gxm_ Profile 凭据，并把它

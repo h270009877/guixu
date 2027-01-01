@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """办公文件服务（v0.10.0）：新建 / 打开（解析 Office 原件） / 保存（重建 Office 原件 + 条目版本 + 正文预览）。
 
 数据流：

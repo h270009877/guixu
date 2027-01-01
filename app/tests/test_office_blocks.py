@@ -37,6 +37,10 @@ PASS, FAIL = [], []
 
 
 
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
+
+
 def _gx_web_js(web_dir):
     """v0.30.0：前端拆为 app.js + modules/*.js（ES Module），契约串在合并文本中查找。"""
     paths = [os.path.join(web_dir, "app.js")]
@@ -115,7 +119,7 @@ def main():
         ocss = rd_text(os.path.join(WEB, "office.css"))
         router_src = rd_text(os.path.join(SERVER, "routers", "items.py"))
         check("首页：v0.20.0 + 八份脚本 / 样式带版本参数（v0.13 新增 body-edit.js 图文编辑模式，v0.19 新增 office-board.js 画板）",
-              all(k in idx for k in ('v=0.20.0', 'href="/app.css?v=0.30.0"', 'src="/app.js?v=0.30.0"',
+              all(k in idx for k in ('v=0.20.0', 'href="/app.css?v=' + _ver + '"', 'src="/app.js?v=' + _ver + '"',
                                      'href="/office.css?v=0.20.0"', 'src="/office-core.js?v=0.20.0"',
                                      'src="/office-grid.js?v=0.20.0"', 'src="/office-canvas.js?v=0.20.0"',
                                      'src="/office-chart.js?v=0.20.0"', 'src="/office-mind.js?v=0.20.0"',

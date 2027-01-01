@@ -3,6 +3,7 @@ name: cited-qa
 description: "引用锚定 + 防剧透：每条结论后面带（第N章·第P段）锚点，能回到原书该段逐字核对；按阅读进度把还没读到的章节上锁，问答与检索不提前剧透。归墟阅读室插件引擎 books-kb 的第 4 步。"
 upstream: https://github.com/Jatin-Roopchandani/LORE
 license: MIT（原文见 LICENSES/MIT-LORE.txt，改编实现见 engine/books_kb.py）
+copyright: "Copyright (c) 2026 Jatin Roopchandani · MIT License"
 ---
 
 # 引用锚定 + 防剧透（cited-qa）
@@ -46,3 +47,9 @@ license: MIT（原文见 LICENSES/MIT-LORE.txt，改编实现见 engine/books_kb
 - 「锚定」只保证位置可追溯，不保证读者的解读对 —— 判断留给你。
 - 「防剧透」按**章**粒度，不按段：同一章里后面的段落不会额外屏蔽。
 - 这套机制目前作用于插件生成的知识包与速查表；阅读室通用问答（问归墟）是否引用上锁章节，由问答侧自己决定，插件只把锁的信息写出来。
+
+## 版权与许可
+
+- 上游：https://github.com/Jatin-Roopchandani/LORE（MIT License）
+- 版权声明：Copyright (c) 2026 Jatin Roopchandani
+- 许可证原文：`plugins/books-kb/LICENSES/`；本文件为面向归墟阅读室的改编说明，改编部分版权归 jimmy-白石（https://github.com/h270009877/）所有。

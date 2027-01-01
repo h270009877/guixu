@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 v0.7 备份中心（M6）：
   · run_backup   : 生成一个自包含的本地备份版本（项目文件 + 备份清单.json + 校验清单.sha256 + 已校验.ok）
   · verify_backup: 回读复算 sha256 / 清单指纹 / 校验清单，更新 已校验.ok 或写 校验失败.txt

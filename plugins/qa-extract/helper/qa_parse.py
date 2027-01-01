@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """「提取问答」问答解析：把目标窗口的 UIA 文本块还原成 (问题, 答案) 对。
 
 两条路线：

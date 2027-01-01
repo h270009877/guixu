@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """画板（.drawio）模型读写（v0.20.0）：架构图 / 流程图 / 自由布局。
 
 只用 Python 标准库（base64 / html / re / time / zlib / xml.etree），零新增依赖。

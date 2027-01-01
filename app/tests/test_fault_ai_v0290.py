@@ -8,7 +8,7 @@
   静态契约：fault-panel.js 底部左侧自动处理开关 + 右侧两个发送按钮（顺序在「稍后处理」之前）；
            自动处理开关/提供方持久化到设置并在启动扫描与开启开关时自动触发；
            DeepSeek 进度弹窗（轮询 / 停止 / 返回列表）；WorkBuddy 任务单弹窗（复制 / 打开客户端）；
-           CSS 开关/选中卡片/进度/任务单样式；index.html 与桌面端版本 0.30.0；桌面端 preload/main 的 openWorkBuddy。
+           CSS 开关/选中卡片/进度/任务单样式；index.html 与桌面端版本与 VERSION 一致；桌面端 preload/main 的 openWorkBuddy。
   设置：fault_auto_fix / fault_auto_provider 默认值、校验、持久化、日志 fault_auto_update。
   工具安全（不联网）：路径越界拒绝、受保护目录拒绝、替换必须唯一且自动备份、run_test 白名单。
   端到端（本机假 DeepSeek 服务，不联网）：
@@ -42,6 +42,10 @@ from app import create_app                  # noqa: E402
 from config import RuntimeConfig            # noqa: E402
 from core import Core                       # noqa: E402
 from services import fault_ai as FA         # noqa: E402
+
+
+import os as _os
+_ver = open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "VERSION"), "r", encoding="utf-8").read().strip()
 
 
 def _web_js():
@@ -206,15 +210,15 @@ def main():
           "installFaultBridge({ api, modal, closeModal, toast, state });" in app_js
           and "fault_auto_update: '故障自动处理设置'" in app_js and "fault_ai_fix: '智能处理故障'" in app_js
           and "fault_ai_task: '故障任务单'" in app_js, "")
-    check("A10 index.html：fault-panel.css/js 与 app.css/app.js 版本均为 v=0.30.0",
-          'href="/fault-panel.css?v=0.30.0"' in idx and 'src="/fault-panel.js?v=0.30.0"' in idx
-          and 'href="/app.css?v=0.30.0"' in idx and 'src="/app.js?v=0.30.0"' in idx, "")
+    check("A10 index.html：fault-panel.css/js 与 app.css/app.js 版本与 VERSION 一致",
+          'href="/fault-panel.css?v=' + _ver + '"' in idx and 'src="/fault-panel.js?v=' + _ver + '"' in idx
+          and 'href="/app.css?v=' + _ver + '"' in idx and 'src="/app.js?v=' + _ver + '"' in idx, "")
     check("A11 桌面端 preload 暴露 openWorkBuddy → gx:open-workbuddy；主进程用 workbuddy://home 唤起并带可执行文件回退",
           "openWorkBuddy: () => ipcRenderer.invoke('gx:open-workbuddy')" in preload
           and "ipcMain.handle('gx:open-workbuddy'" in dmain and "workbuddy://home" in dmain
           and "WorkBuddy.exe" in dmain, "")
-    check("A12 桌面端版本 0.30.0（package.json / 文件头）",
-          pkg.get("version") == "0.30.0" and "v0.30.0" in dmain and "v0.30.0" in preload, pkg.get("version"))
+    check("A12 桌面端版本与 VERSION 一致（package.json / 文件头）",
+          pkg.get("version") == _ver and ("v" + _ver) in dmain and ("v" + _ver) in preload, pkg.get("version"))
     check("A13 后端路由：POST /{fid}/ai-fix、GET /ai-fix/{job_id}、POST /ai-fix/{job_id}/cancel；服务模块 fault_ai 存在",
           all(k in faults_py for k in ('@router.post("/{fid}/ai-fix")', '@router.get("/ai-fix/{job_id}")',
                                        '@router.post("/ai-fix/{job_id}/cancel")', "from services import fault_ai as FA"))

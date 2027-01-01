@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """活知识账本：独立的 SQLite WAL 数据库与在线一致性快照。
 
 原文、正文版本与附件永远留在归墟原有目录；这里只保存理解层（原子）、证据定位、

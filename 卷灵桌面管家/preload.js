@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 // 卷灵桌面管家 · 预加载脚本：只暴露最小 IPC 能力给页面，不开 Node 集成。
 'use strict';
 

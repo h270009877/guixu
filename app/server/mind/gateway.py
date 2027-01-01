@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """活知识推理网关：所有云端调用的唯一出口。
 
 与既有 AI 候选分析共享安全底线：仅 TLS、禁止 URL 凭据、不跟随重定向、DNS 固定、

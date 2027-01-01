@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 归墟 · 启动故障扫描弹窗
  * 页面启动后自动 GET /api/v1/faults/scan；发现 unresolved 故障时列出
  * 现象、错误日志与尝试次数，用户可登记解决方法及是否允许下次自动重试。

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """图片文字识别（OCR）：RapidOCR（Apache-2.0，ONNX Runtime 离线推理，仅本机 CPU）。
 
 - 完全离线：模型随 rapidocr 安装包内置（PP-OCR 系列转 ONNX），不联网、不调用外部服务；

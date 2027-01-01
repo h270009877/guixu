@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """本机 MCP 管理 CLI。只操作本机 ops 账本；不打印 token 哈希。"""
 from __future__ import annotations
 

@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 // 卷灵桌面管家 · 主程序（归墟独立桌面窗口）联动（v0.28.3）
 // 规则：
 //   1) 主程序（归墟桌面端 / Electron 独立窗口）全局只允许一个窗口 —— 它自身有单实例锁；

@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 历史启动故障案例（首次创建 故障记录/ 文件夹时写入 记录/，作为自愈经验库的初始种子）。
 
 只收录真实发生过、已核实的案例（2026-12-26 启动归墟.bat 制作与排障期间）：

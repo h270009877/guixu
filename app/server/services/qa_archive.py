@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """「提取问答」插件归档服务（v0.32.0；v0.33.0 增加生成文件附件）。
 
 把桌面插件从目标窗口提取出来的问答对批量写入归墟知识库：

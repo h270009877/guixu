@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+# Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+# SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0
 """归墟 · 素材预取缓存（嗅探命中时先下载图片，采集时直接复用）。
 
 背景：部分图片 CDN（如站酷 img.zcool.cn）使用带有效期的签名 URL；页面打开一段时间后签名过期，

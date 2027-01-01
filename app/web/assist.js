@@ -1,3 +1,5 @@
+/* Copyright (c) 2026-2027 jimmy-白石 <https://github.com/h270009877/>
+ * SPDX-License-Identifier: LicenseRef-Guixu-Offline-Personal-1.0 */
 /* 外部协助 · 手写原生 JS，无外部依赖。
    WorkBuddy：只做诚实的桌面接力（复制任务→粘贴发送→带回回答）；
    已配置的 Agent Hub MCP 智能体：归墟后台直接调用并自动沉淀待核验知识。 */
