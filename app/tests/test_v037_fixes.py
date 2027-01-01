@@ -38,6 +38,22 @@ from services import skills as SK           # noqa: E402
 PLUGIN_DIR = os.path.join(ROOT, "plugins", "qa-extract")
 
 
+def _gx_ensure_electron_shim():
+    """CI 没有 node_modules/electron：用占位文件满足「运行时存在」检查（真实拉起一律 mock Popen）。"""
+    if SK.qa_plugin_electron():
+        return
+    import atexit
+    d = tempfile.mkdtemp(prefix="gx_electron_")
+    exe = os.path.join(d, "electron.exe" if os.name == "nt" else "electron")
+    with open(exe, "wb") as f:
+        f.write(b"MZ")
+    os.environ["GX_QA_ELECTRON"] = exe
+    atexit.register(shutil.rmtree, d, True)
+
+
+_gx_ensure_electron_shim()
+
+
 class _FakeProc:
     def __init__(self, pid, rc=None):
         self.pid = pid

@@ -27,6 +27,9 @@ def pet_dir():
 
 
 def electron_exe():
+    override = os.environ.get("GX_PET_ELECTRON")      # 测试/自定义安装位置可覆盖
+    if override:
+        return Path(override)
     d = pet_dir()
     if os.name == "nt":
         return d / "node_modules" / "electron" / "dist" / "electron.exe"

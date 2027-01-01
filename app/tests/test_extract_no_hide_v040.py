@@ -21,6 +21,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 WEB = os.path.join(ROOT, "app", "web")
 DESK = os.path.join(ROOT, "归墟桌面端")
+SERVER = os.path.join(ROOT, "app", "server")
+
+
+def _gx_ensure_electron_shim():
+    """CI 没有 node_modules/electron：用占位文件满足「运行时存在」检查（只做 launch dry-run）。"""
+    if SERVER not in sys.path:
+        sys.path.insert(0, SERVER)
+    from services import skills as _SK
+    if _SK.qa_plugin_electron():
+        return
+    import atexit
+    import shutil
+    import tempfile
+    d = tempfile.mkdtemp(prefix="gx_electron_")
+    exe = os.path.join(d, "electron.exe" if os.name == "nt" else "electron")
+    with open(exe, "wb") as f:
+        f.write(b"MZ")
+    os.environ["GX_QA_ELECTRON"] = exe
+    atexit.register(shutil.rmtree, d, True)
+
+
+_gx_ensure_electron_shim()
 
 
 

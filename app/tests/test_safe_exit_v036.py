@@ -40,6 +40,22 @@ PLUGIN_DIR = os.path.join(ROOT, "plugins", "qa-extract")
 DESK_DIR = os.path.join(ROOT, "归墟桌面端")
 
 
+def _gx_ensure_electron_shim():
+    """CI 没有 node_modules/electron：用占位文件满足「运行时存在」检查（真实拉起一律 mock Popen）。"""
+    if SK.qa_plugin_electron():
+        return
+    import atexit
+    d = tempfile.mkdtemp(prefix="gx_electron_")
+    exe = os.path.join(d, "electron.exe" if os.name == "nt" else "electron")
+    with open(exe, "wb") as f:
+        f.write(b"MZ")
+    os.environ["GX_QA_ELECTRON"] = exe
+    atexit.register(shutil.rmtree, d, True)
+
+
+_gx_ensure_electron_shim()
+
+
 class _FakeProc:
     """可控制退出码的假插件进程。"""
 
