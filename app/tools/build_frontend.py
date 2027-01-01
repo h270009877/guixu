@@ -39,12 +39,27 @@ def _run(cmd, **kw):
     return subprocess.run(cmd, check=True, capture_output=True, **kw)
 
 
+def _resolve_exe(value):
+    """允许传命令名（如 node / esbuild），也允许传相对/完整路径；统一返回绝对路径。
+
+    注意：Windows 上 .cmd 批处理用相对路径直接交给 CreateProcess 会失败（需要绝对路径）。
+    """
+    if not value:
+        return None
+    if os.path.isfile(value):
+        return os.path.abspath(value)
+    found = shutil.which(value)
+    return os.path.abspath(found) if found else value
+
+
 def main():
     ap = argparse.ArgumentParser(description="构建归墟前端指纹化压缩产物（不修改可读源码）")
     ap.add_argument("--web-dir", default=WEB_DEFAULT)
     ap.add_argument("--esbuild", default=os.environ.get("GX_ESBUILD") or shutil.which("esbuild"))
     ap.add_argument("--node", default=os.environ.get("GX_NODE") or shutil.which("node"))
     args = ap.parse_args()
+    args.esbuild = _resolve_exe(args.esbuild)
+    args.node = _resolve_exe(args.node)
     web = os.path.realpath(args.web_dir)
     if not args.esbuild or not os.path.isfile(args.esbuild):
         ap.error("需要 esbuild 可执行文件：用 --esbuild 指定，或放入 PATH / 设置 GX_ESBUILD")

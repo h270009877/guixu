@@ -62,7 +62,8 @@ def main():
           and os.path.getsize(os.path.join(dist, js["output"] + ".gz")) == js["gzip_bytes"])
     om = open(os.path.join(dist, assets["office-mind.js"]["output"]), encoding="utf-8").read()
     check("A6 office-mind 动态 import 指向指纹 vendor URL", vendor["url"] in om and "/vendor/simple-mind-map/simpleMindMap.esm.min.js\"" not in om)
-    opt_html = open(os.path.join(dist, manifest["html"]["output"]), encoding="utf-8").read()
+    # newline="" 保留原样换行：Windows 检出（CRLF）时构建产物也是 CRLF，要与 HTTP 响应文本逐字比较
+    opt_html = open(os.path.join(dist, manifest["html"]["output"]), encoding="utf-8", newline="").read()
     linked = [e for k, e in assets.items() if k != "vendor/simple-mind-map/simpleMindMap.esm.min.js"]
     check("A7 优化 HTML 引用全部为 /dist 指纹 URL", opt_html.count("/dist/") == len(linked) and all(e["url"] in opt_html for e in linked))
     check("A8 序列压缩质量参数 q 选择", _pick_encoding("br;q=0.2, gzip;q=0.9") == "gzip"
