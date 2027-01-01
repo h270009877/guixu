@@ -164,7 +164,7 @@ def process_cmdline(pid, timeout=12):
         if IS_WIN:
             ps = ("$p=Get-CimInstance Win32_Process -Filter 'ProcessId=%d'; "
                   "if($p){[Console]::OutputEncoding=[Text.Encoding]::UTF8; $p.CommandLine}" % pid)
-            for _ in range(2):                       # 偶发为空（PowerShell 冷启动/被杀软拖慢）时重试一次
+            for _ in range(4):                       # 偶发为空（PowerShell 冷启动/被杀软拖慢）时多重试几次
                 r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
                                    capture_output=True, timeout=timeout, creationflags=CREATE_NO_WINDOW)
                 cmd = r.stdout.decode("utf-8", "replace").strip()
@@ -330,6 +330,13 @@ def heal_startup(port=8765, store=None, allow_kill=True, check_deps=True, source
     health = pr.get("health") or {}
     pids = listening_pids(port)
     infos = [classify_process(pid) for pid in pids]
+    # 取不到命令行时会判为 unknown（既不能确认白名单、也不能贸然结束进程）。
+    # CI / 冷启动机器上 PowerShell 首轮可能返回空，短暂重试分类，避免把 http.server 误判成 other。
+    for _ in range(2):
+        if not any(i["kind"] == "unknown" for i in infos):
+            break
+        time.sleep(0.3)
+        infos = [classify_process(pid) for pid in pids]
     out["processes"] = infos
     kinds = {i["kind"] for i in infos}
     desc = "; ".join("%s(pid=%s, %s): %s" % (i["kind"], i["pid"], "cmdline", i["cmdline"]) for i in infos) or "未取到监听进程 PID"

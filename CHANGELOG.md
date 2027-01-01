@@ -22,6 +22,7 @@
 ### 修复
 
 - `app/server/services/fault_store.py` 的原子写入在 Windows 上遇到杀软瞬时占用目标文件（`WinError 5`）时短重试，避免并行测试偶发失败。
+- `app/server/services/fault_heal.py`：CI 上 PowerShell 冷启动偶发取不到进程命令行，会把 `python -m http.server` 误判成非白名单进程从而放弃自愈；`process_cmdline` 重试 2→4 次，`heal_startup` 对 `unknown` 分类再做两轮重新识别（仍不误杀非白名单进程）。
 - `test_nav_text_v0286` 的 A10 断言改为跟随 `VERSION`，不再写死 0.28/0.29/0.30 版本串。
 
 ## v0.30.0（2027-01-01）
